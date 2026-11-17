@@ -9,6 +9,10 @@ dist/
 build/
 *.exe
 
+# Kubernetes build-job manifests are source, not build output
+!k8s/app/build/
+!k8s/app/build/*.yaml
+
 # Go
 apps/api/bin/
 apps/workers/bin/

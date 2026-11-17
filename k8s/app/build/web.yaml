@@ -1,0 +1,70 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: build-web-03ee657
+  namespace: autoclipr
+  labels:
+    app.kubernetes.io/name: autoclipr
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: autoclipr
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: build-web
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        kubernetes.io/hostname: uno
+      initContainers:
+        - name: clone
+          image: alpine/git:latest
+          command:
+            - sh
+            - -c
+            - |
+              git clone --depth 1 --branch main http://gitea.gitea.svc.cluster.local:3000/admin/autoclipr.git /workspace
+              cd /workspace
+              git rev-parse HEAD
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+      containers:
+        - name: kaniko
+          image: gcr.io/kaniko-project/executor:v1.23.2
+          env:
+            - name: IMAGE_TAG
+              value: "03ee657"
+            - name: NEXT_PUBLIC_SUPABASE_ANON_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: build-env
+                  key: supabase-anon-key
+          args:
+            - --context=dir:///workspace/apps/web
+            - --dockerfile=/workspace/apps/web/Dockerfile
+            - --destination=duo.lab.local:31060/autoclipr/web:$(IMAGE_TAG)
+            - --insecure
+            - --skip-tls-verify
+            - --verbosity=info
+            - --cache=false
+            - --build-arg=NEXT_PUBLIC_APP_URL=http://duo.lab.local:31002
+            - --build-arg=NEXT_PUBLIC_API_URL=http://duo.lab.local:31080
+            - --build-arg=NEXT_PUBLIC_SUPABASE_URL=http://duo.lab.local:31000
+            - --build-arg=NEXT_PUBLIC_SUPABASE_ANON_KEY=$(NEXT_PUBLIC_SUPABASE_ANON_KEY)
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+          resources:
+            requests:
+              cpu: "1"
+              memory: 4Gi
+            limits:
+              cpu: "3"
+              memory: 8Gi
+      volumes:
+        - name: workspace
+          emptyDir: {}
