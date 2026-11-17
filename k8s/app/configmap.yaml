@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: autoclipr-config
+  namespace: autoclipr
+data:
+  NODE_ENV: production
+  PORT: "8080"
+  API_PORT: "8080"
+  API_HOST: 0.0.0.0
+  DATABASE_SSL: "false"
+  REDIS_URL: redis://redis.autoclipr.svc.cluster.local:6379
+  QUEUE_CLIP_PROCESSING: clip_processing
+  SUPABASE_URL: http://duo.lab.local:31000
+  WEB_APP_URL: http://duo.lab.local:31002
+  APP_URL: http://duo.lab.local:31002
+  API_PUBLIC_URL: http://duo.lab.local:31080
+  ALLOWED_ORIGINS: http://duo.lab.local:31002
+  NEXT_PUBLIC_APP_URL: http://duo.lab.local:31002
+  NEXT_PUBLIC_API_URL: http://duo.lab.local:31080
+  NEXT_PUBLIC_SUPABASE_URL: http://duo.lab.local:31000
+  GOOGLE_REDIRECT_URI: http://duo.lab.local:31080/api/v1/platforms/youtube/callback
+  STORAGE_BUCKET_VIDEOS: videos
+  STORAGE_BUCKET_CLIPS: clips
+  STORAGE_BUCKET_EXPORTS: exports
+  STORAGE_BUCKET_AVATARS: avatars
+  STORAGE_MAX_UPLOAD_BYTES: "52428800"
+  WORK_DIR: /tmp/autoclipr
+  FFMPEG_PATH: ffmpeg
+  FFPROBE_PATH: ffprobe
+  YTDLP_PATH: yt-dlp
+  YTDLP_MAX_HEIGHT: "0"
+  YTDLP_MAX_DURATION_SECONDS: "0"
+  YTDLP_PROXY_ROTATING: "false"
+  OPENAI_FALLBACK_ON_QUOTA: "true"
+  LLM_PROVIDER: deepseek
+  DEEPSEEK_MODEL: deepseek-v4-flash
+  DEEPSEEK_BASE_URL: https://api.deepseek.com
+  OPENAI_MODEL: gpt-4o
+  WHISPER_MODEL: whisper-1
+  CLIP_CREDIT_COST: "1"
+  LOG_HTTP_BODIES: "false"
+  NEXT_TELEMETRY_DISABLED: "1"
+  NEW_RELIC_LOG_LEVEL: info
+  DODO_LIVE_MODE: "false"
