@@ -44,3 +44,7 @@ coverage/
 
 # TypeScript incremental build cache — machine-local, rewritten on every tsc run.
 *.tsbuildinfo
+
+# Local-only infrastructure and secrets
+.info
+k8s/

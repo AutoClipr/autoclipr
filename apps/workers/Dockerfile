@@ -14,6 +14,7 @@ RUN npm run build
 
 FROM node:22-alpine AS builder
 WORKDIR /repo/apps/workers
+ENV NODE_OPTIONS=--max-old-space-size=1024
 COPY --from=monitoring-builder /repo/packages/monitoring /repo/packages/monitoring
 COPY --from=emails-builder /repo/apps/emails /repo/apps/emails
 COPY apps/workers/package.json apps/workers/package-lock.json* ./
