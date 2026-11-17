@@ -1,0 +1,31 @@
+{
+  "name": "AutoClipr",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "forwardPorts": [3000, 8080, 54321, 54322, 54323],
+  "portsAttributes": {
+    "3000": { "label": "web" },
+    "8080": { "label": "api" },
+    "54321": { "label": "supabase api" },
+    "54322": { "label": "supabase db" },
+    "54323": { "label": "supabase studio" }
+  },
+  "postCreateCommand": "npm install --prefix apps/api && npm install --prefix apps/workers && npm install --prefix apps/web",
+  "containerEnv": {
+    "NEXT_TELEMETRY_DISABLED": "1"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "bradlc.vscode-tailwindcss"
+      ]
+    }
+  },
+  "remoteUser": "node"
+}
