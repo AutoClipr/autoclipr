@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: build-workers-03ee657
+  name: build-workers
   namespace: autoclipr
   labels:
     app.kubernetes.io/name: autoclipr
@@ -20,11 +20,16 @@ spec:
       initContainers:
         - name: clone
           image: alpine/git:latest
+          env:
+            - name: GIT_REPO_URL
+              value: http://gitea.gitea.svc.cluster.local:3000/admin/autoclipr.git
+            - name: GIT_BRANCH
+              value: main
           command:
             - sh
             - -c
             - |
-              git clone --depth 1 --branch main http://gitea.gitea.svc.cluster.local:3000/admin/autoclipr.git /workspace
+              git clone --depth 1 --branch "$GIT_BRANCH" "$GIT_REPO_URL" /workspace
               cd /workspace
               git rev-parse HEAD
           volumeMounts:
@@ -34,12 +39,16 @@ spec:
         - name: kaniko
           image: gcr.io/kaniko-project/executor:v1.23.2
           env:
+            - name: IMAGE_REGISTRY
+              value: duo.lab.local:31060
+            - name: IMAGE_NAMESPACE
+              value: autoclipr
             - name: IMAGE_TAG
-              value: "03ee657"
+              value: latest
           args:
             - --context=dir:///workspace
             - --dockerfile=/workspace/apps/workers/Dockerfile
-            - --destination=duo.lab.local:31060/autoclipr/workers:$(IMAGE_TAG)
+            - --destination=$(IMAGE_REGISTRY)/$(IMAGE_NAMESPACE)/workers:$(IMAGE_TAG)
             - --insecure
             - --skip-tls-verify
             - --verbosity=info

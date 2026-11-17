@@ -1,7 +1,16 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: build-env
+  namespace: autoclipr
+type: Opaque
+stringData:
+  supabase-anon-key: REPLACE_WITH_SUPABASE_ANON_KEY
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: build-web-03ee657
+  name: build-web
   namespace: autoclipr
   labels:
     app.kubernetes.io/name: autoclipr
@@ -17,16 +26,19 @@ spec:
         app: build-web
     spec:
       restartPolicy: Never
-      nodeSelector:
-        kubernetes.io/hostname: uno
       initContainers:
         - name: clone
           image: alpine/git:latest
+          env:
+            - name: GIT_REPO_URL
+              value: http://gitea.gitea.svc.cluster.local:3000/admin/autoclipr.git
+            - name: GIT_BRANCH
+              value: main
           command:
             - sh
             - -c
             - |
-              git clone --depth 1 --branch main http://gitea.gitea.svc.cluster.local:3000/admin/autoclipr.git /workspace
+              git clone --depth 1 --branch "$GIT_BRANCH" "$GIT_REPO_URL" /workspace
               cd /workspace
               git rev-parse HEAD
           volumeMounts:
@@ -36,8 +48,18 @@ spec:
         - name: kaniko
           image: gcr.io/kaniko-project/executor:v1.23.2
           env:
+            - name: IMAGE_REGISTRY
+              value: duo.lab.local:31060
+            - name: IMAGE_NAMESPACE
+              value: autoclipr
             - name: IMAGE_TAG
-              value: "03ee657"
+              value: latest
+            - name: NEXT_PUBLIC_APP_URL
+              value: http://duo.lab.local:31002
+            - name: NEXT_PUBLIC_API_URL
+              value: http://duo.lab.local:31080
+            - name: NEXT_PUBLIC_SUPABASE_URL
+              value: http://duo.lab.local:31000
             - name: NEXT_PUBLIC_SUPABASE_ANON_KEY
               valueFrom:
                 secretKeyRef:
@@ -46,14 +68,14 @@ spec:
           args:
             - --context=dir:///workspace/apps/web
             - --dockerfile=/workspace/apps/web/Dockerfile
-            - --destination=duo.lab.local:31060/autoclipr/web:$(IMAGE_TAG)
+            - --destination=$(IMAGE_REGISTRY)/$(IMAGE_NAMESPACE)/web:$(IMAGE_TAG)
             - --insecure
             - --skip-tls-verify
             - --verbosity=info
             - --cache=false
-            - --build-arg=NEXT_PUBLIC_APP_URL=http://duo.lab.local:31002
-            - --build-arg=NEXT_PUBLIC_API_URL=http://duo.lab.local:31080
-            - --build-arg=NEXT_PUBLIC_SUPABASE_URL=http://duo.lab.local:31000
+            - --build-arg=NEXT_PUBLIC_APP_URL=$(NEXT_PUBLIC_APP_URL)
+            - --build-arg=NEXT_PUBLIC_API_URL=$(NEXT_PUBLIC_API_URL)
+            - --build-arg=NEXT_PUBLIC_SUPABASE_URL=$(NEXT_PUBLIC_SUPABASE_URL)
             - --build-arg=NEXT_PUBLIC_SUPABASE_ANON_KEY=$(NEXT_PUBLIC_SUPABASE_ANON_KEY)
           volumeMounts:
             - name: workspace
@@ -65,6 +87,9 @@ spec:
             limits:
               cpu: "3"
               memory: 8Gi
+      # Pin to a node with enough memory when needed.
+      # nodeSelector:
+      #   kubernetes.io/hostname: uno
       volumes:
         - name: workspace
           emptyDir: {}
