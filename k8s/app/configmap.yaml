@@ -11,6 +11,9 @@ data:
   DATABASE_SSL: "false"
   REDIS_URL: redis://redis.autoclipr.svc.cluster.local:6379
   QUEUE_CLIP_PROCESSING: clip_processing
+  CLIP_CREDIT_COST: "1"
+  LOG_HTTP_BODIES: "false"
+
   SUPABASE_URL: http://duo.lab.local:31000
   WEB_APP_URL: http://duo.lab.local:31002
   APP_URL: http://duo.lab.local:31002
@@ -19,27 +22,72 @@ data:
   NEXT_PUBLIC_APP_URL: http://duo.lab.local:31002
   NEXT_PUBLIC_API_URL: http://duo.lab.local:31080
   NEXT_PUBLIC_SUPABASE_URL: http://duo.lab.local:31000
+  NEXT_TELEMETRY_DISABLED: "1"
+
+  GOOGLE_CLIENT_ID: REPLACE_WITH_GOOGLE_CLIENT_ID
   GOOGLE_REDIRECT_URI: http://duo.lab.local:31080/api/v1/platforms/youtube/callback
+  META_APP_ID: REPLACE_WITH_META_APP_ID
+  META_REDIRECT_URI: http://duo.lab.local:31080/api/v1/platforms/instagram/callback
+
   STORAGE_BUCKET_VIDEOS: videos
   STORAGE_BUCKET_CLIPS: clips
   STORAGE_BUCKET_EXPORTS: exports
   STORAGE_BUCKET_AVATARS: avatars
   STORAGE_MAX_UPLOAD_BYTES: "52428800"
+
   WORK_DIR: /tmp/autoclipr
   FFMPEG_PATH: ffmpeg
   FFPROBE_PATH: ffprobe
   YTDLP_PATH: yt-dlp
   YTDLP_MAX_HEIGHT: "0"
   YTDLP_MAX_DURATION_SECONDS: "0"
+  YTDLP_EXTRACTOR_ARGS: ""
+  YTDLP_COOKIES_FILE: ""
   YTDLP_PROXY_ROTATING: "false"
+
   OPENAI_FALLBACK_ON_QUOTA: "true"
   LLM_PROVIDER: deepseek
   DEEPSEEK_MODEL: deepseek-v4-flash
   DEEPSEEK_BASE_URL: https://api.deepseek.com
   OPENAI_MODEL: gpt-4o
   WHISPER_MODEL: whisper-1
-  CLIP_CREDIT_COST: "1"
-  LOG_HTTP_BODIES: "false"
-  NEXT_TELEMETRY_DISABLED: "1"
-  NEW_RELIC_LOG_LEVEL: info
+
+  EMAIL_FROM_ADDRESS: noreply@autoclipr.com
+  EMAIL_FROM_NAME: AutoClipr
+  SUPPORT_EMAIL: support@autoclipr.com
+  SMTP_HOST: ""
+  SMTP_PORT: "587"
+  SMTP_SECURE: "false"
+  SMTP_USER: ""
+
   DODO_LIVE_MODE: "false"
+  DODO_PRODUCT_CREATOR: ""
+  DODO_PRODUCT_CREATOR_MONTHLY: REPLACE_WITH_DODO_PRODUCT_CREATOR_MONTHLY
+  DODO_PRODUCT_CREATOR_YEARLY: REPLACE_WITH_DODO_PRODUCT_CREATOR_YEARLY
+  DODO_PRODUCT_BUSINESS: ""
+  DODO_PRODUCT_BUSINESS_MONTHLY: REPLACE_WITH_DODO_PRODUCT_BUSINESS_MONTHLY
+  DODO_PRODUCT_BUSINESS_YEARLY: REPLACE_WITH_DODO_PRODUCT_BUSINESS_YEARLY
+
+  # Comma-separated admin emails; also enables admin UI/API access.
+  ADMIN_EMAILS: ""
+
+  # NEW_RELIC_APP_NAME is intentionally left for per-Deployment overrides
+  # (API vs workers) so both services do not report under the same name.
+
+  CAMPAIGN_SATURDAY_ENABLED: "false"
+  CAMPAIGN_BATCH_SIZE: "500"
+  CAMPAIGN_MAX_PER_RUN: "5000"
+  CAMPAIGN_DAILY_CAP: "100"
+
+  RETENTION_SWEEP_ENABLED: "false"
+  RETENTION_STARTER_DAYS: "3"
+  RETENTION_WARNING_GRACE_HOURS: "24"
+  RETENTION_MAX_WARN_PER_RUN: "200"
+  RETENTION_MAX_DELETE_PER_RUN: "200"
+
+  NEW_RELIC_LOG_LEVEL: info
+
+  # NEXT_PUBLIC_* values are baked into the web image at build time.
+  # NEXT_PUBLIC_SUPABASE_ANON_KEY is sourced from the Secret as SUPABASE_ANON_KEY.
+  # Stripe is not wired; reserved for future use.
+  # NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ""
