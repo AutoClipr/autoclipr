@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: supabase
+resources:
+  - resources.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: supabase-envoy
+    files:
+      - envoy.yaml=envoy/envoy.yaml
+      - cds.yaml=envoy/cds.yaml
+      - lds.template.yaml=envoy/lds.template.yaml
+      - docker-entrypoint.sh=envoy/docker-entrypoint.sh
+  - name: supabase-db-init
+    files:
+      - realtime.sql=db/realtime.sql
+      - webhooks.sql=db/webhooks.sql
+      - roles.sql=db/roles.sql
+      - jwt.sql=db/jwt.sql
+      - _supabase.sql=db/_supabase.sql
+      - logs.sql=db/logs.sql
+      - pooler.sql=db/pooler.sql
+  - name: supabase-pooler
+    files:
+      - pooler.exs=pooler/pooler.exs
+  - name: supabase-functions
+    files:
+      - main.ts=functions/main/index.ts
+      - memory-pressure.ts=functions/main/memory-pressure.ts
+      - hello.ts=functions/hello/index.ts

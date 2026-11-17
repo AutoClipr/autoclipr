@@ -1,0 +1,1292 @@
+# Self-hosted Supabase stack matching self-hosted/v0.8.4.
+#
+# Default gateway: Envoy (supabase/api-gw). Kong is the supported optional
+# override in the docs; this deployment follows the default Envoy path.
+#
+# Apply:  kubectl apply -k k8s/supabase
+# Wait:   kubectl -n supabase rollout status deploy --all
+# API:    http://duo.lab.local:31000
+# Studio: http://duo.lab.local:31000  (HTTP basic auth)
+# Pooler: duo.lab.local:31543 (session) / 31643 (transaction)
+#
+# Local-dev deviations from the upstream compose defaults:
+#   - Email autoconfirm is enabled so signup works without an SMTP server.
+#   - Legacy HS256 API keys are used. New sb_/asymmetric keys are left empty;
+#     the gateway then runs in its documented legacy API-key mode.
+#   - Analytics (Logflare/Vector) is optional in the docs and is not deployed.
+#   - HTTP only; put a TLS reverse proxy in front for anything non-local.
+#
+# The Postgres PVC is 5Gi, db-config 1Gi, storage 5Gi (Longhorn).
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: supabase
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: supabase-secrets
+  namespace: supabase
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: "REPLACE_WITH_SUPABASE_DB_PASSWORD"
+  JWT_SECRET: "REPLACE_WITH_SUPABASE_JWT_SECRET"
+  ANON_KEY: "REPLACE_WITH_SUPABASE_ANON_KEY"
+  SERVICE_ROLE_KEY: "REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
+  SECRET_KEY_BASE: "REPLACE_WITH_SECRET_KEY_BASE"
+  VAULT_ENC_KEY: "REPLACE_WITH_VAULT_ENC_KEY"
+  PG_META_CRYPTO_KEY: "REPLACE_WITH_PG_META_CRYPTO_KEY"
+  POOLER_TENANT_ID: "REPLACE_WITH_POOLER_TENANT_ID"
+  S3_PROTOCOL_ACCESS_KEY_ID: "REPLACE_WITH_S3_PROTOCOL_ACCESS_KEY_ID"
+  S3_PROTOCOL_ACCESS_KEY_SECRET: "REPLACE_WITH_S3_PROTOCOL_ACCESS_KEY_SECRET"
+  DASHBOARD_USERNAME: "supabase"
+  DASHBOARD_PASSWORD: "REPLACE_WITH_DASHBOARD_PASSWORD"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: supabase-db-data
+  namespace: supabase
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: supabase-db-config
+  namespace: supabase
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: supabase-storage-data
+  namespace: supabase
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  namespace: supabase
+  labels:
+    app: db
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      securityContext:
+        fsGroup: 106
+        fsGroupChangePolicy: OnRootMismatch
+      initContainers:
+        - name: prepare-data
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - rm -rf /data/lost+found; chown -R 105:106 /data
+          volumeMounts:
+            - name: data
+              mountPath: /data
+        - name: prepare-config
+          image: supabase/postgres:17.6.1.136
+          command:
+            - sh
+            - -c
+            - set -eu; if [ ! -f /config/supautils.conf ]; then cp -a /etc/postgresql-custom/. /config/; fi
+          volumeMounts:
+            - name: db-config
+              mountPath: /config
+      containers:
+        - name: postgres
+          image: supabase/postgres:17.6.1.136
+          args:
+            - postgres
+            - -c
+            - config_file=/etc/postgresql/postgresql.conf
+            - -c
+            - log_min_messages=fatal
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_HOST
+              value: /var/run/postgresql
+            - name: PGPORT
+              value: "5432"
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: POSTGRES_PASSWORD
+            - name: PGDATABASE
+              value: postgres
+            - name: POSTGRES_DB
+              value: postgres
+            - name: JWT_EXP
+              value: "3600"
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: db-config
+              mountPath: /etc/postgresql-custom
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d/migrations/97-_supabase.sql
+              subPath: _supabase.sql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d/migrations/99-realtime.sql
+              subPath: realtime.sql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d/migrations/99-logs.sql
+              subPath: logs.sql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d/migrations/99-pooler.sql
+              subPath: pooler.sql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d/init-scripts/98-webhooks.sql
+              subPath: webhooks.sql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d/init-scripts/99-roles.sql
+              subPath: roles.sql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d/init-scripts/99-jwt.sql
+              subPath: jwt.sql
+          startupProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "postgres", "-h", "localhost"]
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "postgres", "-h", "localhost"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "postgres", "-h", "localhost"]
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: supabase-db-data
+        - name: db-config
+          persistentVolumeClaim:
+            claimName: supabase-db-config
+        - name: init
+          configMap:
+            name: supabase-db-init
+            defaultMode: 0444
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: supabase
+  labels:
+    app: db
+spec:
+  type: ClusterIP
+  selector:
+    app: db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth
+  namespace: supabase
+  labels:
+    app: auth
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth
+  template:
+    metadata:
+      labels:
+        app: auth
+    spec:
+      containers:
+        - name: auth
+          image: supabase/gotrue:v2.197.0
+          ports:
+            - name: http
+              containerPort: 9999
+          env:
+            - name: GOTRUE_API_HOST
+              value: 0.0.0.0
+            - name: GOTRUE_API_PORT
+              value: "9999"
+            - name: API_EXTERNAL_URL
+              value: http://duo.lab.local:31000/auth/v1
+            - name: GOTRUE_DB_DRIVER
+              value: postgres
+            - name: GOTRUE_DB_DATABASE_URL
+              value: postgres://supabase_auth_admin:REPLACE_WITH_SUPABASE_DB_PASSWORD@db:5432/postgres
+            - name: GOTRUE_SITE_URL
+              value: http://duo.lab.local:31002
+            - name: GOTRUE_URI_ALLOW_LIST
+              value: http://duo.lab.local:31002/**,http://localhost:3000/**
+            - name: GOTRUE_DISABLE_SIGNUP
+              value: "false"
+            - name: GOTRUE_JWT_ADMIN_ROLES
+              value: service_role
+            - name: GOTRUE_JWT_AUD
+              value: authenticated
+            - name: GOTRUE_JWT_DEFAULT_GROUP_NAME
+              value: authenticated
+            - name: GOTRUE_JWT_EXP
+              value: "3600"
+            - name: GOTRUE_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: JWT_SECRET
+            - name: GOTRUE_JWT_ISSUER
+              value: http://duo.lab.local:31000/auth/v1
+            - name: GOTRUE_EXTERNAL_EMAIL_ENABLED
+              value: "true"
+            - name: GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED
+              value: "false"
+            - name: GOTRUE_MAILER_AUTOCONFIRM
+              value: "true"
+            - name: GOTRUE_SMTP_ADMIN_EMAIL
+              value: admin@example.com
+            - name: GOTRUE_SMTP_HOST
+              value: supabase-mail
+            - name: GOTRUE_SMTP_PORT
+              value: "2500"
+            - name: GOTRUE_SMTP_USER
+              value: fake_mail_user
+            - name: GOTRUE_SMTP_PASS
+              value: fake_mail_password
+            - name: GOTRUE_SMTP_SENDER_NAME
+              value: fake_sender
+            - name: GOTRUE_MAILER_URLPATHS_CONFIRMATION
+              value: /auth/v1/verify
+            - name: GOTRUE_MAILER_URLPATHS_INVITE
+              value: /auth/v1/verify
+            - name: GOTRUE_MAILER_URLPATHS_RECOVERY
+              value: /auth/v1/verify
+            - name: GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE
+              value: /auth/v1/verify
+            - name: GOTRUE_EXTERNAL_PHONE_ENABLED
+              value: "true"
+            - name: GOTRUE_SMS_AUTOCONFIRM
+              value: "true"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth
+  namespace: supabase
+  labels:
+    app: auth
+spec:
+  type: ClusterIP
+  selector:
+    app: auth
+  ports:
+    - name: http
+      port: 9999
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rest
+  namespace: supabase
+  labels:
+    app: rest
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rest
+  template:
+    metadata:
+      labels:
+        app: rest
+    spec:
+      containers:
+        - name: rest
+          image: postgrest/postgrest:v14.18
+          command: ["postgrest"]
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: PGRST_DB_URI
+              value: postgres://authenticator:REPLACE_WITH_SUPABASE_DB_PASSWORD@db:5432/postgres
+            - name: PGRST_DB_SCHEMAS
+              value: public,graphql_public
+            - name: PGRST_DB_MAX_ROWS
+              value: "1000"
+            - name: PGRST_DB_EXTRA_SEARCH_PATH
+              value: public
+            - name: PGRST_DB_ANON_ROLE
+              value: anon
+            - name: PGRST_ADMIN_SERVER_PORT
+              value: "3001"
+            - name: PGRST_ADMIN_SERVER_HOST
+              value: localhost
+            - name: PGRST_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: JWT_SECRET
+            - name: PGRST_DB_USE_LEGACY_GUCS
+              value: "false"
+            - name: PGRST_APP_SETTINGS_JWT_EXP
+              value: "3600"
+          readinessProbe:
+            exec:
+              command: ["postgrest", "--ready"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rest
+  namespace: supabase
+  labels:
+    app: rest
+spec:
+  type: ClusterIP
+  selector:
+    app: rest
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: realtime
+  namespace: supabase
+  labels:
+    app: realtime
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: realtime
+  template:
+    metadata:
+      labels:
+        app: realtime
+    spec:
+      containers:
+        - name: realtime
+          image: supabase/realtime:v2.148.3
+          ports:
+            - name: http
+              containerPort: 4000
+          env:
+            - name: PORT
+              value: "4000"
+            - name: DB_HOST
+              value: db
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_USER
+              value: supabase_admin
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: POSTGRES_PASSWORD
+            - name: DB_NAME
+              value: postgres
+            - name: DB_AFTER_CONNECT_QUERY
+              value: SET search_path TO _realtime
+            - name: DB_ENC_KEY
+              value: supabaserealtime
+            - name: API_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: JWT_SECRET
+            - name: SECRET_KEY_BASE
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: SECRET_KEY_BASE
+            - name: METRICS_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: JWT_SECRET
+            - name: ERL_AFLAGS
+              value: -proto_dist inet_tcp
+            - name: DNS_NODES
+              value: "''"
+            - name: RLIMIT_NOFILE
+              value: "10000"
+            - name: APP_NAME
+              value: realtime
+            - name: SEED_SELF_HOST
+              value: "true"
+            - name: RUN_JANITOR
+              value: "true"
+            - name: DISABLE_HEALTHCHECK_LOGGING
+              value: "true"
+            - name: ANON_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: ANON_KEY
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'curl -sSfL --head -o /dev/null -H "Authorization: Bearer $ANON_KEY" http://localhost:4000/api/tenants/realtime-dev/health'
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: realtime
+  namespace: supabase
+  labels:
+    app: realtime
+spec:
+  type: ClusterIP
+  selector:
+    app: realtime
+  ports:
+    - name: http
+      port: 4000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storage
+  namespace: supabase
+  labels:
+    app: storage
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: storage
+  template:
+    metadata:
+      labels:
+        app: storage
+    spec:
+      containers:
+        - name: storage
+          image: supabase/storage-api:v1.89.12
+          ports:
+            - name: http
+              containerPort: 5000
+          env:
+            - name: ANON_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: ANON_KEY
+            - name: SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: SERVICE_ROLE_KEY
+            - name: POSTGREST_URL
+              value: http://rest:3000
+            - name: AUTH_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: JWT_SECRET
+            - name: DATABASE_URL
+              value: postgres://supabase_storage_admin:REPLACE_WITH_SUPABASE_DB_PASSWORD@db:5432/postgres
+            - name: STORAGE_PUBLIC_URL
+              value: http://duo.lab.local:31000
+            - name: REQUEST_ALLOW_X_FORWARDED_PATH
+              value: "true"
+            - name: FILE_SIZE_LIMIT
+              value: "52428800"
+            - name: STORAGE_BACKEND
+              value: file
+            - name: GLOBAL_S3_BUCKET
+              value: stub
+            - name: FILE_STORAGE_BACKEND_PATH
+              value: /var/lib/storage
+            - name: TENANT_ID
+              value: stub
+            - name: REGION
+              value: stub
+            - name: ENABLE_IMAGE_TRANSFORMATION
+              value: "true"
+            - name: IMGPROXY_URL
+              value: http://127.0.0.1:5001
+            - name: S3_PROTOCOL_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: S3_PROTOCOL_ACCESS_KEY_ID
+            - name: S3_PROTOCOL_ACCESS_KEY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: S3_PROTOCOL_ACCESS_KEY_SECRET
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/storage
+          readinessProbe:
+            httpGet:
+              path: /status
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /status
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+        - name: imgproxy
+          image: darthsim/imgproxy:v4.0.21
+          ports:
+            - name: imgproxy
+              containerPort: 5001
+          env:
+            - name: IMGPROXY_BIND
+              value: ":5001"
+            - name: IMGPROXY_LOCAL_FILESYSTEM_ROOT
+              value: /
+            - name: IMGPROXY_USE_ETAG
+              value: "true"
+            - name: IMGPROXY_AUTO_WEBP
+              value: "true"
+            - name: IMGPROXY_MAX_SRC_RESOLUTION
+              value: "16.8"
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/storage
+          readinessProbe:
+            exec:
+              command: ["imgproxy", "health"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: supabase-storage-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: storage
+  namespace: supabase
+  labels:
+    app: storage
+spec:
+  type: ClusterIP
+  selector:
+    app: storage
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meta
+  namespace: supabase
+  labels:
+    app: meta
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: meta
+  template:
+    metadata:
+      labels:
+        app: meta
+    spec:
+      containers:
+        - name: meta
+          image: supabase/postgres-meta:v0.100.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PG_META_PORT
+              value: "8080"
+            - name: PG_META_DB_HOST
+              value: db
+            - name: PG_META_DB_PORT
+              value: "5432"
+            - name: PG_META_DB_NAME
+              value: postgres
+            - name: PG_META_DB_USER
+              value: postgres
+            - name: PG_META_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: POSTGRES_PASSWORD
+            - name: CRYPTO_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: PG_META_CRYPTO_KEY
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: meta
+  namespace: supabase
+  labels:
+    app: meta
+spec:
+  type: ClusterIP
+  selector:
+    app: meta
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: functions
+  namespace: supabase
+  labels:
+    app: functions
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: functions
+  template:
+    metadata:
+      labels:
+        app: functions
+    spec:
+      initContainers:
+        - name: prepare-functions
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - mkdir -p /functions/main /functions/hello && cp /src/main.ts /functions/main/index.ts && cp /src/memory-pressure.ts /functions/main/memory-pressure.ts && cp /src/hello.ts /functions/hello/index.ts
+          volumeMounts:
+            - name: functions-src
+              mountPath: /src
+            - name: functions
+              mountPath: /functions
+      containers:
+        - name: functions
+          image: supabase/edge-runtime:v1.77.9
+          args:
+            - start
+            - --user-worker-request-idle-timeout
+            - "150000"
+            - --main-service
+            - /home/deno/functions/main
+          ports:
+            - name: http
+              containerPort: 9000
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: JWT_SECRET
+            - name: SUPABASE_URL
+              value: http://api-gw:8000
+            - name: SUPABASE_PUBLIC_URL
+              value: http://duo.lab.local:31000
+            - name: SUPABASE_ANON_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: ANON_KEY
+            - name: SUPABASE_SERVICE_ROLE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: SERVICE_ROLE_KEY
+            - name: SUPABASE_PUBLISHABLE_KEYS
+              value: '{"default":""}'
+            - name: SUPABASE_SECRET_KEYS
+              value: '{"default":""}'
+            - name: SUPABASE_DB_URL
+              value: postgresql://postgres:REPLACE_WITH_SUPABASE_DB_PASSWORD@db:5432/postgres
+            - name: VERIFY_JWT
+              value: "false"
+          volumeMounts:
+            - name: functions
+              mountPath: /home/deno/functions
+            - name: deno-cache
+              mountPath: /root/.cache/deno
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+      volumes:
+        - name: functions
+          emptyDir: {}
+        - name: functions-src
+          configMap:
+            name: supabase-functions
+            defaultMode: 0444
+        - name: deno-cache
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: functions
+  namespace: supabase
+  labels:
+    app: functions
+spec:
+  type: ClusterIP
+  selector:
+    app: functions
+  ports:
+    - name: http
+      port: 9000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: studio
+  namespace: supabase
+  labels:
+    app: studio
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: studio
+  template:
+    metadata:
+      labels:
+        app: studio
+    spec:
+      containers:
+        - name: studio
+          image: supabase/studio:2026.11.02-sha-a05e7ec
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            - name: STUDIO_PG_META_URL
+              value: http://meta:8080
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_HOST
+              value: db
+            - name: POSTGRES_DB
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_USER_READ_WRITE
+              value: postgres
+            - name: PG_META_CRYPTO_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: PG_META_CRYPTO_KEY
+            - name: PGRST_DB_SCHEMAS
+              value: public,graphql_public
+            - name: PGRST_DB_MAX_ROWS
+              value: "1000"
+            - name: PGRST_DB_EXTRA_SEARCH_PATH
+              value: public
+            - name: DEFAULT_ORGANIZATION_NAME
+              value: AutoClipr
+            - name: DEFAULT_PROJECT_NAME
+              value: AutoClipr Local
+            - name: OPENAI_API_KEY
+              value: ""
+            - name: SUPABASE_URL
+              value: http://api-gw:8000
+            - name: SUPABASE_PUBLIC_URL
+              value: http://duo.lab.local:31000
+            - name: SUPABASE_ANON_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: ANON_KEY
+            - name: SUPABASE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: SERVICE_ROLE_KEY
+            - name: SUPABASE_PUBLISHABLE_KEY
+              value: ""
+            - name: SUPABASE_SECRET_KEY
+              value: ""
+            - name: AUTH_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: JWT_SECRET
+            - name: ENABLED_FEATURES_LOGS_ALL
+              value: "false"
+            - name: NEXT_PUBLIC_ENABLE_LOGS
+              value: "false"
+            - name: SNIPPETS_MANAGEMENT_FOLDER
+              value: /app/snippets
+            - name: EDGE_FUNCTIONS_MANAGEMENT_FOLDER
+              value: /app/edge-functions
+          volumeMounts:
+            - name: snippets
+              mountPath: /app/snippets
+            - name: functions
+              mountPath: /app/edge-functions
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /api/platform/profile
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/platform/profile
+              port: http
+            initialDelaySeconds: 90
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      volumes:
+        - name: snippets
+          emptyDir: {}
+        - name: functions
+          configMap:
+            name: supabase-functions
+            defaultMode: 0444
+            items:
+              - key: main.ts
+                path: main/index.ts
+              - key: memory-pressure.ts
+                path: main/memory-pressure.ts
+              - key: hello.ts
+                path: hello/index.ts
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: studio
+  namespace: supabase
+  labels:
+    app: studio
+spec:
+  type: ClusterIP
+  selector:
+    app: studio
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: supavisor
+  namespace: supabase
+  labels:
+    app: supavisor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: supavisor
+  template:
+    metadata:
+      labels:
+        app: supavisor
+    spec:
+      containers:
+        - name: supavisor
+          image: supabase/supavisor:2.9.13
+          args:
+            - /bin/sh
+            - -c
+            - /app/bin/migrate && /app/bin/supavisor eval "$(cat /etc/pooler/pooler.exs)" && /app/bin/server
+          ports:
+            - name: session
+              containerPort: 5432
+            - name: transaction
+              containerPort: 6543
+            - name: http
+              containerPort: 4000
+          env:
+            - name: PORT
+              value: "4000"
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_HOST
+              value: db
+            - name: POSTGRES_DB
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: ecto://supabase_admin:REPLACE_WITH_SUPABASE_DB_PASSWORD@db:5432/_supabase
+            - name: CLUSTER_POSTGRES
+              value: "true"
+            - name: SECRET_KEY_BASE
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: SECRET_KEY_BASE
+            - name: VAULT_ENC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: VAULT_ENC_KEY
+            - name: API_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: JWT_SECRET
+            - name: METRICS_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: JWT_SECRET
+            - name: REGION
+              value: local
+            - name: ERL_AFLAGS
+              value: -proto_dist inet_tcp
+            - name: POOLER_TENANT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: POOLER_TENANT_ID
+            - name: POOLER_DEFAULT_POOL_SIZE
+              value: "20"
+            - name: POOLER_MAX_CLIENT_CONN
+              value: "100"
+            - name: POOLER_POOL_MODE
+              value: transaction
+            - name: DB_POOL_SIZE
+              value: "5"
+          volumeMounts:
+            - name: pooler
+              mountPath: /etc/pooler
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      volumes:
+        - name: pooler
+          configMap:
+            name: supabase-pooler
+            defaultMode: 0444
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: supavisor
+  namespace: supabase
+  labels:
+    app: supavisor
+spec:
+  type: NodePort
+  selector:
+    app: supavisor
+  ports:
+    - name: session
+      port: 5432
+      targetPort: session
+      nodePort: 31543
+    - name: transaction
+      port: 6543
+      targetPort: transaction
+      nodePort: 31643
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gw
+  namespace: supabase
+  labels:
+    app: api-gw
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-gw
+  template:
+    metadata:
+      labels:
+        app: api-gw
+    spec:
+      containers:
+        - name: api-gw
+          image: envoyproxy/envoy:v1.39.6
+          command: ["/bin/sh", "/docker-entrypoint.sh"]
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: ANON_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: ANON_KEY
+            - name: SERVICE_ROLE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: SERVICE_ROLE_KEY
+            - name: SUPABASE_PUBLISHABLE_KEY
+              value: ""
+            - name: SUPABASE_SECRET_KEY
+              value: ""
+            - name: ANON_KEY_ASYMMETRIC
+              value: ""
+            - name: SERVICE_ROLE_KEY_ASYMMETRIC
+              value: ""
+            - name: SUPABASE_PUBLIC_URL
+              value: http://duo.lab.local:31000
+            - name: DASHBOARD_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: DASHBOARD_USERNAME
+            - name: DASHBOARD_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: supabase-secrets
+                  key: DASHBOARD_PASSWORD
+          volumeMounts:
+            - name: config
+              mountPath: /etc/envoy/envoy.yaml
+              subPath: envoy.yaml
+            - name: config
+              mountPath: /etc/envoy/cds.yaml
+              subPath: cds.yaml
+            - name: config
+              mountPath: /etc/envoy/lds.template.yaml
+              subPath: lds.template.yaml
+            - name: config
+              mountPath: /docker-entrypoint.sh
+              subPath: docker-entrypoint.sh
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: config
+          configMap:
+            name: supabase-envoy
+            defaultMode: 0444
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gw
+  namespace: supabase
+  labels:
+    app: api-gw
+spec:
+  type: NodePort
+  selector:
+    app: api-gw
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      nodePort: 31000
