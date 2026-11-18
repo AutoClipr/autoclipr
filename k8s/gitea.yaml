@@ -49,7 +49,7 @@ spec:
             - name: GITEA__server__DOMAIN
               value: git.autoclipr.com
             - name: GITEA__server__ROOT_URL
-              value: http://git.autoclipr.com/
+              value: https://git.autoclipr.com/
             - name: GITEA__server__SSH_DOMAIN
               value: 155.133.198.137
             - name: GITEA__server__SSH_PORT
