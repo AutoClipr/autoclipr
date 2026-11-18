@@ -56,5 +56,8 @@ coverage/
 # Local RustFS credentials (real values; never commit)
 k8s/rustfs-credentials.yaml
 
+# Filled-in app secrets (real values; never commit)
+k8s/app/secret.yaml
+
 # Private Claude context (SSH details, etc.)
 CLAUDE.local.md

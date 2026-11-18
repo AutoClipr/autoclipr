@@ -9,7 +9,7 @@ metadata:
   namespace: supabase
 spec:
   projectRef:
-    name: autoclipr
+    name: autoclipr-prod
   replicas: 1
 ---
 apiVersion: core.supabase.io/v1alpha1
@@ -19,11 +19,13 @@ metadata:
   namespace: supabase
 spec:
   projectRef:
-    name: autoclipr
+    name: autoclipr-prod
   replicas: 1
   config:
     - name: GOTRUE_SITE_URL
-      value: https://supabase.autoclipr.com
+      value: https://app.autoclipr.com
+    - name: GOTRUE_URI_ALLOW_LIST
+      value: https://app.autoclipr.com/**
 ---
 apiVersion: core.supabase.io/v1alpha1
 kind: EdgeRuntime
@@ -32,7 +34,7 @@ metadata:
   namespace: supabase
 spec:
   projectRef:
-    name: autoclipr
+    name: autoclipr-prod
   replicas: 1
 ---
 apiVersion: core.supabase.io/v1alpha1
@@ -42,7 +44,7 @@ metadata:
   namespace: supabase
 spec:
   projectRef:
-    name: autoclipr
+    name: autoclipr-prod
   replicas: 1
 ---
 apiVersion: core.supabase.io/v1alpha1
@@ -52,7 +54,7 @@ metadata:
   namespace: supabase
 spec:
   projectRef:
-    name: autoclipr
+    name: autoclipr-prod
   replicas: 1
 ---
 apiVersion: core.supabase.io/v1alpha1
@@ -62,7 +64,7 @@ metadata:
   namespace: supabase
 spec:
   projectRef:
-    name: autoclipr
+    name: autoclipr-prod
   replicas: 1
 ---
 apiVersion: core.supabase.io/v1alpha1
@@ -72,7 +74,7 @@ metadata:
   namespace: supabase
 spec:
   projectRef:
-    name: autoclipr
+    name: autoclipr-prod
   replicas: 1
 ---
 apiVersion: core.supabase.io/v1alpha1
@@ -82,7 +84,7 @@ metadata:
   namespace: supabase
 spec:
   projectRef:
-    name: autoclipr
+    name: autoclipr-prod
   replicas: 1
   config:
     - name: STORAGE_BACKEND
@@ -116,7 +118,7 @@ metadata:
   namespace: supabase
 spec:
   projectRef:
-    name: autoclipr
+    name: autoclipr-prod
   replicas: 1
 ---
 apiVersion: core.supabase.io/v1alpha1
@@ -126,4 +128,4 @@ metadata:
   namespace: supabase
 spec:
   projectRef:
-    name: autoclipr
+    name: autoclipr-prod

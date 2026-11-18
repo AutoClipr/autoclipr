@@ -9,25 +9,25 @@ data:
   API_PORT: "8080"
   API_HOST: 0.0.0.0
   DATABASE_SSL: "false"
-  REDIS_URL: redis://redis.autoclipr.svc.cluster.local:6379
+  REDIS_URL: redis://redis.redis.svc.cluster.local:6379
   QUEUE_CLIP_PROCESSING: clip_processing
   CLIP_CREDIT_COST: "1"
   LOG_HTTP_BODIES: "false"
 
-  SUPABASE_URL: http://duo.lab.local:31000
-  WEB_APP_URL: http://duo.lab.local:31002
-  APP_URL: http://duo.lab.local:31002
-  API_PUBLIC_URL: http://duo.lab.local:31080
-  ALLOWED_ORIGINS: http://duo.lab.local:31002
-  NEXT_PUBLIC_APP_URL: http://duo.lab.local:31002
-  NEXT_PUBLIC_API_URL: http://duo.lab.local:31080
-  NEXT_PUBLIC_SUPABASE_URL: http://duo.lab.local:31000
+  SUPABASE_URL: https://supabase.autoclipr.com
+  WEB_APP_URL: https://app.autoclipr.com
+  APP_URL: https://app.autoclipr.com
+  API_PUBLIC_URL: https://api-dev.autoclipr.com
+  ALLOWED_ORIGINS: https://app.autoclipr.com
+  NEXT_PUBLIC_APP_URL: https://app.autoclipr.com
+  NEXT_PUBLIC_API_URL: https://api-dev.autoclipr.com
+  NEXT_PUBLIC_SUPABASE_URL: https://supabase.autoclipr.com
   NEXT_TELEMETRY_DISABLED: "1"
 
   GOOGLE_CLIENT_ID: REPLACE_WITH_GOOGLE_CLIENT_ID
-  GOOGLE_REDIRECT_URI: http://duo.lab.local:31080/api/v1/platforms/youtube/callback
+  GOOGLE_REDIRECT_URI: https://api-dev.autoclipr.com/api/v1/platforms/youtube/callback
   META_APP_ID: REPLACE_WITH_META_APP_ID
-  META_REDIRECT_URI: http://duo.lab.local:31080/api/v1/platforms/instagram/callback
+  META_REDIRECT_URI: https://api-dev.autoclipr.com/api/v1/platforms/instagram/callback
 
   STORAGE_BUCKET_VIDEOS: videos
   STORAGE_BUCKET_CLIPS: clips

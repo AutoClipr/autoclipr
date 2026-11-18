@@ -1,12 +1,13 @@
-apiVersion: v1
-kind: Secret
-metadata:
-  name: build-env
-  namespace: autoclipr
-type: Opaque
-stringData:
-  supabase-anon-key: REPLACE_WITH_SUPABASE_ANON_KEY
----
+# Builds the web image inside the cluster. NEXT_PUBLIC_* values are baked into
+# the image at build time, so they must be present here (not just in the
+# runtime ConfigMap).
+#
+# Apply manually, watch the Job, then roll out the Deployment.
+#
+# Requires these Secrets in namespace "autoclipr" (see README.md):
+#   gitea-clone-token   keys: username, token
+#   registry-pull      type: kubernetes.io/dockerconfigjson
+#   autoclipr-env      key: SUPABASE_ANON_KEY
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -30,17 +31,26 @@ spec:
         - name: clone
           image: alpine/git:latest
           env:
-            - name: GIT_REPO_URL
-              value: http://gitea.gitea.svc.cluster.local:3000/admin/autoclipr.git
             - name: GIT_BRANCH
-              value: main
+              value: master
+            - name: GIT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-clone-token
+                  key: username
+            - name: GIT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-clone-token
+                  key: token
           command:
             - sh
             - -c
             - |
-              git clone --depth 1 --branch "$GIT_BRANCH" "$GIT_REPO_URL" /workspace
-              cd /workspace
-              git rev-parse HEAD
+              git clone --depth 1 --branch "$GIT_BRANCH" \
+                "http://${GIT_USERNAME}:${GIT_TOKEN}@gitea.gitea.svc.cluster.local:3000/Autoclipr/autoclipr.git" \
+                /workspace
+              cd /workspace && git rev-parse HEAD
           volumeMounts:
             - name: workspace
               mountPath: /workspace
@@ -49,22 +59,22 @@ spec:
           image: gcr.io/kaniko-project/executor:v1.23.2
           env:
             - name: IMAGE_REGISTRY
-              value: duo.lab.local:31060
+              value: registry.ci.svc.cluster.local:5000
             - name: IMAGE_NAMESPACE
               value: autoclipr
             - name: IMAGE_TAG
-              value: latest
+              value: master
             - name: NEXT_PUBLIC_APP_URL
-              value: http://duo.lab.local:31002
+              value: https://app.autoclipr.com
             - name: NEXT_PUBLIC_API_URL
-              value: http://duo.lab.local:31080
+              value: https://api-dev.autoclipr.com
             - name: NEXT_PUBLIC_SUPABASE_URL
-              value: http://duo.lab.local:31000
+              value: https://supabase.autoclipr.com
             - name: NEXT_PUBLIC_SUPABASE_ANON_KEY
               valueFrom:
                 secretKeyRef:
-                  name: build-env
-                  key: supabase-anon-key
+                  name: autoclipr-env
+                  key: SUPABASE_ANON_KEY
           args:
             - --context=dir:///workspace/apps/web
             - --dockerfile=/workspace/apps/web/Dockerfile
@@ -80,6 +90,8 @@ spec:
           volumeMounts:
             - name: workspace
               mountPath: /workspace
+            - name: docker-config
+              mountPath: /kaniko/.docker
           resources:
             requests:
               cpu: "1"
@@ -87,9 +99,12 @@ spec:
             limits:
               cpu: "3"
               memory: 8Gi
-      # Pin to a node with enough memory when needed.
-      # nodeSelector:
-      #   kubernetes.io/hostname: uno
       volumes:
         - name: workspace
           emptyDir: {}
+        - name: docker-config
+          secret:
+            secretName: registry-pull
+            items:
+              - key: .dockerconfigjson
+                path: config.json
