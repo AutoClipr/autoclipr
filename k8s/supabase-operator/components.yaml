@@ -1,0 +1,129 @@
+# Supabase components for the autoclipr Project. Applied to k3s-vps.
+# Every component references the Project "autoclipr" in this namespace.
+# Public URL and database settings come from the Project; config is left at defaults.
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: Analytics
+metadata:
+  name: autoclipr-analytics
+  namespace: supabase
+spec:
+  projectRef:
+    name: autoclipr
+  replicas: 1
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: Auth
+metadata:
+  name: autoclipr-auths
+  namespace: supabase
+spec:
+  projectRef:
+    name: autoclipr
+  replicas: 1
+  config:
+    - name: GOTRUE_SITE_URL
+      value: https://supabase.autoclipr.com
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: EdgeRuntime
+metadata:
+  name: autoclipr-edgeruntimes
+  namespace: supabase
+spec:
+  projectRef:
+    name: autoclipr
+  replicas: 1
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: Envoy
+metadata:
+  name: autoclipr-envoys
+  namespace: supabase
+spec:
+  projectRef:
+    name: autoclipr
+  replicas: 1
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: Meta
+metadata:
+  name: autoclipr-metas
+  namespace: supabase
+spec:
+  projectRef:
+    name: autoclipr
+  replicas: 1
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: Realtime
+metadata:
+  name: autoclipr-realtimes
+  namespace: supabase
+spec:
+  projectRef:
+    name: autoclipr
+  replicas: 1
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: Rest
+metadata:
+  name: autoclipr-rests
+  namespace: supabase
+spec:
+  projectRef:
+    name: autoclipr
+  replicas: 1
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: Storage
+metadata:
+  name: autoclipr-storages
+  namespace: supabase
+spec:
+  projectRef:
+    name: autoclipr
+  replicas: 1
+  config:
+    - name: STORAGE_BACKEND
+      value: s3
+    - name: GLOBAL_S3_BUCKET
+      value: supabase-storage
+    - name: GLOBAL_S3_ENDPOINT
+      value: http://rustfs.rustfs.svc.cluster.local:9000
+    - name: GLOBAL_S3_PROTOCOL
+      value: http
+    - name: GLOBAL_S3_FORCE_PATH_STYLE
+      value: "true"
+    - name: REGION
+      value: us-east-1
+    # Keys live in Secret "storage-s3-credentials" (created out of band, not in git).
+    - name: AWS_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: storage-s3-credentials
+          key: AWS_ACCESS_KEY_ID
+    - name: AWS_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: storage-s3-credentials
+          key: AWS_SECRET_ACCESS_KEY
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: Studio
+metadata:
+  name: autoclipr-studios
+  namespace: supabase
+spec:
+  projectRef:
+    name: autoclipr
+  replicas: 1
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: Vector
+metadata:
+  name: autoclipr-vectors
+  namespace: supabase
+spec:
+  projectRef:
+    name: autoclipr

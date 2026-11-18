@@ -1,0 +1,28 @@
+# Supabase Studio dashboard. Sign in with a Supabase Auth user.
+# Apply only after DNS for studio.autoclipr.com points at 155.133.198.137,
+# otherwise the Let's Encrypt HTTP-01 challenge fails.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: supabase-studio
+  namespace: supabase
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: supabase-studio-basic-auth@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - studio.autoclipr.com
+      secretName: supabase-studio-tls
+  rules:
+    - host: studio.autoclipr.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: autoclipr-studios-studio
+                port:
+                  number: 3000
