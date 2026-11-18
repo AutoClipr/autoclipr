@@ -52,3 +52,9 @@ coverage/
 # Local-only secrets
 .info
 .gitea
+
+# Local RustFS credentials (real values; never commit)
+k8s/rustfs-credentials.yaml
+
+# Private Claude context (SSH details, etc.)
+CLAUDE.local.md
