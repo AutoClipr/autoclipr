@@ -1,13 +1,13 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: autoclipr
+  name: redis
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: redis
-  namespace: autoclipr
+  namespace: redis
   labels:
     app: redis
 spec:
@@ -45,14 +45,14 @@ spec:
               cpu: 50m
               memory: 64Mi
             limits:
-              cpu: 500m
-              memory: 256Mi
+              cpu: "1"
+              memory: 1Gi
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: redis
-  namespace: autoclipr
+  namespace: redis
   labels:
     app: redis
 spec:
