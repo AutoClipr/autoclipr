@@ -110,7 +110,7 @@ metadata:
   labels:
     app: rustfs
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app: rustfs
   ports:
@@ -122,3 +122,28 @@ spec:
       port: 9001
       targetPort: console
       protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rustfs-console
+  namespace: rustfs
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - rustfsc.autoclipr.com
+      secretName: rustfsc-tls
+  rules:
+    - host: rustfsc.autoclipr.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: rustfs
+                port:
+                  name: console
