@@ -1,0 +1,48 @@
+# SAMPLE for review. Not applied.
+#
+# One SingleDatabase (storage for Postgres) plus one Project that references it.
+# Replace every REPLACE_ value before applying.
+#
+# Namespace note: k8s/supabase.yaml already defines namespace "supabase" for the
+# older hand-written stack. This sample uses "supabase-project" so the two do not
+# collide. Change it if you want to replace the old stack.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: supabase
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: SingleDatabase
+metadata:
+  name: autoclipr-db
+  namespace: supabase
+spec:
+  storage:
+    storageClassName: longhorn          # the cluster's default class; other options: local-path, longhorn-encrypted
+    accessModes:
+      - ReadWriteOnce
+    resources:
+      requests:
+        storage: 10Gi        # e.g. 10Gi
+---
+apiVersion: core.supabase.io/v1alpha1
+kind: Project
+metadata:
+  name: autoclipr
+  namespace: supabase
+spec:
+  # Must match the SingleDatabase above (kind + name).
+  databaseRef:
+    kind: SingleDatabase
+    name: autoclipr-db
+  # Public URL that clients use to reach the Supabase API.
+  publicUrl: https://supabase.autoclipr.com         # e.g. https://supabase.autoclipr.com
+  # JWT lifetime in seconds. Default is 3600.
+  jwtExpSec: 3600
+  migrations:
+    enable: true                        # create the initial Migration
+  postgrest:
+    extraSearchPath: public
+    maxRows: 1000
+    schemas: public,graphql_public
