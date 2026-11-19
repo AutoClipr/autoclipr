@@ -20,13 +20,15 @@ spec:
     spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+        - name: registry-pull
       securityContext:
         fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: workers
-          image: duo.lab.local:31060/autoclipr/workers:03ee657
-          imagePullPolicy: IfNotPresent
+          image: registry.ci.svc.cluster.local:5000/autoclipr/workers:master
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080

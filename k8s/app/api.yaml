@@ -20,10 +20,12 @@ spec:
     spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
+      imagePullSecrets:
+        - name: registry-pull
       containers:
         - name: api
-          image: duo.lab.local:31060/autoclipr/api:03ee657
-          imagePullPolicy: IfNotPresent
+          image: registry.ci.svc.cluster.local:5000/autoclipr/api:master
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080
@@ -64,12 +66,11 @@ metadata:
   labels:
     app: api
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app: api
   ports:
     - name: http
       port: 8080
       targetPort: http
-      nodePort: 31080
       protocol: TCP

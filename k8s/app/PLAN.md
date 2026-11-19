@@ -1,5 +1,9 @@
 # AutoClipr Kubernetes Deployment Plan
 
+> Historical design document. It predates the Supabase operator and the
+> NodePort → Traefik/Ingress move. See `README.md` in this directory for the
+> current manifests, hosts, and prerequisites.
+
 Target: run the full AutoClipr app (`web`, `api`, `workers`) on the k3s cluster, using the existing services in the `autoclipr` namespace and credentials from `.info`.
 
 ## Decision Needed First

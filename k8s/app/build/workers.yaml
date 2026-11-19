@@ -1,3 +1,9 @@
+# Builds the workers image (includes ffmpeg + yt-dlp) inside the cluster.
+# Apply manually, watch the Job, then roll out the Deployment.
+#
+# Requires these Secrets in namespace "autoclipr" (see README.md):
+#   gitea-clone-token   keys: username, token
+#   registry-pull      type: kubernetes.io/dockerconfigjson
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -21,17 +27,26 @@ spec:
         - name: clone
           image: alpine/git:latest
           env:
-            - name: GIT_REPO_URL
-              value: http://gitea.gitea.svc.cluster.local:3000/admin/autoclipr.git
             - name: GIT_BRANCH
-              value: main
+              value: master
+            - name: GIT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-clone-token
+                  key: username
+            - name: GIT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-clone-token
+                  key: token
           command:
             - sh
             - -c
             - |
-              git clone --depth 1 --branch "$GIT_BRANCH" "$GIT_REPO_URL" /workspace
-              cd /workspace
-              git rev-parse HEAD
+              git clone --depth 1 --branch "$GIT_BRANCH" \
+                "http://${GIT_USERNAME}:${GIT_TOKEN}@gitea.gitea.svc.cluster.local:3000/Autoclipr/autoclipr.git" \
+                /workspace
+              cd /workspace && git rev-parse HEAD
           volumeMounts:
             - name: workspace
               mountPath: /workspace
@@ -40,11 +55,11 @@ spec:
           image: gcr.io/kaniko-project/executor:v1.23.2
           env:
             - name: IMAGE_REGISTRY
-              value: duo.lab.local:31060
+              value: registry.ci.svc.cluster.local:5000
             - name: IMAGE_NAMESPACE
               value: autoclipr
             - name: IMAGE_TAG
-              value: latest
+              value: master
           args:
             - --context=dir:///workspace
             - --dockerfile=/workspace/apps/workers/Dockerfile
@@ -56,6 +71,8 @@ spec:
           volumeMounts:
             - name: workspace
               mountPath: /workspace
+            - name: docker-config
+              mountPath: /kaniko/.docker
           resources:
             requests:
               cpu: 500m
@@ -66,3 +83,9 @@ spec:
       volumes:
         - name: workspace
           emptyDir: {}
+        - name: docker-config
+          secret:
+            secretName: registry-pull
+            items:
+              - key: .dockerconfigjson
+                path: config.json
