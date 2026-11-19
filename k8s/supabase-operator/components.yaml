@@ -3,16 +3,6 @@
 # Public URL and database settings come from the Project; config is left at defaults.
 ---
 apiVersion: core.supabase.io/v1alpha1
-kind: Analytics
-metadata:
-  name: autoclipr-analytics
-  namespace: supabase
-spec:
-  projectRef:
-    name: autoclipr-prod
-  replicas: 1
----
-apiVersion: core.supabase.io/v1alpha1
 kind: Auth
 metadata:
   name: autoclipr-auths
