@@ -28,16 +28,6 @@ spec:
       value: https://app.autoclipr.com/**
 ---
 apiVersion: core.supabase.io/v1alpha1
-kind: EdgeRuntime
-metadata:
-  name: autoclipr-edgeruntimes
-  namespace: supabase
-spec:
-  projectRef:
-    name: autoclipr-prod
-  replicas: 1
----
-apiVersion: core.supabase.io/v1alpha1
 kind: Envoy
 metadata:
   name: autoclipr-envoys
@@ -51,16 +41,6 @@ apiVersion: core.supabase.io/v1alpha1
 kind: Meta
 metadata:
   name: autoclipr-metas
-  namespace: supabase
-spec:
-  projectRef:
-    name: autoclipr-prod
-  replicas: 1
----
-apiVersion: core.supabase.io/v1alpha1
-kind: Realtime
-metadata:
-  name: autoclipr-realtimes
   namespace: supabase
 spec:
   projectRef:
