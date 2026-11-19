@@ -8,14 +8,18 @@ metadata:
   name: autoclipr-auths
   namespace: supabase
 spec:
+  config:
+  - name: GOTRUE_SITE_URL
+    value: https://supabase.autoclipr.com
+  pod:
+    spec:
+      containers:
+      - name: auth
+        readinessProbe:
+          timeoutSeconds: 10
   projectRef:
     name: autoclipr-prod
   replicas: 1
-  config:
-    - name: GOTRUE_SITE_URL
-      value: https://app.autoclipr.com
-    - name: GOTRUE_URI_ALLOW_LIST
-      value: https://app.autoclipr.com/**
 ---
 apiVersion: core.supabase.io/v1alpha1
 kind: Envoy
@@ -23,6 +27,12 @@ metadata:
   name: autoclipr-envoys
   namespace: supabase
 spec:
+  pod:
+    spec:
+      containers:
+      - name: envoy
+        readinessProbe:
+          timeoutSeconds: 10
   projectRef:
     name: autoclipr-prod
   replicas: 1
@@ -33,6 +43,12 @@ metadata:
   name: autoclipr-metas
   namespace: supabase
 spec:
+  pod:
+    spec:
+      containers:
+      - name: meta
+        readinessProbe:
+          timeoutSeconds: 10
   projectRef:
     name: autoclipr-prod
   replicas: 1
@@ -43,6 +59,12 @@ metadata:
   name: autoclipr-rests
   namespace: supabase
 spec:
+  pod:
+    spec:
+      containers:
+      - name: rest
+        readinessProbe:
+          timeoutSeconds: 10
   projectRef:
     name: autoclipr-prod
   replicas: 1
@@ -53,33 +75,32 @@ metadata:
   name: autoclipr-storages
   namespace: supabase
 spec:
+  config:
+  - name: STORAGE_BACKEND
+    value: s3
+  - name: GLOBAL_S3_BUCKET
+    value: supabase-storage
+  - name: GLOBAL_S3_ENDPOINT
+    value: http://rustfs.rustfs.svc.cluster.local:9000
+  - name: GLOBAL_S3_PROTOCOL
+    value: http
+  - name: GLOBAL_S3_FORCE_PATH_STYLE
+    value: 'true'
+  - name: REGION
+    value: us-east-1
+  - name: AWS_ACCESS_KEY_ID
+    valueFrom:
+      secretKeyRef:
+        key: AWS_ACCESS_KEY_ID
+        name: storage-s3-credentials
+  - name: AWS_SECRET_ACCESS_KEY
+    valueFrom:
+      secretKeyRef:
+        key: AWS_SECRET_ACCESS_KEY
+        name: storage-s3-credentials
   projectRef:
     name: autoclipr-prod
   replicas: 1
-  config:
-    - name: STORAGE_BACKEND
-      value: s3
-    - name: GLOBAL_S3_BUCKET
-      value: supabase-storage
-    - name: GLOBAL_S3_ENDPOINT
-      value: http://rustfs.rustfs.svc.cluster.local:9000
-    - name: GLOBAL_S3_PROTOCOL
-      value: http
-    - name: GLOBAL_S3_FORCE_PATH_STYLE
-      value: "true"
-    - name: REGION
-      value: us-east-1
-    # Keys live in Secret "storage-s3-credentials" (created out of band, not in git).
-    - name: AWS_ACCESS_KEY_ID
-      valueFrom:
-        secretKeyRef:
-          name: storage-s3-credentials
-          key: AWS_ACCESS_KEY_ID
-    - name: AWS_SECRET_ACCESS_KEY
-      valueFrom:
-        secretKeyRef:
-          name: storage-s3-credentials
-          key: AWS_SECRET_ACCESS_KEY
 ---
 apiVersion: core.supabase.io/v1alpha1
 kind: Studio

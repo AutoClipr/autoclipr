@@ -1,26 +1,28 @@
 # Public entry point for the Supabase API, served by Envoy.
 # Envoy is the Service created by the operator for the Envoy component.
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: supabase-api
-  namespace: supabase
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+  name: supabase-api
+  namespace: supabase
 spec:
   ingressClassName: traefik
-  tls:
-    - hosts:
-        - supabase.autoclipr.com
-      secretName: supabase-api-tls
   rules:
-    - host: supabase.autoclipr.com
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: autoclipr-envoys-envoy
-                port:
-                  number: 8000
+  - host: supabase.autoclipr.com
+    http:
+      paths:
+      - backend:
+          service:
+            name: autoclipr-envoys-envoy
+            port:
+              number: 8000
+        path: /
+        pathType: Prefix
+  tls:
+  - hosts:
+    - supabase.autoclipr.com
+    secretName: supabase-api-tls
