@@ -1,0 +1,17 @@
+# Supabase self-hosted stack for k3s, without the operator.
+#
+# Reference: supabase/supabase tag self-hosted/v0.8.4, docker/docker-compose.yml
+# Images and init scripts match that tag. Realtime, Edge Functions, Supavisor and
+# Logflare/Vector are not deployed (see k8s/SUPABASE-K8S-PLAN.md).
+#
+# Secret values are NOT in this file. Create the `supabase-secrets` Secret first
+# (keys are listed at the bottom of this file). Namespace `supabase` must exist.
+#
+# Apply:  kubectl apply -f k8s/supabase/
+# Note:   Envoy routes /functions/v1 and /realtime/v1 point at services that are
+#         not deployed, so those paths return 503 by design.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: supabase
