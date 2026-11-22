@@ -1,0 +1,5 @@
+write-kubeconfig-mode: "0600"
+tls-san:
+  - master.autoclipr.com
+  - 155.133.198.137
+secrets-encryption: true
