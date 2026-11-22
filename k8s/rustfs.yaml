@@ -7,13 +7,6 @@ metadata:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  annotations:
-    pv.kubernetes.io/bind-completed: 'yes'
-    pv.kubernetes.io/bound-by-controller: 'yes'
-    volume.beta.kubernetes.io/storage-provisioner: driver.longhorn.io
-    volume.kubernetes.io/storage-provisioner: driver.longhorn.io
-  finalizers:
-  - kubernetes.io/pvc-protection
   name: rustfs-data
   namespace: rustfs
 spec:
@@ -22,9 +15,7 @@ spec:
   resources:
     requests:
       storage: 10Gi
-  storageClassName: longhorn
   volumeMode: Filesystem
-  volumeName: pvc-c60bd9d4-2549-4fff-a3cb-4444acdc1882
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -134,9 +125,6 @@ metadata:
   name: rustfs
   namespace: rustfs
 spec:
-  clusterIP: 10.43.160.142
-  clusterIPs:
-  - 10.43.160.142
   internalTrafficPolicy: Cluster
   ipFamilies:
   - IPv4
