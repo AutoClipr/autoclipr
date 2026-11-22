@@ -7,13 +7,6 @@ metadata:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  annotations:
-    pv.kubernetes.io/bind-completed: 'yes'
-    pv.kubernetes.io/bound-by-controller: 'yes'
-    volume.beta.kubernetes.io/storage-provisioner: driver.longhorn.io
-    volume.kubernetes.io/storage-provisioner: driver.longhorn.io
-  finalizers:
-  - kubernetes.io/pvc-protection
   name: gitea-data
   namespace: gitea
 spec:
@@ -22,9 +15,7 @@ spec:
   resources:
     requests:
       storage: 2Gi
-  storageClassName: longhorn
   volumeMode: Filesystem
-  volumeName: pvc-eaaafbfb-8dd4-4e84-aa67-2cc1008d1b14
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -60,12 +51,8 @@ spec:
           value: git.autoclipr.com
         - name: GITEA__server__ROOT_URL
           value: https://git.autoclipr.com/
-        - name: GITEA__server__SSH_DOMAIN
-          value: 155.133.198.137
-        - name: GITEA__server__SSH_PORT
-          value: '30222'
-        - name: GITEA__server__SSH_LISTEN_PORT
-          value: '22'
+        - name: GITEA__server__DISABLE_SSH
+          value: 'true'
         - name: GITEA__service__DISABLE_REGISTRATION
           value: 'true'
         image: gitea/gitea:1.24
@@ -84,9 +71,6 @@ spec:
         ports:
         - containerPort: 3000
           name: http
-          protocol: TCP
-        - containerPort: 22
-          name: ssh
           protocol: TCP
         readinessProbe:
           failureThreshold: 3
@@ -127,9 +111,6 @@ metadata:
   name: gitea
   namespace: gitea
 spec:
-  clusterIP: 10.43.134.80
-  clusterIPs:
-  - 10.43.134.80
   internalTrafficPolicy: Cluster
   ipFamilies:
   - IPv4
