@@ -1,0 +1,162 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: storage
+  namespace: supabase
+  labels:
+    app: storage
+spec:
+  type: ClusterIP
+  selector:
+    app: storage
+  ports:
+  - name: http
+    port: 5000
+    targetPort: 5000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storage
+  namespace: supabase
+  labels:
+    app: storage
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: storage
+  template:
+    metadata:
+      labels:
+        app: storage
+    spec:
+      containers:
+      - name: storage
+        image: supabase/storage-api:v1.89.12
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5000
+        env:
+          - name: ANON_KEY
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: ANON_KEY
+          - name: SERVICE_KEY
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: SERVICE_ROLE_KEY
+          - name: POSTGREST_URL
+            value: "http://rest:3000"
+          - name: AUTH_JWT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: JWT_SECRET
+          - name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: POSTGRES_PASSWORD
+          - name: DATABASE_URL
+            value: "postgres://supabase_storage_admin:$(POSTGRES_PASSWORD)@db:5432/postgres"
+          - name: STORAGE_PUBLIC_URL
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: SUPABASE_PUBLIC_URL
+          - name: REQUEST_ALLOW_X_FORWARDED_PATH
+            value: "true"
+          - name: FILE_SIZE_LIMIT
+            value: "52428800"
+          - name: STORAGE_BACKEND
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: STORAGE_BACKEND
+          - name: GLOBAL_S3_BUCKET
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: GLOBAL_S3_BUCKET
+          - name: GLOBAL_S3_ENDPOINT
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: GLOBAL_S3_ENDPOINT
+          - name: GLOBAL_S3_PROTOCOL
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: GLOBAL_S3_PROTOCOL
+          - name: GLOBAL_S3_FORCE_PATH_STYLE
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: GLOBAL_S3_FORCE_PATH_STYLE
+          - name: AWS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: AWS_ACCESS_KEY_ID
+          - name: AWS_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: AWS_SECRET_ACCESS_KEY
+          - name: FILE_STORAGE_BACKEND_PATH
+            value: "/var/lib/storage"
+          - name: TENANT_ID
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: STORAGE_TENANT_ID
+          - name: REGION
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: REGION
+          - name: ENABLE_IMAGE_TRANSFORMATION
+            value: "true"
+          - name: IMGPROXY_URL
+            value: "http://imgproxy:5001"
+          - name: S3_PROTOCOL_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: S3_PROTOCOL_ACCESS_KEY_ID
+          - name: S3_PROTOCOL_ACCESS_KEY_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: S3_PROTOCOL_ACCESS_KEY_SECRET
+        readinessProbe: &probe_5000
+          httpGet:
+            path: /status
+            port: 5000
+          periodSeconds: 10
+          timeoutSeconds: 10
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /status
+            port: 5000
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 6
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 512Mi
+        volumeMounts:
+        - name: storage-data
+          mountPath: /var/lib/storage
+      volumes:
+      - name: storage-data
+        emptyDir: {}

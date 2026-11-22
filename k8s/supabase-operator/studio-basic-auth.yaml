@@ -1,5 +1,6 @@
 # Traefik basic-auth in front of Studio. The credentials live in Secret
 # "studio-basic-auth" (htpasswd format, key "users"); this file holds no secrets.
+---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
