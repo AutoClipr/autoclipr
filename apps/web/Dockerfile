@@ -2,6 +2,8 @@ FROM node:20-alpine AS deps
 WORKDIR /app
 ENV NODE_OPTIONS=--max-old-space-size=1536
 COPY package.json package-lock.json* ./
+# onnxruntime-node downloads CUDA binaries during install; the web build does not use them.
+ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 RUN npm ci
 
 FROM node:20-alpine AS builder
