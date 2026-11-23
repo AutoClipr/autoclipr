@@ -1,13 +1,13 @@
 # Public entry points for the AutoClipr app.
 #
-# DNS prerequisite: both hosts must resolve to 155.133.198.137 before these
-# ingresses are applied, otherwise the Let's Encrypt HTTP-01 challenge fails.
+# DNS prerequisite: the host must resolve to 155.133.198.137 before this
+# ingress is applied, otherwise the Let's Encrypt HTTP-01 challenge fails.
 #
 #   app.autoclipr.com       -> web (Next.js)
-#   api-dev.autoclipr.com   -> api (NestJS)
 #
-# api.autoclipr.com is intentionally NOT used: it currently points at Railway
-# (production). This cluster serves the dev/staging stack.
+# The API has no public ingress. It is reachable only inside the cluster at
+# http://api.autoclipr.svc.cluster.local:8080 (service "api", port 8080, namespace autoclipr).
+# api.autoclipr.com is intentionally NOT used: it points at Railway (production).
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -33,28 +33,3 @@ spec:
                 name: web
                 port:
                   number: 3000
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: api
-  namespace: autoclipr
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-prod
-spec:
-  ingressClassName: traefik
-  tls:
-    - hosts:
-        - api-dev.autoclipr.com
-      secretName: autoclipr-api-tls
-  rules:
-    - host: api-dev.autoclipr.com
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: api
-                port:
-                  number: 8080

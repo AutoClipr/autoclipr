@@ -8,7 +8,7 @@ predates the Supabase operator; use this file for what the manifests now target.
 | Workload | Image | Service | Ingress host |
 |---|---|---|---|
 | `web` | `localhost:5000/autoclipr/web:master` | `web:3000` | `https://app.autoclipr.com` |
-| `api` | `localhost:5000/autoclipr/api:master` | `api:8080` | `https://api-dev.autoclipr.com` |
+| `api` | `localhost:5000/autoclipr/api:master` | `api:8080` | none (cluster-internal only) |
 | `workers` | `registry.ci.svc.cluster.local:5000/autoclipr/workers:master` | none | — |
 
 Backing services:
@@ -25,7 +25,6 @@ Backing services:
 1. **DNS** — add A records to `155.133.198.137`:
 
    - `app.autoclipr.com`
-   - `api-dev.autoclipr.com`
 
    Let's Encrypt HTTP-01 will fail until these resolve.
 
@@ -111,7 +110,8 @@ kubectl -n autoclipr rollout status deploy/workers
 kubectl -n autoclipr rollout status deploy/web
 
 # 3. Verify.
-curl -fsS https://api-dev.autoclipr.com/health
+kubectl -n autoclipr port-forward svc/api 8080:8080 &
+curl -fsS http://127.0.0.1:8080/health
 curl -fsS -o /dev/null -w '%{http_code}\n' https://app.autoclipr.com
 ```
 
