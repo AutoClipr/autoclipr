@@ -7,7 +7,7 @@ Current design for running `web`, `api`, and `workers` in the `autoclipr` namesp
 | Workload | Image | Port | Exposure | Config source |
 |---|---|---:|---|---|
 | `web` | `localhost:5000/autoclipr/web:master` | 3000 | Ingress `app.autoclipr.com` | secret `autoclipr-web-env` |
-| `api` | `localhost:5000/autoclipr/api:master` | 8080 | cluster-internal only (no ingress) | secret `autoclipr-api-env` |
+| `api` | `localhost:5000/autoclipr/api:master` | 8080 | Ingress `api-dev.autoclipr.com` | secret `autoclipr-api-env` |
 | `workers` | `localhost:5000/autoclipr/workers:master` | 8080 (health only) | none | secret `autoclipr-worker-env` |
 
 Backing services, all in-cluster except Supabase's public API:
