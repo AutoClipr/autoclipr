@@ -3,7 +3,7 @@ kind: Kustomization
 namespace: autoclipr
 resources:
   - namespace.yaml
-  - configmap.yaml
+  - workers-work-pvc.yaml
   - api.yaml
   - workers.yaml
   - web.yaml

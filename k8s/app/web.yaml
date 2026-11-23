@@ -24,22 +24,14 @@ spec:
         - name: registry-pull
       containers:
         - name: web
-          image: registry.ci.svc.cluster.local:5000/autoclipr/web:master
+          image: localhost:5000/autoclipr/web:master
           imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 3000
           envFrom:
-            - configMapRef:
-                name: autoclipr-config
             - secretRef:
-                name: autoclipr-env
-          env:
-            - name: NEXT_PUBLIC_SUPABASE_ANON_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: autoclipr-env
-                  key: SUPABASE_ANON_KEY
+                name: autoclipr-web-env
           readinessProbe:
             httpGet:
               path: /

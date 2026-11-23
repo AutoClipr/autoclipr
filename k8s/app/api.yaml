@@ -24,16 +24,14 @@ spec:
         - name: registry-pull
       containers:
         - name: api
-          image: registry.ci.svc.cluster.local:5000/autoclipr/api:master
+          image: localhost:5000/autoclipr/api:master
           imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080
           envFrom:
-            - configMapRef:
-                name: autoclipr-config
             - secretRef:
-                name: autoclipr-env
+                name: autoclipr-api-env
           readinessProbe:
             httpGet:
               path: /health
