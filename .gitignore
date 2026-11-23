@@ -61,3 +61,6 @@ k8s/app/secret.yaml
 
 # Private Claude context (SSH details, etc.)
 CLAUDE.local.md
+
+# Local kubeconfig for the k3s cluster (contains credentials; never commit)
+.kube/
