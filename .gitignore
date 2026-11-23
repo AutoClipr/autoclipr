@@ -64,3 +64,6 @@ CLAUDE.local.md
 
 # Local kubeconfig for the k3s cluster (contains credentials; never commit)
 .kube/
+
+# Filled per-service app secrets (real values; never commit)
+k8s/secrets/autoclipr-*-env.yaml

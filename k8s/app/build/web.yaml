@@ -1,6 +1,6 @@
 # Builds the web image inside the cluster. NEXT_PUBLIC_* values are baked into
 # the image at build time, so they must be present here (not just in the
-# runtime ConfigMap).
+# runtime secret autoclipr-web-env).
 #
 # Apply manually, watch the Job, then roll out the Deployment.
 #
@@ -9,7 +9,7 @@
 # Requires these Secrets in namespace "autoclipr":
 #   gitea-clone-token   keys: username, token (Gitea login; read access to Autoclipr/autoclipr)
 #   registry-pull      type: kubernetes.io/dockerconfigjson (empty auths: registry has no auth)
-#   autoclipr-env      key: SUPABASE_ANON_KEY
+#   autoclipr-web-env  key: NEXT_PUBLIC_SUPABASE_ANON_KEY
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -77,8 +77,8 @@ spec:
             - name: NEXT_PUBLIC_SUPABASE_ANON_KEY
               valueFrom:
                 secretKeyRef:
-                  name: autoclipr-env
-                  key: SUPABASE_ANON_KEY
+                  name: autoclipr-web-env
+                  key: NEXT_PUBLIC_SUPABASE_ANON_KEY
           args:
             - --context=dir:///workspace/apps/web
             - --dockerfile=/workspace/apps/web/Dockerfile

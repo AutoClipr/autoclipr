@@ -10,6 +10,8 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: workers
@@ -27,16 +29,17 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: workers
-          image: registry.ci.svc.cluster.local:5000/autoclipr/workers:master
+          image: localhost:5000/autoclipr/workers:master
           imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080
+          env:
+            - name: WORK_DIR
+              value: /tmp/autoclipr
           envFrom:
-            - configMapRef:
-                name: autoclipr-config
             - secretRef:
-                name: autoclipr-env
+                name: autoclipr-worker-env
           readinessProbe:
             httpGet:
               path: /health
@@ -65,5 +68,5 @@ spec:
               memory: 4Gi
       volumes:
         - name: work
-          emptyDir:
-            sizeLimit: 20Gi
+          persistentVolumeClaim:
+            claimName: workers-work

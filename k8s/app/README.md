@@ -7,8 +7,8 @@ predates the Supabase operator; use this file for what the manifests now target.
 
 | Workload | Image | Service | Ingress host |
 |---|---|---|---|
-| `web` | `registry.ci.svc.cluster.local:5000/autoclipr/web:master` | `web:3000` | `https://app.autoclipr.com` |
-| `api` | `registry.ci.svc.cluster.local:5000/autoclipr/api:master` | `api:8080` | `https://api-dev.autoclipr.com` |
+| `web` | `localhost:5000/autoclipr/web:master` | `web:3000` | `https://app.autoclipr.com` |
+| `api` | `localhost:5000/autoclipr/api:master` | `api:8080` | `https://api-dev.autoclipr.com` |
 | `workers` | `registry.ci.svc.cluster.local:5000/autoclipr/workers:master` | none | — |
 
 Backing services:
@@ -61,16 +61,20 @@ Backing services:
      | kubectl apply -f -
 
    # App runtime secrets.
-   cp secret.example.yaml secret.yaml   # fill in every REPLACE_ value
-   kubectl apply -f secret.yaml
+   # One secret per service. Copy each template, fill in every CHANGE_ME value,
+   # and keep the filled copies out of git (they match k8s/secrets/autoclipr-*-env.yaml in .gitignore).
+   for s in worker api web; do
+     cp ../secrets/autoclipr-$s-env.example.yaml ../secrets/autoclipr-$s-env.yaml
+     kubectl apply -f ../secrets/autoclipr-$s-env.yaml
+   done
    ```
 
    Values that already exist in the cluster and should be copied rather than
    retyped:
 
-   | Target key in `autoclipr-env` | Source |
+   | Target key (secret `autoclipr-worker-env`, `-api-env`, or `-web-env`) | Source |
    |---|---|
-   | `SUPABASE_ANON_KEY` | `autoclipr-prod-jwt` / `anon-key` (namespace `supabase`) |
+   | `SUPABASE_ANON_KEY` (web: `NEXT_PUBLIC_SUPABASE_ANON_KEY`) | `autoclipr-prod-jwt` / `anon-key` (namespace `supabase`) |
    | `SUPABASE_SERVICE_ROLE_KEY` | `autoclipr-prod-jwt` / `service-key` |
    | `SUPABASE_JWT_SECRET` | `autoclipr-prod-jwt` / `jwt-secret` |
    | `DATABASE_URL` password | `autoclipr-db-postgres-auth` / `password` |

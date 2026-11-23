@@ -1,0 +1,17 @@
+# Scratch space for the workers: per-job downloads, audio and rendered clips.
+# Mounted at /tmp/autoclipr (WORK_DIR). Survives pod restarts, unlike emptyDir.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: workers-work
+  namespace: autoclipr
+  labels:
+    app.kubernetes.io/name: autoclipr
+    app.kubernetes.io/component: workers
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi
