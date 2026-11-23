@@ -4,9 +4,11 @@
 #
 # Apply manually, watch the Job, then roll out the Deployment.
 #
-# Requires these Secrets in namespace "autoclipr" (see README.md):
-#   gitea-clone-token   keys: username, token
-#   registry-pull      type: kubernetes.io/dockerconfigjson
+# Pushes to the registry Service ClusterIP (10.43.182.184:5000), the same endpoint as the
+# node mirror in k8s/node/registries.yaml. Clone credentials come from the env, not the URL.
+# Requires these Secrets in namespace "autoclipr":
+#   gitea-clone-token   keys: username, token (Gitea login; read access to Autoclipr/autoclipr)
+#   registry-pull      type: kubernetes.io/dockerconfigjson (empty auths: registry has no auth)
 #   autoclipr-env      key: SUPABASE_ANON_KEY
 apiVersion: batch/v1
 kind: Job
@@ -47,8 +49,10 @@ spec:
             - sh
             - -c
             - |
+              git config --global credential.helper \
+                '!f() { echo username=$GIT_USERNAME; echo password=$GIT_TOKEN; }; f'
               git clone --depth 1 --branch "$GIT_BRANCH" \
-                "http://${GIT_USERNAME}:${GIT_TOKEN}@gitea.gitea.svc.cluster.local:3000/Autoclipr/autoclipr.git" \
+                "http://gitea.gitea.svc.cluster.local:3000/Autoclipr/autoclipr.git" \
                 /workspace
               cd /workspace && git rev-parse HEAD
           volumeMounts:
@@ -59,7 +63,7 @@ spec:
           image: gcr.io/kaniko-project/executor:v1.23.2
           env:
             - name: IMAGE_REGISTRY
-              value: registry.ci.svc.cluster.local:5000
+              value: 10.43.182.184:5000
             - name: IMAGE_NAMESPACE
               value: autoclipr
             - name: IMAGE_TAG
