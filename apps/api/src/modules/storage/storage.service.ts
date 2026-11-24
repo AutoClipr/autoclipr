@@ -27,7 +27,9 @@ export class StorageService {
       const target = new URL(publicUrl);
       const url = new URL(signedUrl);
       url.protocol = target.protocol;
-      url.host = target.host;
+      // Set hostname and port separately: setting `host` to a value without a port keeps the old port.
+      url.hostname = target.hostname;
+      url.port = target.port;
       return url.toString();
     } catch {
       return signedUrl;
