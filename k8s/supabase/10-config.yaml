@@ -17,11 +17,11 @@ data:
   ENABLE_ANONYMOUS_USERS: "false"
   ENABLE_PHONE_SIGNUP: "false"
   ENABLE_PHONE_AUTOCONFIRM: "false"
-  SMTP_HOST: ""
-  SMTP_PORT: "587"
-  SMTP_USER: ""
-  SMTP_ADMIN_EMAIL: "admin@autoclipr.com"
-  SMTP_SENDER_NAME: "AutoClipr"
+  SMTP_HOST: "smtp.resend.com"
+  SMTP_PORT: "465"
+  SMTP_USER: "resend"
+  SMTP_ADMIN_EMAIL: "noreply@autoclipr.com"
+  SMTP_SENDER_NAME: "Autoclipr"
   MAILER_URLPATHS_INVITE: "/auth/v1/verify"
   MAILER_URLPATHS_CONFIRMATION: "/auth/v1/verify"
   MAILER_URLPATHS_RECOVERY: "/auth/v1/verify"
@@ -43,7 +43,7 @@ data:
 # Required Secret `supabase-secrets` (not in this file). Keys used by this manifest:
 #   POSTGRES_PASSWORD, JWT_SECRET, ANON_KEY, SERVICE_ROLE_KEY,
 #   SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, ANON_KEY_ASYMMETRIC,
-#   SERVICE_ROLE_KEY_ASYMMETRIC, DASHBOARD_USERNAME, DASHBOARD_PASSWORD,
+#   SERVICE_ROLE_KEY_ASYMMETRIC,
 #   PG_META_CRYPTO_KEY, S3_PROTOCOL_ACCESS_KEY_ID, S3_PROTOCOL_ACCESS_KEY_SECRET,
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, SMTP_PASS, OPENAI_API_KEY
 # Create it with: kubectl create secret generic supabase-secrets -n supabase --from-env-file=<file>
