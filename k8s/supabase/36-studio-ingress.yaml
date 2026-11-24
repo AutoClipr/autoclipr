@@ -1,7 +1,9 @@
 # Studio on its own host. Protected by a Traefik basic-auth middleware with a fixed realm,
 # so one browser login covers every Studio page.
-# The secret `studio-basic-auth` (key `users`, htpasswd {SHA} format) is created on the node
-# from the DASHBOARD_USERNAME / DASHBOARD_PASSWORD in `supabase-secrets`. It is not in git.
+# The secret `studio-basic-auth` (key `users`, htpasswd {SHA} format) is the only Studio login.
+# It is created on the cluster by hand (username `supabase`, SHA-1 hash of the password), not
+# from `supabase-secrets`, and is not in git. Studio is served only here, never through the
+# API gateway (see the not-found route in 40-gateway.yaml for why).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
