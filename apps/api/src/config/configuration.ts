@@ -3,6 +3,8 @@ export default () => ({
   host: process.env.API_HOST ?? '0.0.0.0',
   databaseUrl: normalizeDatabaseUrl(process.env.DATABASE_URL),
   supabaseUrl: process.env.SUPABASE_URL ?? '',
+  // Public gateway URL that browsers use. Signed URLs are rewritten to this origin.
+  supabasePublicUrl: process.env.SUPABASE_PUBLIC_URL ?? '',
   supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? '',
   supabaseJwtSecret: process.env.SUPABASE_JWT_SECRET ?? process.env.JWT_SECRET ?? '',
   buckets: {
