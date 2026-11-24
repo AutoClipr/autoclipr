@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { publicOrigin } from "@/lib/public-origin";
 
 const protectedPaths = [
   "/dashboard",
@@ -73,12 +74,12 @@ export async function middleware(request: NextRequest) {
   ) {
     const redirectParam = request.nextUrl.searchParams.get("redirect");
     if (redirectParam && redirectParam.startsWith("/")) {
-      return NextResponse.redirect(new URL(redirectParam, request.url));
+      return NextResponse.redirect(new URL(redirectParam, publicOrigin(request)));
     }
     const onboardingDone =
       request.cookies.get(ONBOARDING_COOKIE)?.value === "1";
     const dest = onboardingDone ? "/dashboard" : "/setup/platforms";
-    return NextResponse.redirect(new URL(dest, request.url));
+    return NextResponse.redirect(new URL(dest, publicOrigin(request)));
   }
 
   const onboardingDone =
@@ -98,7 +99,7 @@ export async function middleware(request: NextRequest) {
   const isClipLink =
     request.nextUrl.pathname === "/create" && request.nextUrl.searchParams.has("url");
   if (user && isDashboardArea && !onboardingDone && !isClipLink) {
-    return NextResponse.redirect(new URL("/setup/platforms", request.url));
+    return NextResponse.redirect(new URL("/setup/platforms", publicOrigin(request)));
   }
 
   // Capture affiliate ref code from ?ref= param — store as 90-day cookie
