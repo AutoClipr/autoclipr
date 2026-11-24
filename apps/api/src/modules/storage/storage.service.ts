@@ -15,6 +15,25 @@ export class StorageService {
     }
   }
 
+  /**
+   * Signed URLs are built on SUPABASE_URL, which is the in-cluster gateway and
+   * is not reachable from browsers. Swap the origin for SUPABASE_PUBLIC_URL.
+   * The path and token are unchanged. Returns the input when unset or invalid.
+   */
+  private toPublicUrl(signedUrl: string): string {
+    const publicUrl = this.config.get<string>('supabasePublicUrl');
+    if (!publicUrl) return signedUrl;
+    try {
+      const target = new URL(publicUrl);
+      const url = new URL(signedUrl);
+      url.protocol = target.protocol;
+      url.host = target.host;
+      return url.toString();
+    } catch {
+      return signedUrl;
+    }
+  }
+
   createUploadPath(userId: string, filename: string): string {
     return `${userId}/${Date.now()}_${filename}`;
   }
@@ -26,7 +45,7 @@ export class StorageService {
     const url = this.config.get<string>('supabaseUrl');
     if (!this.client || !url) {
       return {
-        signedUrl: `${url}/storage/v1/object/${bucket}/${objectPath}`,
+        signedUrl: this.toPublicUrl(`${url}/storage/v1/object/${bucket}/${objectPath}`),
         path: objectPath,
       };
     }
@@ -39,7 +58,7 @@ export class StorageService {
       throw new Error(error?.message ?? 'Failed to create signed upload URL');
     }
 
-    return { signedUrl: data.signedUrl, path: objectPath };
+    return { signedUrl: this.toPublicUrl(data.signedUrl), path: objectPath };
   }
 
   clipsBucket(): string {
@@ -120,7 +139,7 @@ export class StorageService {
       .createSignedUrl(objectPath, expiresInSeconds);
 
     if (error || !data?.signedUrl) return null;
-    return data.signedUrl;
+    return this.toPublicUrl(data.signedUrl);
   }
 
   async removeObjects(bucket: string, objectPaths: string[]): Promise<void> {
