@@ -3,14 +3,14 @@
 #
 # Pushes to the registry Service ClusterIP (10.43.182.184:5000), the same endpoint as the
 # node mirror in k8s/node/registries.yaml. Clone credentials come from the env, not the URL.
-# Requires these Secrets in namespace "autoclipr":
+# Requires these Secrets in namespace "autoclipr-build" (copies, see namespace.yaml):
 #   gitea-clone-token   keys: username, token (Gitea login; read access to Autoclipr/autoclipr)
 #   registry-pull      type: kubernetes.io/dockerconfigjson (empty auths: registry has no auth)
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: build-workers
-  namespace: autoclipr
+  namespace: autoclipr-build
   labels:
     app.kubernetes.io/name: autoclipr
     app.kubernetes.io/component: workers
