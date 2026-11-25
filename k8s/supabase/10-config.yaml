@@ -22,6 +22,8 @@ data:
   SMTP_USER: "resend"
   SMTP_ADMIN_EMAIL: "noreply@autoclipr.com"
   SMTP_SENDER_NAME: "Autoclipr"
+  # Placeholder. The real Google OAuth client ID is set on the cluster from the OAuth client (not in git).
+  GOOGLE_CLIENT_ID: "dummy-google-client-id"
   MAILER_URLPATHS_INVITE: "/auth/v1/verify"
   MAILER_URLPATHS_CONFIRMATION: "/auth/v1/verify"
   MAILER_URLPATHS_RECOVERY: "/auth/v1/verify"
