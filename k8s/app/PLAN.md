@@ -51,7 +51,7 @@ Templates live in `k8s/secrets/autoclipr-<service>-env.example.yaml`. The filled
 ## Operations and checks
 
 - Workers: `kubectl -n autoclipr logs deploy/workers`. Look for `JOB start`, `JOB done`, and `JOB failed` lines. The New Relic agent logs `EACCES` on `newrelic_agent.log` at startup. It is harmless, but it is noise.
-- Backups: see `k8s/BACKUPS.md`. The Longhorn backup target is set in the cluster and is not defined in this directory.
+- Backups: see `k8s/node/BACKUPS.md`. The Longhorn backup target is set in the cluster and is not defined in this directory.
 - The yt-dlp proxy in `YTDLP_PROXY` must list several exit IPs, comma-separated. A single IP fails outright when YouTube flags it.
 
 ## Open items

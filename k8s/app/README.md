@@ -1,7 +1,6 @@
 # AutoClipr on k3s — deployment notes
 
-Current state of this directory. `PLAN.md` is the original design document and
-predates the Supabase operator; use this file for what the manifests now target.
+Current state of this directory, checked against the live cluster on 2026-11-25. `PLAN.md` is the original design document and predates the hand-written Supabase stack in `k8s/supabase/`. Use this file for what is deployed and how to deploy it.
 
 ## What it deploys
 
@@ -9,16 +8,20 @@ predates the Supabase operator; use this file for what the manifests now target.
 |---|---|---|---|
 | `web` | `localhost:5000/autoclipr/web:master` | `web:3000` | `https://app.autoclipr.com` |
 | `api` | `localhost:5000/autoclipr/api:master` | `api:8080` | `https://api-dev.autoclipr.com` |
-| `workers` | `registry.ci.svc.cluster.local:5000/autoclipr/workers:master` | none | — |
+| `workers` | `localhost:5000/autoclipr/workers:master` | none | — |
+
+Images are pulled through the node mirror in `k8s/node/registries.yaml`, which maps `localhost:5000` to the registry Service (`registry` namespace). All three images are built and in the registry.
 
 Backing services:
 
-- Supabase: `https://supabase.autoclipr.com` (namespace `supabase`, operator-managed)
-- Postgres: `autoclipr-db-postgres.supabase.svc.cluster.local:5432/postgres`
-- Redis: `redis.redis.svc.cluster.local:6379`
-- Object storage: RustFS via Supabase Storage (`STORAGE_BACKEND=s3`)
+- Supabase: `https://supabase.autoclipr.com` (namespace `supabase`, hand-written manifests in `k8s/supabase/`)
+- Postgres: `db.supabase.svc.cluster.local:5432/postgres` (Supabase `db` StatefulSet)
+- Redis: `redis.redis.svc.cluster.local:6379`, no password
+- Object storage: RustFS (namespace `rustfs`) via Supabase Storage (`STORAGE_BACKEND=s3`)
 
 `api.autoclipr.com` is deliberately not used — it points at Railway production.
+
+`k8s/platform/postgres.yaml` is **not** deployed. The app uses the Supabase `db` above. Don't apply that file.
 
 ## Prerequisites (not in this repo)
 
@@ -29,80 +32,41 @@ Backing services:
 
    Let's Encrypt HTTP-01 will fail until these resolve.
 
-2. **In-cluster registry is plain HTTP.** k3s must be told it is insecure.
-   Create `/etc/rancher/k3s/registries.yaml` on every node and restart k3s:
+2. **Registry and node mirror.** The registry is plain HTTP with no auth. The node's containerd mirror is `k8s/node/registries.yaml`. Restart k3s after changing it. See `k8s/node/REBUILD-PLAN.md`, step 6.
 
-   ```yaml
-   mirrors:
-     registry.ci.svc.cluster.local:5000:
-       endpoint:
-         - http://registry.ci.svc.cluster.local:5000
-   configs:
-     registry.ci.svc.cluster.local:5000:
-       tls:
-         insecure_skip_verify: true
-   ```
+3. **Secrets in namespace `autoclipr`.** Filled copies are git-ignored; never commit them.
 
-3. **Secrets in namespace `autoclipr`** (create once, never commit):
+   Live secrets (names only): `autoclipr-api-env`, `autoclipr-web-env`, `autoclipr-worker-env`, `registry-pull`, `gitea-clone-token`, plus TLS secrets.
+
+   To create or rotate one, copy the template and apply it:
 
    ```bash
-   # Pull secret for the in-cluster registry (copied from namespace ci).
-   # The ci secret stores key "config.json"; imagePullSecrets need
-   # type kubernetes.io/dockerconfigjson with key ".dockerconfigjson".
-   kubectl -n ci get secret registry-docker-config -o jsonpath='{.data.config\.json}' \
-     | base64 -d > /tmp/config.json
-   kubectl -n autoclipr create secret generic registry-pull \
-     --type=kubernetes.io/dockerconfigjson \
-     --from-file=.dockerconfigjson=/tmp/config.json
-
-   # Gitea clone credentials for the in-cluster build jobs.
-   kubectl -n ci get secret gitea-clone-token -o yaml \
-     | sed 's/namespace: ci/namespace: autoclipr/' \
-     | kubectl apply -f -
-
-   # App runtime secrets.
-   # One secret per service. Copy each template, fill in every CHANGE_ME value,
-   # and keep the filled copies out of git (they match k8s/secrets/autoclipr-*-env.yaml in .gitignore).
    for s in worker api web; do
      cp ../secrets/autoclipr-$s-env.example.yaml ../secrets/autoclipr-$s-env.yaml
+     # fill every CHANGE_ME, then:
      kubectl apply -f ../secrets/autoclipr-$s-env.yaml
    done
    ```
 
-   Values that already exist in the cluster and should be copied rather than
-   retyped:
+   The Supabase keys (`SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`) and the Postgres password are defined in the Supabase secret template, `k8s/secrets/supabase-secrets.example.yaml`. Copy the values from the live `supabase` secrets rather than retyping them.
 
-   | Target key (secret `autoclipr-worker-env`, `-api-env`, or `-web-env`) | Source |
-   |---|---|
-   | `SUPABASE_ANON_KEY` (web: `NEXT_PUBLIC_SUPABASE_ANON_KEY`) | `autoclipr-prod-jwt` / `anon-key` (namespace `supabase`) |
-   | `SUPABASE_SERVICE_ROLE_KEY` | `autoclipr-prod-jwt` / `service-key` |
-   | `SUPABASE_JWT_SECRET` | `autoclipr-prod-jwt` / `jwt-secret` |
-   | `DATABASE_URL` password | `autoclipr-db-postgres-auth` / `password` |
+   `registry-pull` and `gitea-clone-token` are needed by the build jobs in `autoclipr-build`. Copies of them and `web-build-env` already exist there.
 
 ## Not done yet
 
-These are required for a working app but are **not** part of the manifests:
-
-- **App schema is not migrated.** `public` currently has 0 tables in the
-  Supabase Postgres. Apply `supabase/migrations/001_initial_schema.sql` then
-  `003`–`031`. Skip `002_youtube_channels.sql` and `RUN_youtube_channels.sql`
-  (002 duplicates 001). No `000_supabase_shim.sql` exists any more.
-- **Storage buckets are missing.** Only `admin` and `master` exist. Create
-  `videos`, `clips`, `exports`, `avatars` (010 creates `avatars`).
-- **No images built.** The registry only holds `autoclipr/api:latest`; `web`
-  and `workers` have never been built.
+- **Storage buckets.** Not checked against the live cluster in this pass. Create `videos`, `clips`, `exports`, `avatars` if they're missing.
+- **Schema.** Live `public` has 23 tables, so the migrations are applied. Confirm against `supabase/migrations/` before adding new ones.
 
 ## Build and deploy
 
-`kustomization.yaml` covers runtime workloads only. Build jobs are applied
-individually so they are never re-run by a routine `kubectl apply -k`.
+`kustomization.yaml` covers runtime workloads only. Build jobs are applied individually so they are never re-run by a routine `kubectl apply -k`.
 
 ```bash
 # 1. Build images (each is a one-shot Job).
 kubectl apply -f k8s/app/build/api.yaml
 kubectl apply -f k8s/app/build/web.yaml
 kubectl apply -f k8s/app/build/workers.yaml
-kubectl -n autoclipr wait --for=condition=complete job/build-api job/build-web job/build-workers --timeout=30m
+kubectl -n autoclipr-build wait --for=condition=complete job/build-api job/build-web job/build-workers --timeout=30m
 
 # 2. Deploy runtime workloads.
 kubectl apply -k k8s/app
@@ -115,23 +79,20 @@ curl -fsS https://api-dev.autoclipr.com/health
 curl -fsS -o /dev/null -w '%{http_code}\n' https://app.autoclipr.com
 ```
 
-To pick up a new build, restart the deployment: images use the mutable
-`:master` tag with `imagePullPolicy: Always`, so `kubectl -n autoclipr rollout
-restart deploy/api` is enough.
+To pick up a new build, restart the deployment: images use the mutable `:master` tag with `imagePullPolicy: Always`, so `kubectl -n autoclipr rollout restart deploy/api` is enough.
 
 ## Supabase Auth
 
-`k8s/supabase-operator/components.yaml` sets the Auth site URL to
-`https://app.autoclipr.com` and allows `https://app.autoclipr.com/**` redirects.
-Re-apply the Auth component after changing it:
+Auth settings live in the Supabase manifests, not in this directory:
 
-```bash
-kubectl apply -f k8s/supabase-operator/components.yaml
-```
+- `SITE_URL` is `https://app.autoclipr.com` in `k8s/supabase/10-config.yaml`.
+- The Auth deployment reads it as `GOTRUE_SITE_URL` in `k8s/supabase/30-auth.yaml`.
+
+Apply changes with `kubectl apply -f k8s/supabase/`. No Supabase operator is installed. The `supabase-operator` namespace does not exist.
 
 ## Known gaps
 
-- `k8s/supabase.yaml` is the old hand-written Supabase stack and is superseded
-  by the operator. It is not referenced by anything here.
-- The registry has htpasswd auth and no public ingress; builds push and kubelet
-  pulls stay inside the cluster.
+- **Drift in `k8s/supabase/`.** These differ from the live cluster, checked 2026-11-25. Review before applying the directory:
+  - The live cluster has no `studio-http` Ingress (HTTP to HTTPS redirect for `studio.autoclipr.com`), but `k8s/supabase/36-studio-ingress.yaml` defines one.
+  - The repo's `GOOGLE_CLIENT_ID` in the Supabase config is a placeholder. The live value is real. Applying the repo file as-is would break Google sign-in.
+- The old `k8s/supabase.yaml` and `k8s/supabase-operator/` references are gone. Nothing in this directory uses them.

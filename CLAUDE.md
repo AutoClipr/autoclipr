@@ -34,11 +34,11 @@ AI video clipping SaaS: turns long-form videos into short clips with subtitles, 
 ## Kubernetes (dev cluster)
 
 - Use kubeconfig `~/.kube/k3s-vps.yaml` for all `kubectl` commands: `export KUBECONFIG=~/.kube/k3s-vps.yaml`. The default kubeconfig does not point at this cluster.
-- Namespaces come from the manifests: `rustfs` (`k8s/rustfs.yaml`), `redis` (`k8s/redis.yaml`), and `autoclipr` (the app, `k8s/app/`).
+- Namespaces come from the manifests: `rustfs` (`k8s/platform/rustfs.yaml`), `redis` (`k8s/platform/redis.yaml`), and `autoclipr` (the app, `k8s/app/`). `k8s/README.md` indexes the layout.
 - Secret `rustfs-credentials` (namespace `rustfs`) holds `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY`. It was created by hand with `kubectl create secret`, not from a file. Don't recreate it without checking whether it already exists.
-- App secrets are templated in `k8s/app/secret.example.yaml`. Copy it, fill in the placeholders, and save the filled copy as `k8s/app/secret.yaml`. That path is **not** git-ignored yet, so never `git add` it. Consider adding it to `.gitignore`.
+- App secrets are templated in `k8s/secrets/`. Copy each `*.example.yaml`, fill in the placeholders, and keep the filled copy out of git. `k8s/app/secret.yaml` and `k8s/secrets/autoclipr-*-env.yaml` are git-ignored.
 - `k8s/app/PLAN.md` still refers to RustFS at `rustfs.autoclipr.svc`. The live RustFS lives in namespace `rustfs`, so update that reference before wiring the app to RustFS.
-- `k8s/redis.yaml` and `k8s/rustfs.yaml` have uncommitted changes that move those workloads out of the `autoclipr` namespace. Both are applied to the cluster.
+- `k8s/platform/redis.yaml` and `k8s/platform/rustfs.yaml` run in their own namespaces, not `autoclipr`. Both are applied to the cluster.
 
 ## Git
 

@@ -111,10 +111,10 @@ Check pods and events after each step before continuing.
    - `spec.repo: https://charts.jetstack.io`, `spec.chart: cert-manager`, pinned `spec.version`
    - `spec.targetNamespace: cert-manager`, `spec.createNamespace: true`
    - `spec.valuesContent` with `crds: { enabled: true }` so CRDs install with the chart. Check the chart's values for the pinned version.
-   - Apply it through the manifests directory, as in step 1. Then apply `k8s/letsencrypt-issuer.yaml` and confirm `letsencrypt-prod` is Ready.
+   - Apply it through the manifests directory, as in step 1. Then apply `k8s/cluster/letsencrypt-issuer.yaml` and confirm `letsencrypt-prod` is Ready.
 3. **Namespaces and Secrets.** Create `rustfs`, `redis`, `gitea`, `supabase`, `autoclipr`. Create new secrets. `rustfs-credentials` and `studio-basic-auth` are new, with new values.
-4. **RustFS.** Apply `k8s/rustfs.yaml`. Check the console is reachable only through the ingress on 443.
-5. **Redis.** Apply `k8s/redis.yaml`. Confirm no password and no ingress or NodePort.
+4. **RustFS.** Apply `k8s/platform/rustfs.yaml`. Check the console is reachable only through the ingress on 443.
+5. **Redis.** Apply `k8s/platform/redis.yaml`. Confirm no password and no ingress or NodePort.
 6. **Self-hosted registry.** Apply the registry manifest from the repo. Confirm ClusterIP only.
    - Pushing from the laptop or CI needs a route to the registry. Keep it internal. Use `kubectl port-forward` or the SSH tunnel, and don't open the port in ufw.
    - Pulling by k3s (containerd) needs `/etc/rancher/k3s/registries.yaml`. It's read at k3s startup, so restart k3s on the node after changing it. Example for the plain-HTTP, no-auth registry:
@@ -127,7 +127,7 @@ Check pods and events after each step before continuing.
      No `configs` section is needed, since there's no TLS and no auth. Use the `http://` prefix. Without it containerd defaults to HTTPS.
    - Gotcha: containerd runs on the host, not in the pod network, so it can't resolve `*.svc.cluster.local` names. Use the registry's ClusterIP address, or a NodePort on 127.0.0.1, as `<registry-host>`. Check which works before writing the file.
    - Pods pull images through this same mirror. No `imagePullSecrets` are needed, since the registry has no auth.
-7. **Gitea.** Apply `k8s/gitea.yaml`. Scale to 0. Copy `gitea-data` from `~/backups/gitea/gitea-data-20261119-091220.tar.gz` into the new PVC with a helper pod. Scale to 1. Check `git.autoclipr.com` loads and the repos are present.
+7. **Gitea.** Apply `k8s/platform/gitea.yaml`. Scale to 0. Copy `gitea-data` from `~/backups/gitea/gitea-data-20261119-091220.tar.gz` into the new PVC with a helper pod. Scale to 1. Check `git.autoclipr.com` loads and the repos are present.
 8. **Supabase operator.** Install `v0.8.4` into `supabase-operator`. Confirm CRDs exist and the controller is Ready.
 9. **Supabase components.**
    - Create the Project from `project.sample.yaml` as `project.yaml`, with new secrets.

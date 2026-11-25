@@ -54,9 +54,6 @@ coverage/
 .token
 .gitea
 
-# Local RustFS credentials (real values; never commit)
-k8s/rustfs-credentials.yaml
-
 # Filled-in app secrets (real values; never commit)
 k8s/app/secret.yaml
 
@@ -66,8 +63,12 @@ CLAUDE.local.md
 # Local kubeconfig for the k3s cluster (contains credentials; never commit)
 .kube/
 
-# Filled per-service app secrets (real values; never commit)
-k8s/secrets/autoclipr-*-env.yaml
+# Local RustFS credentials (real values; never commit)
+k8s/rustfs-credentials.yaml
+
+# Filled secret copies (real values; never commit). Only the *.example.yaml templates are tracked.
+k8s/secrets/*.yaml
+!k8s/secrets/*.example.yaml
 
 .google.creds
 
