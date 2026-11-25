@@ -138,6 +138,22 @@ spec:
               configMapKeyRef:
                 name: supabase-config
                 key: SMTP_SENDER_NAME
+          # Google sign-in. Client ID is in supabase-config, secret in supabase-secrets.
+          # Both hold placeholders in git; the real OAuth client is set on the cluster.
+          - name: GOTRUE_EXTERNAL_GOOGLE_ENABLED
+            value: "true"
+          - name: GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: GOOGLE_CLIENT_ID
+          - name: GOTRUE_EXTERNAL_GOOGLE_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: GOOGLE_CLIENT_SECRET
+          - name: GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI
+            value: "https://supabase.autoclipr.com/auth/v1/callback"
           - name: GOTRUE_MAILER_URLPATHS_INVITE
             valueFrom:
               configMapKeyRef:

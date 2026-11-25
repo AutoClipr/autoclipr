@@ -1,0 +1,11 @@
+# Namespace for image build jobs (kaniko). Kept apart from the app namespace so
+# build pods and their clone and registry credentials stay out of `autoclipr`.
+# Secrets here are copies: gitea-clone-token and registry-pull from `autoclipr`,
+# and web-build-env (NEXT_PUBLIC_SUPABASE_ANON_KEY only) from autoclipr-web-env.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: autoclipr-build
+  labels:
+    app.kubernetes.io/name: autoclipr
+    app.kubernetes.io/part-of: autoclipr

@@ -51,6 +51,7 @@ coverage/
 
 # Local-only secrets
 .info
+.token
 .gitea
 
 # Local RustFS credentials (real values; never commit)
@@ -67,3 +68,7 @@ CLAUDE.local.md
 
 # Filled per-service app secrets (real values; never commit)
 k8s/secrets/autoclipr-*-env.yaml
+
+.google.creds
+
+.openai_key
