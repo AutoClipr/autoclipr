@@ -251,13 +251,27 @@ export class VideosService {
 
   async list(userId: string, page: number, limit: number) {
     const offset = (page - 1) * limit;
-    return this.videosRepo.listByUser(userId, limit, offset);
+    const result = await this.videosRepo.listByUser(userId, limit, offset);
+    return { ...result, items: await this.withSignedThumbnails(result.items) };
   }
 
   async get(userId: string, videoId: string) {
     const video = await this.videosRepo.getById(videoId, userId);
     if (!video) throw new NotFoundException('Video not found');
-    return video;
+    return (await this.withSignedThumbnails([video]))[0];
+  }
+
+  /** Thumbnails are stored as paths; return signed read URLs for the browser. */
+  private async withSignedThumbnails<T extends { thumbnail_url: string | null }>(
+    rows: T[],
+  ): Promise<T[]> {
+    const bucket = this.videosBucket();
+    return Promise.all(
+      rows.map(async (row) => ({
+        ...row,
+        thumbnail_url: await this.storage.signedUrlFor(row.thumbnail_url, bucket),
+      })),
+    );
   }
 
   private clipsBucket(): string {
@@ -286,10 +300,10 @@ export class VideosService {
       paths.add(this.storage.clipThumbPath(clip.storage_path));
     }
 
-    const thumbPath = this.storage.parseObjectPathFromUrl(clip.thumbnail_url, bucket);
+    const thumbPath = this.storage.objectPathFrom(clip.thumbnail_url, bucket);
     if (thumbPath) paths.add(thumbPath);
 
-    const subtitlePath = this.storage.parseObjectPathFromUrl(clip.subtitle_url, bucket);
+    const subtitlePath = this.storage.objectPathFrom(clip.subtitle_url, bucket);
     if (subtitlePath) paths.add(subtitlePath);
 
     return [...paths].filter(Boolean);
@@ -307,7 +321,7 @@ export class VideosService {
       paths.add(this.storage.clipThumbPath(video.storage_path));
     }
 
-    const thumbPath = this.storage.parseObjectPathFromUrl(video.thumbnail_url, bucket);
+    const thumbPath = this.storage.objectPathFrom(video.thumbnail_url, bucket);
     if (thumbPath) paths.add(thumbPath);
 
     return [...paths].filter(Boolean);
