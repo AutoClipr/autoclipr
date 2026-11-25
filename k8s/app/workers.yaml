@@ -64,8 +64,8 @@ spec:
               cpu: 500m
               memory: 2Gi
             limits:
-              cpu: "2"
-              memory: 4Gi
+              cpu: "4"
+              memory: 6Gi
       volumes:
         - name: work
           persistentVolumeClaim:
