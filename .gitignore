@@ -72,3 +72,12 @@ k8s/secrets/autoclipr-*-env.yaml
 .google.creds
 
 .openai_key
+
+# Ignore every dotfile and dot-directory at any depth (secrets, local config, tool state).
+.*
+# Exceptions: dotfiles that belong in the repo.
+!.gitignore
+!.env.example
+!.claude/
+!.devcontainer/
+!.github/
