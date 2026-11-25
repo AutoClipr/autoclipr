@@ -144,7 +144,7 @@ export class UrlPipelineService {
           thumbPath,
           'image/jpeg',
         );
-        thumbUrl = this.storage.getPublicUrl(this.storage.bucketVideos(), thumbStoragePath);
+        thumbUrl = thumbStoragePath; // bucket-relative path; the API signs it on read
       } catch (err) {
         this.logger.warn(`Thumbnail upload skipped: ${err}`);
       }
@@ -465,7 +465,7 @@ export class UrlPipelineService {
         srtPath,
         'text/plain',
       );
-      subtitleUrl = this.storage.getPublicUrl(this.storage.bucketClips(), srtStoragePath);
+      subtitleUrl = srtStoragePath; // bucket-relative path; the API signs it on read
     } catch {
       subtitleUrl = srtStoragePath;
     }
@@ -480,7 +480,7 @@ export class UrlPipelineService {
           clipThumb,
           'image/jpeg',
         );
-        clipThumbUrl = this.storage.getPublicUrl(this.storage.bucketClips(), thumbStoragePath);
+        clipThumbUrl = thumbStoragePath; // bucket-relative path; the API signs it on read
       } catch {
         clipThumbUrl = null;
       }
