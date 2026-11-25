@@ -9,6 +9,7 @@ import { InsufficientCreditsError, UsersRepository } from '../users/users.reposi
 import { JobType } from '../jobs/jobs.constants';
 
 describe('VideosService', () => {
+  let brandKits: { renderConfig: jest.Mock };
   let service: VideosService;
   let videosRepo: jest.Mocked<VideosRepository>;
   let clipsRepo: jest.Mocked<ClipsRepository>;
@@ -23,6 +24,7 @@ describe('VideosService', () => {
     videosRepo = {
       create: jest.fn(),
       listByUser: jest.fn(),
+      findByTitle: jest.fn(),
       getById: jest.fn(),
       updateStatus: jest.fn(),
       updateAnalysis: jest.fn(),
@@ -33,6 +35,7 @@ describe('VideosService', () => {
     } as unknown as jest.Mocked<VideosRepository>;
 
     clipsRepo = {
+      countByVideoIds: jest.fn().mockResolvedValue({}),
       listByVideoId: jest.fn(),
     } as unknown as jest.Mocked<ClipsRepository>;
 
@@ -61,6 +64,7 @@ describe('VideosService', () => {
     } as unknown as jest.Mocked<UsersRepository>;
 
     monitoring = { recordEvent: jest.fn(), noticeError: jest.fn() };
+    brandKits = { renderConfig: jest.fn().mockResolvedValue({ kit_id: 'bk1', name: 'My brand' }) };
     config = { get: jest.fn() };
 
     service = new VideosService(
@@ -73,6 +77,7 @@ describe('VideosService', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       monitoring as any,
       config as any,
+      brandKits as any,
     );
   });
 
@@ -571,23 +576,415 @@ describe('VideosService', () => {
     });
   });
 
+  describe('plan limits', () => {
+    it('puts the plan limits from the profile tier into the job payload', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'starter' } as never);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+
+      await service.completeUpload('u1', 'v1', {});
+
+      expect(jobsService.enqueueAndDispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({ plan_id: 'starter', max_video_seconds: 300, watermark: true }),
+        }),
+      );
+    });
+
+    it('gives paid tiers longer videos and no watermark', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'business' } as never);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+
+      await service.completeUpload('u1', 'v1', {});
+
+      expect(jobsService.enqueueAndDispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({ plan_id: 'business', max_video_seconds: 1800, watermark: false }),
+        }),
+      );
+    });
+
+    it('rejects an upload the browser measured as too long, before charging', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'creator' } as never);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+
+      await expect(service.completeUpload('u1', 'v1', { source_duration_seconds: 700 })).rejects.toThrow(
+        'Your Creator plan supports videos up to 10 minutes',
+      );
+      expect(usersRepo.deductCredits).not.toHaveBeenCalled();
+    });
+
+    it('allows a measured length within the limit', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'creator' } as never);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+
+      await expect(service.completeUpload('u1', 'v1', { source_duration_seconds: 600 })).resolves.toBeDefined();
+    });
+  });
+
+  describe('brand kits', () => {
+    it('resolves the chosen kit server-side and sends it with the upload job', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'pro' } as never);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+
+      await service.completeUpload('u1', 'v1', { brand_kit_id: 'bk1' });
+
+      expect(brandKits.renderConfig).toHaveBeenCalledWith('u1', 'bk1');
+      expect(jobsService.enqueueAndDispatch).toHaveBeenCalledWith(
+        expect.objectContaining({ payload: expect.objectContaining({ brand: { kit_id: 'bk1', name: 'My brand' } }) }),
+      );
+    });
+
+    it('refuses before charging when the kit is not allowed', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'starter' } as never);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      brandKits.renderConfig.mockRejectedValue(new Error('Brand Kit is available on the Creator'));
+
+      await expect(service.completeUpload('u1', 'v1', { brand_kit_id: 'bk1' })).rejects.toThrow('Brand Kit');
+      expect(usersRepo.deductCredits).not.toHaveBeenCalled();
+    });
+
+    it('sends no brand when none is chosen', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'pro' } as never);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+      await service.completeUpload('u1', 'v1', {});
+      expect(brandKits.renderConfig).not.toHaveBeenCalled();
+      expect((jobsService.enqueueAndDispatch.mock.calls[0][0].payload as any)).not.toHaveProperty('brand');
+    });
+  });
+
+  describe('enhancements', () => {
+    const ready = () => {
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+    };
+    const payload = () => (jobsService.enqueueAndDispatch.mock.calls[0][0].payload as any);
+
+    it('charges per-minute features up front at the longest allowed clip length', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'creator' } as never);
+      ready();
+      // 5 clips × 1 credit + (6 audio + 7 sfx) × 2 started minutes × 5 clips
+      await service.completeUpload('u1', 'v1', { clip_count: 5, durations: [30, 90], enhancements: { enhance_audio: {}, auto_sfx: { intensity: 'bold' }, color_correction: {} } } as never);
+      expect(usersRepo.deductCredits).toHaveBeenCalledWith('u1', 5 + 13 * 2 * 5, 'upload_pipeline', 'v1');
+      expect(payload().enhancement_billing).toEqual({ per_minute: 13, charged: 130 });
+      expect(payload().enhancements).toMatchObject({ auto_sfx: { intensity: 'bold' }, color_correction: {} });
+    });
+
+    it('included features cost nothing extra and combine with hooks', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'pro' } as never);
+      ready();
+      await service.completeUpload('u1', 'v1', { clip_count: 5, hook: { kind: 'headline', template_id: 'classic' }, enhancements: { speech_cleanup: {}, auto_zoom: {}, transitions: { style: 'fade' }, ai_emojis: {} } } as never);
+      expect(usersRepo.deductCredits).toHaveBeenCalledWith('u1', 10, 'upload_pipeline', 'v1');
+      expect(payload().enhancement_billing.charged).toBe(0);
+    });
+
+    it('Starter gets the free features only, checked before charging', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'starter' } as never);
+      ready();
+      await service.completeUpload('u1', 'v1', { clip_count: 5, enhancements: { ai_emojis: {}, caption_translation: { language: 'hi' } } } as never);
+      expect(usersRepo.deductCredits).toHaveBeenCalledWith('u1', 5, 'upload_pipeline', 'v1');
+      usersRepo.deductCredits.mockClear();
+      await expect(service.completeUpload('u1', 'v1', { enhancements: { auto_zoom: {} } } as never)).rejects.toThrow('Auto Zoom is available on the Creator');
+      expect(usersRepo.deductCredits).not.toHaveBeenCalled();
+    });
+
+    it('rejects unknown, unbuilt and conflicting settings', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'business' } as never);
+      ready();
+      await expect(service.completeUpload('u1', 'v1', { enhancements: { teleport: {} } } as never)).rejects.toThrow('Unknown enhancement');
+      await expect(service.completeUpload('u1', 'v1', { enhancements: { eye_contact: {} } } as never)).rejects.toThrow("isn't available yet");
+      await expect(service.completeUpload('u1', 'v1', { enhancements: { voice_dubbing: { language: 'es' }, caption_translation: { language: 'fr' } } } as never)).rejects.toThrow('same language');
+    });
+
+    it('ignores an empty enhancements object', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'pro' } as never);
+      ready();
+      await service.completeUpload('u1', 'v1', { clip_count: 5, enhancements: {} } as never);
+      expect(payload().enhancements).toBeUndefined();
+    });
+
+    it('lists enhancements with access', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'starter' } as never);
+      const res = await service.enhancementList('u1');
+      expect(res.access).toBe('basic');
+      expect(res.items.find((e) => e.id === 'ai_emojis')!.allowed).toBe(true);
+      expect(res.items.find((e) => e.id === 'auto_zoom')!.allowed).toBe(false);
+      expect(res.items.find((e) => e.id === 'eye_contact')!.allowed).toBe(false);
+    });
+  });
+
+  describe('AI hooks', () => {
+    const ready = () => {
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+    };
+    const payload = () => (jobsService.enqueueAndDispatch.mock.calls[0][0].payload as any);
+
+    it('adds the hook to the job and its credits to the cost', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'creator' } as never);
+      ready();
+      await service.completeUpload('u1', 'v1', { clip_count: 5, hook: { kind: 'viral', template_id: 'halo' } } as never);
+      expect(usersRepo.deductCredits).toHaveBeenCalledWith('u1', 15, 'upload_pipeline', 'v1');
+      expect(payload().hook).toMatchObject({ template_id: 'halo', placement: 'opening', duration: 2.5, sfx: true, sfx_type: 'riser', credits: 2 });
+      expect(payload().hook.text).toBeUndefined();
+    });
+
+    it('keeps custom text and settings; headlines cost 1 per clip', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'pro' } as never);
+      ready();
+      await service.completeUpload('u1', 'v1', { clip_count: 5, hook: { kind: 'headline', template_id: 'classic', placement: 'overlay', duration: 4, text: '  Hi there ', sfx: false } } as never);
+      expect(usersRepo.deductCredits).toHaveBeenCalledWith('u1', 10, 'upload_pipeline', 'v1');
+      expect(payload().hook).toMatchObject({ placement: 'overlay', duration: 4, text: 'Hi there', sfx: false });
+    });
+
+    it('enforces plan access before charging', async () => {
+      ready();
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'starter' } as never);
+      await expect(service.completeUpload('u1', 'v1', { hook: { kind: 'headline', template_id: 'classic' } } as never)).rejects.toThrow('Creator, Pro and Business');
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'creator' } as never);
+      await expect(service.completeUpload('u1', 'v1', { hook: { kind: 'viral', template_id: 'neon' } } as never)).rejects.toThrow('Neon hook is available on the Pro and Business');
+      expect(usersRepo.deductCredits).not.toHaveBeenCalled();
+    });
+
+    it('rejects a template of the wrong kind', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'pro' } as never);
+      ready();
+      await expect(service.completeUpload('u1', 'v1', { hook: { kind: 'headline', template_id: 'halo' } } as never)).rejects.toThrow('Unknown hook template');
+    });
+
+    it('rejects a ratio the template does not support', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'pro' } as never);
+      ready();
+      const { HOOK_TEMPLATES } = await import('../../common/hook-templates');
+      const t = HOOK_TEMPLATES.find((x) => x.id === 'glass')!;
+      const saved = t.ratios;
+      t.ratios = ['9:16'];
+      try {
+        await expect(service.completeUpload('u1', 'v1', { layout: { aspect_ratio: '16:9' }, hook: { kind: 'viral', template_id: 'glass' } } as never)).rejects.toThrow("isn't available for 16:9");
+      } finally {
+        t.ratios = saved;
+      }
+    });
+
+    it('lists templates with the caller\'s access', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'creator' } as never);
+      const res = await service.hookTemplates('u1');
+      expect(res.access).toBe('basic');
+      expect(res.templates.find((t) => t.id === 'halo')!.allowed).toBe(true);
+      expect(res.templates.find((t) => t.id === 'neon')!.allowed).toBe(false);
+      usersRepo.getById.mockResolvedValue(null as never);
+      expect((await service.hookTemplates('u1')).templates.every((t) => !t.allowed)).toBe(true);
+    });
+  });
+
+  describe('layout and subtitles', () => {
+    const ready = () => {
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+    };
+
+    it('passes an allowed layout to the job', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'creator' } as never);
+      ready();
+      await service.completeUpload('u1', 'v1', { layout: { aspect_ratio: '16:9', layout: 'fit', background: 'blur' } } as never);
+      expect((jobsService.enqueueAndDispatch.mock.calls[0][0].payload as any)).toMatchObject({ layout: { aspect_ratio: '16:9', layout: 'fit' } });
+    });
+
+    it('refuses a ratio the plan lacks, before charging', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'starter' } as never);
+      ready();
+      await expect(service.completeUpload('u1', 'v1', { layout: { aspect_ratio: '1:1' } } as never)).rejects.toThrow('1:1 output is available');
+      expect(usersRepo.deductCredits).not.toHaveBeenCalled();
+      // Default 9:16 is fine on Starter.
+      await service.completeUpload('u1', 'v1', { layout: { layout: 'fill' } } as never);
+      expect((jobsService.enqueueAndDispatch.mock.calls[0][0].payload as any).layout.aspect_ratio).toBe('9:16');
+    });
+
+    it('accepts only the caller\'s own, existing SRT', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'pro' } as never);
+      ready();
+      (storage as any).objectExists = jest.fn().mockResolvedValue(true);
+      await service.completeUpload('u1', 'v1', { subtitle_srt_path: 'u1/subtitles/a.srt' } as never);
+      expect((jobsService.enqueueAndDispatch.mock.calls[0][0].payload as any).subtitle_srt_path).toBe('u1/subtitles/a.srt');
+      await expect(service.completeUpload('u1', 'v1', { subtitle_srt_path: 'u2/subtitles/a.srt' } as never)).rejects.toThrow('Invalid subtitle file');
+      (storage as any).objectExists.mockResolvedValue(false);
+      await expect(service.completeUpload('u1', 'v1', { subtitle_srt_path: 'u1/subtitles/b.srt' } as never)).rejects.toThrow('Subtitle file not found');
+    });
+
+    it('signs an SRT upload and rejects other file types', async () => {
+      (storage as any).createSignedUploadUrl = jest.fn().mockResolvedValue({ signedUrl: 'https://up' });
+      const res = await service.createSubtitleUpload('u1', { filename: 'Subs.SRT', size: 100 });
+      expect(res.path).toMatch(/^u1\/subtitles\/[0-9a-f-]+\.srt$/);
+      await expect(service.createSubtitleUpload('u1', { filename: 'a.vtt', size: 10 })).rejects.toThrow('Only .srt');
+    });
+
+    it('validates SRT content', async () => {
+      (storage as any).createSignedDownloadUrl = jest.fn().mockResolvedValue('https://dl');
+      const realFetch = global.fetch;
+      global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => '1\n00:00:01,000 --> 00:00:02,000\nHello\n\nbad\n' }) as never;
+      try {
+        await expect(service.validateSubtitle('u1', 'u1/subtitles/a.srt')).resolves.toMatchObject({ cues: 1, skipped: 1, lastEnd: 2 });
+        (global.fetch as jest.Mock).mockResolvedValue({ ok: true, text: async () => 'nothing here' });
+        await expect(service.validateSubtitle('u1', 'u1/subtitles/a.srt')).rejects.toThrow('No valid subtitles');
+        (global.fetch as jest.Mock).mockResolvedValue({ ok: true, text: async () => 'x'.repeat(1_048_577) });
+        await expect(service.validateSubtitle('u1', 'u1/subtitles/a.srt')).rejects.toThrow('too large');
+        (global.fetch as jest.Mock).mockResolvedValue({ ok: false });
+        await expect(service.validateSubtitle('u1', 'u1/subtitles/a.srt')).rejects.toThrow('not found');
+        (storage as any).createSignedDownloadUrl.mockResolvedValue(null);
+        await expect(service.validateSubtitle('u1', 'u1/subtitles/a.srt')).rejects.toThrow('not found');
+        await expect(service.validateSubtitle('u1', 'u2/subtitles/a.srt')).rejects.toThrow('Invalid subtitle file');
+      } finally {
+        global.fetch = realFetch;
+      }
+    });
+  });
+
   describe('completeUpload', () => {
     it('throws NotFoundException when the video does not exist', async () => {
       videosRepo.getById.mockResolvedValue(null);
       await expect(service.completeUpload('u1', 'v1')).rejects.toThrow(NotFoundException);
     });
 
-    it('updates status, enqueues an analyze job, and returns processing status', async () => {
-      videosRepo.getById.mockResolvedValue({ id: 'v1' } as never);
+    it('refuses a video that is already processing (no double charge)', async () => {
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'processing' } as never);
+      await expect(service.completeUpload('u1', 'v1')).rejects.toThrow(BadRequestException);
+      expect(usersRepo.deductCredits).not.toHaveBeenCalled();
+    });
+
+    it('charges credits and enqueues analysis with the chosen options', async () => {
+      config.get.mockReturnValue(2); // clipCreditCost
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
       jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
 
-      const result = await service.completeUpload('u1', 'v1');
+      const result = await service.completeUpload('u1', 'v1', {
+        clip_count: 8,
+        durations: [30],
+        caption_style: 'karaoke',
+        caption_language: 'hi',
+      });
 
+      expect(usersRepo.deductCredits).toHaveBeenCalledWith('u1', 16, 'upload_pipeline', 'v1');
       expect(videosRepo.updateStatus).toHaveBeenCalledWith('v1', 'processing');
       expect(jobsService.enqueueAndDispatch).toHaveBeenCalledWith(
-        expect.objectContaining({ job_type: JobType.ANALYZE_VIDEO, video_id: 'v1' }),
+        expect.objectContaining({
+          job_type: JobType.ANALYZE_VIDEO,
+          video_id: 'v1',
+          payload: expect.objectContaining({
+            clip_count: 8,
+            durations: [30],
+            caption_style: 'karaoke',
+            caption_language: 'hi',
+            credit_cost: 16,
+          }),
+        }),
       );
-      expect(result).toEqual({ status: 'processing' });
+      expect(result).toEqual({ status: 'processing', credit_cost: 16 });
+    });
+
+    it('uses defaults when no options are sent', async () => {
+      config.get.mockReturnValue(undefined);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+
+      await service.completeUpload('u1', 'v1');
+
+      expect(usersRepo.deductCredits).toHaveBeenCalledWith('u1', 5, 'upload_pipeline', 'v1');
+      expect(jobsService.enqueueAndDispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            clip_count: 5,
+            durations: [15, 30, 45, 60],
+            caption_style: 'viral',
+            caption_language: 'en',
+            export_quality: 'hd',
+          }),
+        }),
+      );
+    });
+
+    it('explains the shortfall when credits are insufficient and does not start processing', async () => {
+      config.get.mockReturnValue(1);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      usersRepo.deductCredits.mockRejectedValue(new InsufficientCreditsError(10));
+      usersRepo.getById.mockResolvedValue({ credits: 3 } as never);
+
+      await expect(service.completeUpload('u1', 'v1', { clip_count: 10 })).rejects.toThrow(
+        /need 10 .* You have 3/,
+      );
+      expect(videosRepo.updateStatus).not.toHaveBeenCalled();
+      expect(jobsService.enqueueAndDispatch).not.toHaveBeenCalled();
+    });
+
+    it('reports zero balance when the profile cannot be read', async () => {
+      config.get.mockReturnValue(1);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      usersRepo.deductCredits.mockRejectedValue(new InsufficientCreditsError(5));
+      usersRepo.getById.mockResolvedValue(null);
+
+      await expect(service.completeUpload('u1', 'v1')).rejects.toThrow(/You have 0/);
+    });
+
+    it('rethrows unexpected charging errors', async () => {
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      usersRepo.deductCredits.mockRejectedValue(new Error('db down'));
+      await expect(service.completeUpload('u1', 'v1')).rejects.toThrow('db down');
+    });
+
+    it('refunds and marks failed when the job cannot be queued', async () => {
+      config.get.mockReturnValue(1);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockRejectedValue(new Error('redis down'));
+
+      await expect(service.completeUpload('u1', 'v1', { clip_count: 4 })).rejects.toThrow('redis down');
+      expect(usersRepo.refundCredits).toHaveBeenCalledWith('u1', 4, 'upload_enqueue_failed', 'v1');
+      expect(videosRepo.updateStatus).toHaveBeenLastCalledWith('v1', 'failed');
+    });
+  });
+
+  describe('findDuplicate', () => {
+    const existing = {
+      id: 'v9',
+      title: 'Ashke',
+      status: 'ready',
+      created_at: '2026-11-19',
+      duration_seconds: 218,
+      file_size_bytes: '1000',
+    };
+
+    it('returns null for a blank title without querying', async () => {
+      expect(await service.findDuplicate('u1', '   ', 218)).toBeNull();
+      expect(videosRepo.findByTitle).not.toHaveBeenCalled();
+    });
+
+    it('matches the same title and length within a second', async () => {
+      videosRepo.findByTitle.mockResolvedValue([existing] as never);
+      expect(await service.findDuplicate('u1', ' Ashke ', 218.6)).toEqual({
+        id: 'v9',
+        title: 'Ashke',
+        status: 'ready',
+        created_at: '2026-11-19',
+      });
+      expect(videosRepo.findByTitle).toHaveBeenCalledWith('u1', 'Ashke');
+    });
+
+    it('does not match a different length', async () => {
+      videosRepo.findByTitle.mockResolvedValue([existing] as never);
+      expect(await service.findDuplicate('u1', 'Ashke', 300)).toBeNull();
+    });
+
+    it('falls back to file size while the earlier video has no length yet', async () => {
+      videosRepo.findByTitle.mockResolvedValue([{ ...existing, duration_seconds: null }] as never);
+      expect(await service.findDuplicate('u1', 'Ashke', 218, 1000)).not.toBeNull();
+      expect(await service.findDuplicate('u1', 'Ashke', 218, 999)).toBeNull();
+    });
+
+    it('does not match when neither length nor size can be compared', async () => {
+      videosRepo.findByTitle.mockResolvedValue([{ ...existing, duration_seconds: null, file_size_bytes: null }] as never);
+      expect(await service.findDuplicate('u1', 'Ashke')).toBeNull();
     });
   });
 
@@ -596,6 +993,14 @@ describe('VideosService', () => {
       videosRepo.listByUser.mockResolvedValue({ items: [], total: 0 } as never);
       await service.list('u1', 3, 20);
       expect(videosRepo.listByUser).toHaveBeenCalledWith('u1', 20, 40);
+    });
+
+    it('adds each video\'s real clip count, and survives a count failure', async () => {
+      videosRepo.listByUser.mockResolvedValue({ items: [{ id: 'v1' }, { id: 'v2' }], total: 2 } as never);
+      (clipsRepo as any).countByVideoIds = jest.fn().mockResolvedValue({ v1: 7 });
+      await expect(service.list('u1', 1, 20)).resolves.toEqual({ items: [{ id: 'v1', clip_count: 7 }, { id: 'v2', clip_count: 0 }], total: 2 });
+      (clipsRepo as any).countByVideoIds.mockRejectedValue(new Error('db'));
+      await expect(service.list('u1', 1, 20)).resolves.toEqual({ items: [{ id: 'v1', clip_count: 0 }, { id: 'v2', clip_count: 0 }], total: 2 });
     });
   });
 

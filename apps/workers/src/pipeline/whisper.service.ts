@@ -1,3 +1,4 @@
+import { withUserMessage } from './user-error.util';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createReadStream } from 'fs';
@@ -74,20 +75,29 @@ export class WhisperService {
           model: this.model,
           language: languageHint && languageHint !== 'en' ? languageHint : undefined,
           response_format: 'verbose_json',
-          timestamp_granularities: ['segment'],
+          timestamp_granularities: ['word', 'segment'],
         });
 
         const verbose = response as unknown as {
           text?: string;
           language?: string;
           segments?: Array<{ start: number; end: number; text: string }>;
+          words?: Array<{ start: number; end: number; word: string }>;
         };
 
-        const segments: TranscriptSegment[] = (verbose.segments ?? []).map((s) => ({
-          start: s.start,
-          end: s.end,
-          text: s.text.trim(),
-        }));
+        const words = verbose.words ?? [];
+        const segments: TranscriptSegment[] = (verbose.segments ?? []).map((s) => {
+          const inSeg = words
+            .filter((w) => w.start >= s.start - 0.05 && w.start < s.end)
+            .map((w) => ({ start: w.start, end: w.end, word: w.word.trim() }))
+            .filter((w) => w.word.length > 0);
+          return {
+            start: s.start,
+            end: s.end,
+            text: s.text.trim(),
+            ...(inSeg.length ? { words: inSeg } : {}),
+          };
+        });
 
         return {
           text: verbose.text?.trim() ?? segments.map((s) => s.text).join(' '),
@@ -112,11 +122,14 @@ export class WhisperService {
       return this.fallbackTranscript(durationSeconds, reason);
     }
 
-    throw formatOpenAiError(
+    const failure = formatOpenAiError(
       'OpenAI Whisper',
       lastErr,
       audioTooLarge ? 'Audio exceeds Whisper 25 MB limit — use a shorter source video.' : undefined,
     );
+    throw audioTooLarge
+      ? withUserMessage(failure, 'This video is too long to transcribe. Try a shorter video or trim it first.')
+      : failure;
   }
 
   private fallbackTranscript(durationSeconds: number, reason: string): TranscriptResult {

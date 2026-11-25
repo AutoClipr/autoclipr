@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { LogoIcon } from "@/components/ui/logo-icon";
 import {
   getPasswordValidationRules,
   isExistingEmailSignup,
@@ -37,6 +38,35 @@ type PhoneStep = "enter" | "verify";
 
 const OTP_EXPIRY_SECONDS = 60;
 
+/** Remembers how this browser last signed in, for the "Last used" badge. */
+type AuthMethod = "google" | "email";
+const LAST_AUTH_KEY = "autoclipr:last-auth-method";
+
+function readLastAuthMethod(): AuthMethod | null {
+  try {
+    const v = window.localStorage.getItem(LAST_AUTH_KEY);
+    return v === "google" || v === "email" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLastAuthMethod(method: AuthMethod) {
+  try {
+    window.localStorage.setItem(LAST_AUTH_KEY, method);
+  } catch {
+    // Storage blocked (private mode): the badge is just a convenience.
+  }
+}
+
+function LastUsedBadge() {
+  return (
+    <span className="pointer-events-none absolute -top-2.5 right-4 z-10 rounded-md border border-lime-400/30 bg-lime-950/90 px-2 py-0.5 text-[11px] font-semibold text-lime-300 shadow-sm">
+      Last used
+    </span>
+  );
+}
+
 function formatOtpCountdown(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
@@ -58,14 +88,24 @@ async function syncProfile(
   });
 }
 
-export function AuthForm({ mode }: { mode: Mode }) {
+export function AuthForm({
+  mode,
+  redirectOverride,
+  variant = "card",
+}: {
+  mode: Mode;
+  redirectOverride?: string;
+  /** "modal" drops the card frame and adds the logo, for the popup. */
+  variant?: "card" | "modal";
+}) {
+  const isModal = variant === "modal";
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams.get("redirect") ?? "/setup/platforms";
+  const redirectTo = redirectOverride ?? searchParams.get("redirect") ?? "/setup/platforms";
   // Arrived from the landing page's "Get free clips" link box.
   const fromClipLink = redirectTo.startsWith("/create?url=");
   // Keep the redirect when switching between login and register.
-  const redirectQuery = searchParams.get("redirect")
+  const redirectQuery = redirectOverride || searchParams.get("redirect")
     ? `?redirect=${encodeURIComponent(redirectTo)}`
     : "";
 
@@ -97,6 +137,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [emailSent, setEmailSent] = useState<string | null>(null); // holds the email address after verification sent
   const [otpSecondsLeft, setOtpSecondsLeft] = useState(0);
   const [otpTimerKey, setOtpTimerKey] = useState(0);
+  // Read after mount so server and client render the same markup.
+  const [lastMethod, setLastMethod] = useState<AuthMethod | null>(null);
+
+  useEffect(() => {
+    setLastMethod(readLastAuthMethod());
+  }, []);
 
   const passwordValid =
     mode === "register" && isPasswordRegistrationValid(password, confirmPassword);
@@ -265,6 +311,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       return;
     }
 
+    saveLastAuthMethod("email");
     const session = result.data.session;
     if (session?.access_token) {
       await finishAuth(session.access_token, {
@@ -327,6 +374,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   async function handleGoogle() {
     setLoading(true);
     setError(null);
+    saveLastAuthMethod("google");
     const supabase = createClient();
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -381,9 +429,19 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   return (
-    <div className="relative w-full max-w-md overflow-hidden rounded-3xl lg:max-w-[34rem] 2xl:max-w-xl border border-white/10 bg-white/[0.03] shadow-2xl shadow-black/50 backdrop-blur-xl">
-      <div className="p-7 sm:p-10 2xl:p-12">
+    <div
+      className={cn(
+        "relative w-full",
+        isModal
+          ? "mx-auto max-w-sm"
+          : "max-w-md overflow-hidden rounded-3xl lg:max-w-[34rem] 2xl:max-w-xl border border-white/10 bg-white/[0.03] shadow-2xl shadow-black/50 backdrop-blur-xl",
+      )}
+    >
+      <div className={isModal ? "" : "p-7 sm:p-10 2xl:p-12"}>
         <div className="mb-7 text-center">
+          {isModal && (
+            <LogoIcon size={40} className="mx-auto mb-4 rounded-xl shadow-lg shadow-emerald-500/30" />
+          )}
           <h1 className="text-balance text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-3xl 2xl:text-4xl">
             {fromClipLink
               ? mode === "login"
@@ -400,16 +458,23 @@ export function AuthForm({ mode }: { mode: Mode }) {
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          className="mb-4 h-12 w-full rounded-full border-white/15 bg-white/[0.06] text-[15px] font-semibold text-white hover:border-white/25 hover:bg-white/[0.1]"
-          onClick={handleGoogle}
-          disabled={loading}
-        >
-          <GoogleIcon />
-          Continue with Google
-        </Button>
+        <div className="relative mb-4">
+          {lastMethod === "google" && <LastUsedBadge />}
+          <Button
+            type="button"
+            variant="outline"
+            className={cn(
+              "h-12 w-full border-white/15 bg-white/[0.06] text-[15px] font-semibold text-white hover:border-white/25 hover:bg-white/[0.1]",
+              isModal ? "h-14 rounded-xl bg-transparent" : "rounded-full",
+              isModal && lastMethod === "google" && "border-lime-400/40",
+            )}
+            onClick={handleGoogle}
+            disabled={loading}
+          >
+            <GoogleIcon />
+            Continue with Google
+          </Button>
+        </div>
 
         <div className="my-2 flex items-center gap-3 text-xs text-white/40">
           <div className="h-px flex-1 bg-gradient-to-r from-transparent to-white/15" />
@@ -516,13 +581,16 @@ export function AuthForm({ mode }: { mode: Mode }) {
             )}
             {error && <AuthMessage variant="error">{error}</AuthMessage>}
             {info && <AuthMessage variant="info">{info}</AuthMessage>}
-            <Button type="submit" className={AUTH_SUBMIT} disabled={loading}>
-              {loading
-                ? "Please wait…"
-                : mode === "login"
-                  ? "Sign in"
-                  : "Create account"}
-            </Button>
+            <div className="relative">
+              {lastMethod === "email" && <LastUsedBadge />}
+              <Button type="submit" className={AUTH_SUBMIT} disabled={loading}>
+                {loading
+                  ? "Please wait…"
+                  : mode === "login"
+                    ? "Sign in"
+                    : "Create account"}
+              </Button>
+            </div>
           </form>
         ) : phoneStep === "enter" ? (
           <form onSubmit={handleSendOtp} className="space-y-4">

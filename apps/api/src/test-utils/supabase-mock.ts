@@ -100,6 +100,12 @@ export type SupabaseQueryBuilderMock = {
   upsert: jest.Mock;
   delete: jest.Mock;
   eq: jest.Mock;
+  is: jest.Mock;
+  or: jest.Mock;
+  lt: jest.Mock;
+  gte: jest.Mock;
+  lte: jest.Mock;
+  in: jest.Mock;
   order: jest.Mock;
   limit: jest.Mock;
   single: jest.Mock;
@@ -117,6 +123,12 @@ const SUPABASE_ADMIN_CHAIN_METHODS = [
   'upsert',
   'delete',
   'eq',
+  'is',
+  'or',
+  'lt',
+  'gte',
+  'lte',
+  'in',
   'order',
   'limit',
 ] as const;
@@ -185,6 +197,7 @@ export type ChainableMock = {
   delete: jest.Mock;
   eq: jest.Mock;
   neq: jest.Mock;
+  ilike: jest.Mock;
   in: jest.Mock;
   order: jest.Mock;
   range: jest.Mock;
@@ -219,6 +232,7 @@ export function createSupabaseMock(
     'delete',
     'eq',
     'neq',
+    'ilike',
     'in',
     'order',
     'range',

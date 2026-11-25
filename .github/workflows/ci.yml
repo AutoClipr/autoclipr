@@ -11,15 +11,19 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: "20"
+  NODE_VERSION: "24"
+  # Skip onnxruntime-node's CUDA binary download (unused, and it can 404).
+  ONNXRUNTIME_NODE_INSTALL_CUDA: skip
 
 jobs:
   ci-web:
     name: CI · web
     runs-on: ubuntu-latest
+    # Fail fast instead of hanging for GitHub's 6-hour default.
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Install dependencies
@@ -38,9 +42,11 @@ jobs:
   ci-api:
     name: CI · api
     runs-on: ubuntu-latest
+    # Fail fast instead of hanging for GitHub's 6-hour default.
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Build @autoclipr/emails
@@ -77,9 +83,11 @@ jobs:
   ci-workers:
     name: CI · workers
     runs-on: ubuntu-latest
+    # Fail fast instead of hanging for GitHub's 6-hour default.
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Build @autoclipr/emails

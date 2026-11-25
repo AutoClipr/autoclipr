@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
-import { apiFetch } from "@/lib/api";
-import { AffiliateDashboard, AffiliateApply } from "./client";
+import { apiFetch, type Profile, type YoutubeChannel } from "@/lib/api";
+import { AffiliateDashboard, AffiliateApply, AffiliateLoadError } from "./client";
 
-export const metadata: Metadata = { title: "Affiliate Dashboard — AutoClipr" };
+export const metadata: Metadata = { title: "Refer & earn" };
 
 export type AffiliateStats = {
   total_clicks: number;
@@ -13,7 +13,16 @@ export type AffiliateStats = {
   pending_earnings_paise: number;
   paid_out_paise: number;
   available_paise: number;
+  /** Payouts requested but not yet paid. */
+  requested_paise?: number;
   commission_rate: number;
+};
+
+export type AffiliateProgram = {
+  tiers: Array<{ id: string; name: string; min_conversions: number; max_conversions: number | null; rate: number }>;
+  min_payout_paise: number;
+  commission_hold_days: number;
+  payout_methods: Array<{ id: string; label: string }>;
 };
 
 export type AffiliateData = {
@@ -52,6 +61,7 @@ export type AffiliateData = {
     paid_at: string | null;
     created_at: string;
   }>;
+  program?: AffiliateProgram;
 };
 
 export default async function AffiliatePage() {
@@ -59,23 +69,30 @@ export default async function AffiliatePage() {
   const { data: { session } } = await supabase.auth.getSession();
   const token = session!.access_token;
 
-  const res = await apiFetch<AffiliateData>("/api/v1/affiliates/me", {
-    token,
-    cache: "no-store",
-  });
+  const [res, programRes] = await Promise.all([
+    apiFetch<AffiliateData>("/api/v1/affiliates/me", { token, cache: "no-store" }),
+    apiFetch<AffiliateProgram>("/api/v1/affiliates/program", { cache: "no-store" }),
+  ]);
+  const program = res.data?.program ?? programRes.data ?? null;
 
-  if (!res.success || !res.data) {
-    // No affiliate account yet — show apply form
+  if (res.success && res.data) {
+    return <AffiliateDashboard data={res.data} program={program} token={token} />;
+  }
+  // Only a missing account means "not an affiliate yet"; anything else is a load failure.
+  if (res.error?.code === "NOT_FOUND") {
+    // Prefill from the account: email, plus the first connected channel's URL.
+    const [me, channels] = await Promise.all([
+      apiFetch<Profile>("/api/v1/users/me", { token }),
+      apiFetch<YoutubeChannel[]>("/api/v1/channels", { token }),
+    ]);
     return (
-      <div className="mx-auto max-w-2xl">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold sm:text-3xl">Affiliate Program</h1>
-          <p className="text-muted-foreground mt-1">Earn 30–40% recurring commission for every creator you refer.</p>
-        </div>
-        <AffiliateApply token={token} />
-      </div>
+      <AffiliateApply
+        token={token}
+        program={program}
+        defaultEmail={me.data?.email ?? session?.user?.email ?? ""}
+        defaultChannelUrl={channels.data?.[0]?.channel_url ?? ""}
+      />
     );
   }
-
-  return <AffiliateDashboard data={res.data} token={token} />;
+  return <AffiliateLoadError />;
 }

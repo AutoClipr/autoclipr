@@ -13,6 +13,7 @@ describe('VideosController', () => {
       delete: jest.fn(),
       completeUpload: jest.fn(),
       list: jest.fn(),
+      findDuplicate: jest.fn(),
       getPipeline: jest.fn(),
       get: jest.fn(),
     } as unknown as jest.Mocked<VideosService>;
@@ -50,12 +51,34 @@ describe('VideosController', () => {
   });
 
   it('complete delegates to completeUpload', async () => {
-    service.completeUpload.mockResolvedValue({ status: 'processing' });
+    service.completeUpload.mockResolvedValue({ status: 'processing', credit_cost: 5 });
 
-    const result = await controller.complete(user, 'v1');
+    const result = await controller.complete(user, 'v1', { clip_count: 5 });
 
-    expect(service.completeUpload).toHaveBeenCalledWith('u1', 'v1');
-    expect(result.data).toEqual({ status: 'processing' });
+    expect(service.completeUpload).toHaveBeenCalledWith('u1', 'v1', { clip_count: 5 });
+    expect(result.data).toEqual({ status: 'processing', credit_cost: 5 });
+  });
+
+  it('complete passes an empty options object when no body is sent', async () => {
+    service.completeUpload.mockResolvedValue({ status: 'processing', credit_cost: 5 });
+    await controller.complete(user, 'v1', undefined as never);
+    expect(service.completeUpload).toHaveBeenCalledWith('u1', 'v1', {});
+  });
+
+  describe('duplicate', () => {
+    it('parses numbers and returns the match', async () => {
+      service.findDuplicate.mockResolvedValue({ id: 'v9' } as never);
+      const result = await controller.duplicate(user, 'Ashke', '218', '1000');
+      expect(service.findDuplicate).toHaveBeenCalledWith('u1', 'Ashke', 218, 1000);
+      expect(result.data).toEqual({ duplicate: { id: 'v9' } });
+    });
+
+    it('ignores missing or non-numeric values', async () => {
+      service.findDuplicate.mockResolvedValue(null);
+      const result = await controller.duplicate(user, undefined, 'abc', '');
+      expect(service.findDuplicate).toHaveBeenCalledWith('u1', '', undefined, undefined);
+      expect(result.data).toEqual({ duplicate: null });
+    });
   });
 
   describe('list', () => {
@@ -119,5 +142,24 @@ describe('VideosController', () => {
 
     expect(service.delete).toHaveBeenCalledWith('u1', 'v1');
     expect(result.data).toEqual({ deleted: true, id: 'v1' });
+  });
+
+  describe('subtitles', () => {
+    it('delegates upload and validation', async () => {
+      (service as any).createSubtitleUpload = jest.fn().mockResolvedValue({ path: 'p' });
+      (service as any).validateSubtitle = jest.fn().mockResolvedValue({ cues: 1 });
+      await expect(controller.subtitleUpload({ sub: 'u1' } as never, { filename: 'a.srt', size: 1 })).resolves.toMatchObject({ data: { path: 'p' } });
+      await expect(controller.subtitleValidate({ sub: 'u1' } as never, { path: 'p' })).resolves.toMatchObject({ data: { cues: 1 } });
+    });
+  });
+
+  it('lists hook templates', async () => {
+    (service as any).hookTemplates = jest.fn().mockResolvedValue({ access: 'all', templates: [] });
+    await expect(controller.hookTemplates({ sub: 'u1' } as never)).resolves.toMatchObject({ data: { access: 'all' } });
+  });
+
+  it('lists enhancements', async () => {
+    (service as any).enhancementList = jest.fn().mockResolvedValue({ access: 'all', items: [] });
+    await expect(controller.enhancements({ sub: 'u1' } as never)).resolves.toMatchObject({ data: { access: 'all' } });
   });
 });

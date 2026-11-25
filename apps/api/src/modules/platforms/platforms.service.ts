@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   Injectable,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { planFor } from '../../common/plans';
 import { fetchWithTimeout } from '../../common/utils/fetch-with-timeout.util';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
@@ -48,6 +50,13 @@ export class PlatformsService {
       throw new BadRequestException('TikTok posting is not available yet');
     }
 
+    const plan = planFor((await this.usersRepo.getById(userId))?.subscription_tier);
+    if (!(plan.platforms as string[]).includes(dto.platform)) {
+      throw new ForbiddenException(
+        `${PLATFORM_LABELS[dto.platform]} publishing isn't included in the ${plan.name} plan. Upgrade to connect it.`,
+      );
+    }
+
     // Ensure profile exists (Google OAuth users may not have been synced yet)
     await this.usersRepo.upsertFromAuth(userId, userEmail ?? '', '', '').catch(() => {});
 
@@ -69,7 +78,7 @@ export class PlatformsService {
     // Only send for non-YouTube platforms (YouTube sends after OAuth callback)
     if (dto.platform !== 'youtube') {
       void this.usersRepo.getById(userId).then((profile) => {
-        if (profile?.email && profile.email_notifications_enabled !== false) {
+        if (profile?.email && profile.email_notifications_enabled !== false && profile.platform_email_notifications !== false) {
           void this.email.sendPlatformConnected(profile.email, {
             userName: profile.full_name || profile.email.split('@')[0],
             platformName: PLATFORM_LABELS[dto.platform],
@@ -140,7 +149,7 @@ export class PlatformsService {
 
     // Fire-and-forget: notify user of successful YouTube connection
     void this.usersRepo.getById(userId).then((profile) => {
-      if (profile?.email && profile.email_notifications_enabled !== false) {
+      if (profile?.email && profile.email_notifications_enabled !== false && profile.platform_email_notifications !== false) {
         void this.email.sendPlatformConnected(profile.email, {
           userName: profile.full_name || profile.email.split('@')[0],
           platformName: 'YouTube Shorts',
@@ -194,7 +203,7 @@ export class PlatformsService {
     });
 
     void this.usersRepo.getById(userId).then((profile) => {
-      if (profile?.email && profile.email_notifications_enabled !== false) {
+      if (profile?.email && profile.email_notifications_enabled !== false && profile.platform_email_notifications !== false) {
         void this.email.sendPlatformConnected(profile.email, {
           userName: profile.full_name || profile.email.split('@')[0],
           platformName: 'Instagram Reels',

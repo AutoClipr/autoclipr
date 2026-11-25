@@ -5,10 +5,18 @@ export type PipelineStep = {
   checks?: string[];
 };
 
+export type TranscriptWord = {
+  start: number;
+  end: number;
+  word: string;
+};
+
 export type TranscriptSegment = {
   start: number;
   end: number;
   text: string;
+  /** Word-level timings when Whisper returned them (used for animated captions). */
+  words?: TranscriptWord[];
 };
 
 export type TranscriptResult = {
@@ -45,6 +53,34 @@ export type UrlPipelinePayload = {
   platforms?: string[];
   export_quality?: string;
   auto_publish?: boolean;
+  /** Plan limits set by the API from the user's tier — never client input. */
+  plan_id?: string;
+  max_video_seconds?: number;
+  watermark?: boolean;
+  /** Resolved brand kit (API-side, after plan + ownership checks). */
+  brand?: BrandRenderConfig;
+  /** Output ratio + Fill/Fit layout (API-validated against the plan). */
+  layout?: import('./layout').LayoutConfig;
+  /** User-uploaded SRT for the source video (videos bucket path). Replaces AI captions. */
+  subtitle_srt_path?: string;
+  /** AI Hook & Headline settings (validated and charged by the API). */
+  hook?: import('./hooks').HookConfig & { credits?: number };
+  /** Video enhancements (validated and charged by the API). */
+  enhancements?: import('./enhance').Enhancements;
+  /** Per-minute enhancement charge taken up front; settled after rendering. */
+  enhancement_billing?: { per_minute: number; charged: number };
+};
+
+export type BrandRenderConfig = {
+  kit_id: string;
+  name: string;
+  logo_path: string | null;
+  logo: { position: string; size: number; opacity: number };
+  intro_path: string | null;
+  outro_path: string | null;
+  max_bumper_seconds: number;
+  caption_style: string | null;
+  captions: import('./caption-styles').CaptionOverrides;
 };
 
 export type ClipRenderResult = {

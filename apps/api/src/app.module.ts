@@ -18,6 +18,7 @@ import { BillingModule } from './modules/billing/billing.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { ChannelsModule } from './modules/channels/channels.module';
 import { PlatformsModule } from './modules/platforms/platforms.module';
+import { ScheduledPostsModule } from './modules/scheduled-posts/scheduled-posts.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 import { NewsletterModule } from './modules/newsletter/newsletter.module';
@@ -26,6 +27,8 @@ import { AdminModule } from './modules/admin/admin.module';
 import { RetentionModule } from './modules/retention/retention.module';
 import { CouponsModule } from './modules/coupons/coupons.module';
 import { CampaignsModule } from './modules/campaigns/campaigns.module';
+import { CreatorsModule } from './modules/creators/creators.module';
+import { BrandKitsModule } from './modules/brand-kits/brand-kits.module';
 import { AssistantModule } from './modules/assistant/assistant.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { EmailModule } from '@autoclipr/emails';
@@ -60,6 +63,7 @@ import { ActionLoggingInterceptor } from './common/interceptors/action-logging.i
     JobsModule,
     ChannelsModule,
     PlatformsModule,
+    ScheduledPostsModule,
     AnalyticsModule,
     FeedbackModule,
     NewsletterModule,
@@ -67,6 +71,8 @@ import { ActionLoggingInterceptor } from './common/interceptors/action-logging.i
     AdminModule,
     RetentionModule,
     CouponsModule,
+    CreatorsModule,
+    BrandKitsModule,
     CampaignsModule,
     AssistantModule,
   ],

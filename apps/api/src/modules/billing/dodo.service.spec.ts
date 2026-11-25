@@ -1,7 +1,13 @@
 const mockSubscriptionsCreate = jest.fn();
 const mockSubscriptionsRetrieve = jest.fn();
 const mockSubscriptionsUpdate = jest.fn();
+const mockSubscriptionsChangePlan = jest.fn();
 const mockWebhooksUnwrap = jest.fn();
+const mockDiscountsCreate = jest.fn();
+const mockCustomersList = jest.fn();
+const mockSubscriptionsList = jest.fn();
+const mockDiscountsUpdate = jest.fn();
+const mockDiscountsDelete = jest.fn();
 
 const mockCheckoutSessionsCreate = jest.fn();
 
@@ -13,9 +19,19 @@ const MockDodoPayments = jest.fn().mockImplementation(() => ({
     create: mockSubscriptionsCreate,
     retrieve: mockSubscriptionsRetrieve,
     update: mockSubscriptionsUpdate,
+    changePlan: mockSubscriptionsChangePlan,
+    list: mockSubscriptionsList,
+  },
+  customers: {
+    list: mockCustomersList,
   },
   webhooks: {
     unwrap: mockWebhooksUnwrap,
+  },
+  discounts: {
+    create: mockDiscountsCreate,
+    update: mockDiscountsUpdate,
+    delete: mockDiscountsDelete,
   },
 }));
 
@@ -28,6 +44,7 @@ process.env.DODO_PRODUCT_CREATOR_MONTHLY = 'prod_creator_monthly';
 process.env.DODO_PRODUCT_CREATOR_YEARLY = 'prod_creator_yearly';
 process.env.DODO_PRODUCT_BUSINESS_MONTHLY = 'prod_business_monthly';
 process.env.DODO_PRODUCT_BUSINESS_YEARLY = 'prod_business_yearly';
+process.env.DODO_PRODUCT_PRO_MONTHLY = 'prod_pro_monthly';
 
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
@@ -79,6 +96,53 @@ describe('DodoService', () => {
     moduleRef.get(DodoService);
 
     expect(MockDodoPayments).toHaveBeenCalledWith({ bearerToken: '', environment: 'test_mode' });
+  });
+
+  describe('changePlan', () => {
+    it('updates the metadata, then moves the subscription to the monthly product, prorated', async () => {
+      mockSubscriptionsUpdate.mockResolvedValue({});
+      mockSubscriptionsChangePlan.mockResolvedValue(undefined);
+
+      await service.changePlan('sub_1', 'pro', { user_id: 'u1', plan_id: 'creator' });
+
+      expect(mockSubscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
+        metadata: { user_id: 'u1', plan_id: 'pro', billing_period: 'monthly' },
+      });
+      expect(mockSubscriptionsChangePlan).toHaveBeenCalledWith('sub_1', {
+        product_id: 'prod_pro_monthly',
+        quantity: 1,
+        proration_billing_mode: 'prorated_immediately',
+      });
+    });
+
+    it('restores the metadata when the plan change fails', async () => {
+      mockSubscriptionsUpdate.mockResolvedValue({});
+      mockSubscriptionsChangePlan.mockRejectedValue(new Error('declined'));
+
+      await expect(service.changePlan('sub_1', 'business', { user_id: 'u1', plan_id: 'creator' })).rejects.toThrow('declined');
+      expect(mockSubscriptionsUpdate).toHaveBeenLastCalledWith('sub_1', { metadata: { user_id: 'u1', plan_id: 'creator' } });
+    });
+
+    it('refuses a plan without a monthly product', async () => {
+      await expect(service.changePlan('sub_1', 'starter')).rejects.toThrow('No product configured');
+      expect(mockSubscriptionsChangePlan).not.toHaveBeenCalled();
+    });
+
+    it('defaults to empty metadata', async () => {
+      mockSubscriptionsUpdate.mockResolvedValue({});
+      mockSubscriptionsChangePlan.mockResolvedValue(undefined);
+      await service.changePlan('sub_1', 'pro');
+      expect(mockSubscriptionsUpdate).toHaveBeenCalledWith('sub_1', { metadata: { plan_id: 'pro', billing_period: 'monthly' } });
+    });
+  });
+
+  describe('hasProduct', () => {
+    it('reports whether a product id is configured', () => {
+      expect(service.hasProduct('pro', 'monthly')).toBe(true);
+      expect(service.hasProduct('starter', 'monthly')).toBe(false);
+      expect(service.hasProduct('pro', 'yearly')).toBe(false);
+      expect(service.hasProduct('nope', 'monthly')).toBe(false);
+    });
   });
 
   describe('createCheckoutUrl', () => {
@@ -211,6 +275,104 @@ describe('DodoService', () => {
 
       expect(mockSubscriptionsUpdate).toHaveBeenCalledWith('sub_123', { status: 'cancelled' });
       expect(result).toEqual({ id: 'sub_123', status: 'cancelled' });
+    });
+  });
+
+  describe('discounts', () => {
+    it('creates a percentage discount, defaulting optional limits to null', async () => {
+      await service.createDiscount({ code: 'SAVE20', amount: 2000 });
+      expect(mockDiscountsCreate).toHaveBeenCalledWith({
+        code: 'SAVE20',
+        amount: 2000,
+        type: 'percentage',
+        expires_at: null,
+        usage_limit: null,
+      });
+    });
+
+    it('passes expiry and usage limit through when set', async () => {
+      await service.createDiscount({ code: 'SAVE20', amount: 2000, expiresAt: '2027-01-01', usageLimit: 5 });
+      expect(mockDiscountsCreate).toHaveBeenCalledWith(expect.objectContaining({ expires_at: '2027-01-01', usage_limit: 5 }));
+    });
+
+    it('sends only the changed fields on update', async () => {
+      await service.updateDiscount('d1', { amount: 1500 });
+      expect(mockDiscountsUpdate).toHaveBeenCalledWith('d1', { amount: 1500 });
+
+      await service.updateDiscount('d1', { expiresAt: null, usageLimit: 3 });
+      expect(mockDiscountsUpdate).toHaveBeenLastCalledWith('d1', { expires_at: null, usage_limit: 3 });
+    });
+
+    it('deletes a discount', async () => {
+      await service.deleteDiscount('d1');
+      expect(mockDiscountsDelete).toHaveBeenCalledWith('d1');
+    });
+  });
+
+  describe('scheduleCancellation', () => {
+    it('schedules a period-end cancellation with the feedback and comment', async () => {
+      mockSubscriptionsUpdate.mockResolvedValue({ cancel_at_next_billing_date: true });
+
+      await service.scheduleCancellation('sub_1', { feedback: 'too_expensive', comment: 'pricey' });
+
+      expect(mockSubscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
+        cancel_at_next_billing_date: true,
+        cancel_reason: 'cancelled_by_customer',
+        cancellation_feedback: 'too_expensive',
+        cancellation_comment: 'pricey',
+      });
+    });
+
+    it('omits feedback and comment when not given', async () => {
+      mockSubscriptionsUpdate.mockResolvedValue({});
+
+      await service.scheduleCancellation('sub_1');
+
+      expect(mockSubscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
+        cancel_at_next_billing_date: true,
+        cancel_reason: 'cancelled_by_customer',
+      });
+    });
+  });
+
+  describe('findActiveSubscriptionId', () => {
+    async function* items<T>(list: T[]) {
+      for (const x of list) yield x;
+    }
+
+    it('returns the active subscription whose metadata names the user', async () => {
+      mockCustomersList.mockReturnValue(items([{ customer_id: 'cus_1' }]));
+      mockSubscriptionsList.mockReturnValue(
+        items([
+          { subscription_id: 'sub_other', metadata: { user_id: 'someone-else' } },
+          { subscription_id: 'sub_mine', metadata: { user_id: 'user-1' } },
+        ]),
+      );
+
+      await expect(service.findActiveSubscriptionId('a@b.com', 'user-1')).resolves.toBe('sub_mine');
+      expect(mockCustomersList).toHaveBeenCalledWith({ email: 'a@b.com' });
+      expect(mockSubscriptionsList).toHaveBeenCalledWith({ customer_id: 'cus_1', status: 'active' });
+    });
+
+    it('returns null when nothing matches', async () => {
+      mockCustomersList.mockReturnValue(items([{ customer_id: 'cus_1' }]));
+      mockSubscriptionsList.mockReturnValue(items([{ subscription_id: 'sub_x', metadata: {} }]));
+      await expect(service.findActiveSubscriptionId('a@b.com', 'user-1')).resolves.toBeNull();
+    });
+
+    it('returns null without an email', async () => {
+      await expect(service.findActiveSubscriptionId('', 'user-1')).resolves.toBeNull();
+      expect(mockCustomersList).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resumeSubscription', () => {
+    it('clears the scheduled cancellation', async () => {
+      mockSubscriptionsUpdate.mockResolvedValue({ cancel_at_next_billing_date: false });
+
+      await service.resumeSubscription('sub_1');
+
+      expect(mockSubscriptionsUpdate).toHaveBeenCalledWith('sub_1', { cancel_at_next_billing_date: false });
     });
   });
 

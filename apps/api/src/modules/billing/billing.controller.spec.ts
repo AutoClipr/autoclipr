@@ -31,13 +31,15 @@ describe('BillingController', () => {
       getMe: jest.fn(),
     } as unknown as jest.Mocked<UsersService>;
 
-    dodo = { verifyWebhook: jest.fn() } as unknown as jest.Mocked<DodoService>;
+    dodo = { verifyWebhook: jest.fn(), hasProduct: jest.fn((id: string) => id !== 'pro') } as unknown as jest.Mocked<DodoService>;
 
     subscriptions = {
       createCheckoutUrl: jest.fn(),
       getTransactions: jest.fn(),
       activatePlanForUser: jest.fn(),
       handleWebhookEvent: jest.fn(),
+      cancelSubscription: jest.fn(),
+      resumeSubscription: jest.fn(),
       logger: { log: jest.fn() },
     } as unknown as jest.Mocked<SubscriptionsService>;
 
@@ -73,11 +75,32 @@ describe('BillingController', () => {
 
   describe('plans', () => {
     it('returns the wrapped plan list', async () => {
-      usersService.listPlans.mockResolvedValue([{ id: 'starter' }] as any);
+      usersService.listPlans.mockResolvedValue([{ id: 'creator', features: ['x'] }] as any);
 
       const result = await controller.plans();
 
-      expect(result).toEqual({ success: true, data: [{ id: 'starter' }], meta: undefined });
+      expect(result.data!.map((p) => p.id)).toEqual(['starter', 'creator', 'pro', 'business']);
+      const creator = result.data!.find((p) => p.id === 'creator')!;
+      expect(creator).toEqual(expect.objectContaining({
+        price_cents: 59_900, credits_per_month: 200, max_video_seconds: 600, watermark: false, checkout_available: true, features: ['x'],
+      }));
+      expect(result.data!.find((p) => p.id === 'starter')).toEqual(expect.objectContaining({ watermark: true, checkout_available: true, features: [] }));
+      expect(result.data!.find((p) => p.id === 'pro')!.checkout_available).toBe(false);
+    });
+
+    it('still serves plans when the feature lookup fails', async () => {
+      usersService.listPlans.mockRejectedValue(new Error('db'));
+      const result = await controller.plans();
+      expect(result.data).toHaveLength(4);
+    });
+  });
+
+  describe('changePlan', () => {
+    it('switches the caller\'s plan', async () => {
+      (subscriptions as any).changePlan = jest.fn().mockResolvedValue({ plan_id: 'pro', status: 'pending' });
+      const result = await controller.changePlan(user, { planId: 'pro' });
+      expect((subscriptions as any).changePlan).toHaveBeenCalledWith(user.sub, 'pro', 'monthly');
+      expect(result).toEqual({ success: true, data: { plan_id: 'pro', status: 'pending' }, meta: undefined });
     });
   });
 
@@ -92,12 +115,12 @@ describe('BillingController', () => {
       expect(result).toEqual({ success: true, data: { url: 'https://pay.dodo/session' }, meta: undefined });
     });
 
-    it('defaults billingPeriod to yearly when omitted', async () => {
+    it('defaults billingPeriod to monthly when omitted', async () => {
       subscriptions.createCheckoutUrl.mockResolvedValue('https://pay.dodo/session');
 
       await controller.checkout(user, { planId: 'creator' } as any);
 
-      expect(subscriptions.createCheckoutUrl).toHaveBeenCalledWith('user-1', 'jane@example.com', 'creator', 'yearly', undefined, undefined);
+      expect(subscriptions.createCheckoutUrl).toHaveBeenCalledWith('user-1', 'jane@example.com', 'creator', 'monthly', undefined, undefined);
     });
 
     it('falls back to the profile email when the JWT has none', async () => {
@@ -137,6 +160,52 @@ describe('BillingController', () => {
 
       expect(subscriptions.getTransactions).toHaveBeenCalledWith('user-1');
       expect(result).toEqual({ success: true, data: [{ id: 'tx-1' }], meta: undefined });
+    });
+  });
+
+  describe('receipt', () => {
+    const tx = {
+      id: 'tx-1',
+      invoice_number: 'INV-1',
+      plan_id: 'creator',
+      amount: '₹399.00',
+      status: 'paid',
+      transaction_id: 'TRN1',
+      payment_date: '2026-11-18T00:00:00Z',
+    };
+
+    it("builds the PDF from the user's stored payment, not from the request", async () => {
+      (subscriptions as any).getTransaction = jest.fn().mockResolvedValue(tx);
+      (usersService as any).getMe = jest.fn().mockResolvedValue({ email: 'a@b.com', full_name: 'Ada' });
+      invoicePdf.generate.mockResolvedValue(Buffer.from('pdf'));
+      const res = { set: jest.fn(), end: jest.fn() } as any;
+
+      await controller.receipt(user, 'tx-1', res);
+
+      expect((subscriptions as any).getTransaction).toHaveBeenCalledWith('user-1', 'tx-1');
+      expect(invoicePdf.generate).toHaveBeenCalledWith(
+        expect.objectContaining({ invoiceNumber: 'INV-1', amount: '₹399.00', planName: 'Creator', userName: 'Ada', userEmail: 'a@b.com' }),
+      );
+      expect(res.set).toHaveBeenCalledWith(expect.objectContaining({ 'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store' }));
+      expect(res.end).toHaveBeenCalledWith(Buffer.from('pdf'));
+    });
+
+    it("returns 404 for a payment that isn't the user's", async () => {
+      (subscriptions as any).getTransaction = jest.fn().mockResolvedValue(null);
+      const res = { set: jest.fn(), end: jest.fn() } as any;
+      await expect(controller.receipt(user, 'someone-elses', res)).rejects.toThrow('Receipt not found');
+      expect(invoicePdf.generate).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the token email when the profile cannot be loaded', async () => {
+      (subscriptions as any).getTransaction = jest.fn().mockResolvedValue({ ...tx, transaction_id: null });
+      (usersService as any).getMe = jest.fn().mockRejectedValue(new Error('x'));
+      invoicePdf.generate.mockResolvedValue(Buffer.from('pdf'));
+      const res = { set: jest.fn(), end: jest.fn() } as any;
+      await controller.receipt({ ...user, email: 'tok@x.com' } as any, 'tx-1', res);
+      expect(invoicePdf.generate).toHaveBeenCalledWith(
+        expect.objectContaining({ userEmail: 'tok@x.com', userName: 'tok', transactionId: '-' }),
+      );
     });
   });
 
@@ -193,6 +262,29 @@ describe('BillingController', () => {
     });
   });
 
+  describe('cancelSubscription', () => {
+    it('cancels the current user\'s subscription with the optional reason', async () => {
+      const state = { plan_id: 'creator', status: 'active', cancel_at_period_end: true, access_until: '2026-12-01' };
+      subscriptions.cancelSubscription.mockResolvedValue(state as never);
+
+      const result = await controller.cancelSubscription(user, { reason: 'too_expensive' });
+
+      expect(subscriptions.cancelSubscription).toHaveBeenCalledWith(user.sub, { reason: 'too_expensive' });
+      expect(result).toEqual(expect.objectContaining({ success: true, data: state }));
+    });
+  });
+
+  describe('resumeSubscription', () => {
+    it('resumes the current user\'s subscription', async () => {
+      subscriptions.resumeSubscription.mockResolvedValue({ cancel_at_period_end: false } as never);
+
+      const result = await controller.resumeSubscription(user);
+
+      expect(subscriptions.resumeSubscription).toHaveBeenCalledWith(user.sub);
+      expect(result).toEqual(expect.objectContaining({ success: true }));
+    });
+  });
+
   describe('activatePlan', () => {
     it('activates the plan for the current user', async () => {
       subscriptions.activatePlanForUser.mockResolvedValue(undefined);
@@ -213,7 +305,7 @@ describe('BillingController', () => {
       expect(result).toEqual({ success: true, data: { activated: true }, meta: undefined });
     });
 
-    it('defaults billingPeriod to yearly when omitted', async () => {
+    it('defaults billingPeriod to monthly when omitted', async () => {
       subscriptions.activatePlanForUser.mockResolvedValue(undefined);
 
       await controller.activatePlan(user, { planId: 'creator' } as any);
@@ -253,7 +345,7 @@ describe('BillingController', () => {
         '{"event_type":"subscription.active"}',
         expect.objectContaining({ 'webhook-signature': 'sig' }),
       );
-      expect(subscriptions.handleWebhookEvent).toHaveBeenCalledWith({ event_type: 'subscription.active', data: {} });
+      expect(subscriptions.handleWebhookEvent).toHaveBeenCalledWith({ event_type: 'subscription.active', data: {} }, undefined);
       expect(result).toEqual({ received: true });
     });
 

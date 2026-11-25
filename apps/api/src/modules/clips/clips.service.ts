@@ -1,3 +1,4 @@
+import { planFor } from '../../common/plans';
 import {
   BadRequestException,
   Injectable,
@@ -97,6 +98,12 @@ export class ClipsService {
     return { ...clip, download_url, thumbnail_url, subtitle_url };
   }
 
+  /** Plan limits for the worker, from the profile tier — never the request. */
+  private async planPayload(userId: string) {
+    const plan = planFor((await this.usersRepo.getById(userId))?.subscription_tier);
+    return { plan_id: plan.id, max_video_seconds: plan.maxVideoSeconds, watermark: plan.watermark };
+  }
+
   async generate(userId: string, dto: GenerateClipsDto) {
     const video = await this.videosRepo.getById(dto.video_id, userId);
     if (!video) throw new NotFoundException('Video not found');
@@ -139,6 +146,8 @@ export class ClipsService {
           caption_language: dto.caption_language ?? 'en',
           platforms: dto.platforms ?? ['tiktok', 'instagram', 'youtube'],
           export_quality: dto.export_quality ?? 'hd',
+          credit_cost: totalCost,
+          ...(await this.planPayload(userId)),
         },
       });
     } catch (err) {
@@ -157,9 +166,13 @@ export class ClipsService {
     }
   }
 
-  async list(userId: string, page: number, limit: number) {
+  stats(userId: string) {
+    return this.clipsRepo.statsByUser(userId);
+  }
+
+  async list(userId: string, page: number, limit: number, videoId?: string) {
     const offset = (page - 1) * limit;
-    const { items, total } = await this.clipsRepo.listByUser(userId, limit, offset);
+    const { items, total } = await this.clipsRepo.listByUser(userId, limit, offset, videoId);
     const publications = await this.publicationsRepo.listByClipIds(items.map((c) => c.id));
     const pubsByClip = new Map<string, ClipPublication[]>();
     for (const pub of publications) {

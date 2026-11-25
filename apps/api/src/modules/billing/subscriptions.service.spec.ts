@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EmailService } from '@autoclipr/emails';
 import { SubscriptionsService } from './subscriptions.service';
@@ -43,6 +43,7 @@ describe('SubscriptionsService', () => {
 
   beforeEach(async () => {
     dodo = {
+      hasProduct: jest.fn().mockReturnValue(true),
       createCheckoutUrl: jest.fn(),
       getSubscription: jest.fn().mockResolvedValue(paidSubscription('creator')),
     } as unknown as jest.Mocked<DodoService>;
@@ -57,6 +58,7 @@ describe('SubscriptionsService', () => {
     email = {
       sendSubscriptionConfirmed: jest.fn().mockResolvedValue(undefined),
       sendInvoice: jest.fn().mockResolvedValue(undefined),
+      sendSubscriptionEnded: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<EmailService>;
 
     usersRepo = {
@@ -103,7 +105,80 @@ describe('SubscriptionsService', () => {
     jest.spyOn((service as any).logger, 'log').mockImplementation(() => undefined);
   });
 
+  describe('one subscription per user', () => {
+    const activeRow = (plan_id: string, extra: Record<string, unknown> = {}) =>
+      createQueryBuilderMock({ data: { user_id: 'user-1', plan_id, status: 'active', stripe_subscription_id: 'sub_1', ...extra }, error: null });
+
+    beforeEach(() => {
+      dodo.changePlan = jest.fn().mockResolvedValue(undefined) as never;
+    });
+
+    it('blocks a second checkout while a paid subscription is active', async () => {
+      supabaseMock.__client.from.mockImplementation(() => activeRow('creator'));
+      await expect(service.createCheckoutUrl('user-1', 'a@b.com', 'creator')).rejects.toThrow("You're already on the Creator plan.");
+      await expect(service.createCheckoutUrl('user-1', 'a@b.com', 'pro')).rejects.toThrow('Use "Switch plan"');
+      expect(dodo.createCheckoutUrl).not.toHaveBeenCalled();
+    });
+
+    it('allows checkout when the old subscription has ended', async () => {
+      supabaseMock.__client.from.mockImplementation(() => activeRow('creator', { status: 'cancelled' }));
+      dodo.createCheckoutUrl.mockResolvedValue('https://pay');
+      await expect(service.createCheckoutUrl('user-1', 'a@b.com', 'pro')).resolves.toBe('https://pay');
+    });
+
+    it('switches an active subscription to another plan', async () => {
+      supabaseMock.__client.from.mockImplementation(() => activeRow('creator'));
+      dodo.getSubscription.mockResolvedValue({ metadata: { user_id: 'user-1', plan_id: 'creator' } } as never);
+
+      await expect(service.changePlan('user-1', 'pro')).resolves.toEqual({ plan_id: 'pro', billing_period: 'monthly', status: 'pending' });
+      expect(dodo.changePlan).toHaveBeenCalledWith('sub_1', 'pro', { user_id: 'user-1', plan_id: 'creator' }, 'monthly');
+    });
+
+    it('switches the same plan from monthly to yearly', async () => {
+      supabaseMock.__client.from.mockImplementation(() => activeRow('pro'));
+      dodo.getSubscription.mockResolvedValue({ metadata: { user_id: 'user-1', plan_id: 'pro', billing_period: 'monthly' } } as never);
+
+      await expect(service.changePlan('user-1', 'pro', 'yearly')).resolves.toEqual({ plan_id: 'pro', billing_period: 'yearly', status: 'pending' });
+      expect(dodo.hasProduct).toHaveBeenCalledWith('pro', 'yearly');
+    });
+
+    it('rejects switching to the same plan, a free/unknown plan, or with no subscription', async () => {
+      supabaseMock.__client.from.mockImplementation(() => activeRow('pro'));
+      dodo.getSubscription.mockResolvedValue({ metadata: { user_id: 'user-1', plan_id: 'pro', billing_period: 'yearly' } } as never);
+      await expect(service.changePlan('user-1', 'pro', 'yearly')).rejects.toThrow("You're already on the Pro plan.");
+      await expect(service.changePlan('user-1', 'starter')).rejects.toThrow('Unknown plan');
+
+      supabaseMock.__client.from.mockImplementation(() => createQueryBuilderMock({ data: null, error: null }));
+      await expect(service.changePlan('user-1', 'business')).rejects.toThrow('No active subscription');
+      expect(dodo.changePlan).not.toHaveBeenCalled();
+    });
+
+    it('refuses a plan with no product, or a subscription owned by someone else', async () => {
+      supabaseMock.__client.from.mockImplementation(() => activeRow('creator'));
+      dodo.hasProduct.mockReturnValueOnce(false);
+      await expect(service.changePlan('user-1', 'pro')).rejects.toThrow("Pro isn't available yet");
+
+      dodo.getSubscription.mockResolvedValue({ metadata: { user_id: 'someone-else' } } as never);
+      await expect(service.changePlan('user-1', 'pro')).rejects.toThrow('does not belong to your account');
+      dodo.getSubscription.mockResolvedValue(null as never);
+      await expect(service.changePlan('user-1', 'pro')).rejects.toThrow('does not belong to your account');
+      expect(dodo.changePlan).not.toHaveBeenCalled();
+    });
+  });
+
   describe('createCheckoutUrl', () => {
+    it('rejects a free or unknown plan', async () => {
+      await expect(service.createCheckoutUrl('user-1', 'a@b.com', 'starter')).rejects.toThrow('Unknown plan');
+      await expect(service.createCheckoutUrl('user-1', 'a@b.com', 'enterprise')).rejects.toThrow('Unknown plan');
+      expect(dodo.createCheckoutUrl).not.toHaveBeenCalled();
+    });
+
+    it('refuses checkout when no Dodo product is configured for the plan', async () => {
+      dodo.hasProduct.mockReturnValue(false);
+      await expect(service.createCheckoutUrl('user-1', 'a@b.com', 'pro', 'monthly')).rejects.toThrow("Pro checkout isn't available yet");
+      expect(dodo.hasProduct).toHaveBeenCalledWith('pro', 'monthly');
+    });
+
     it('builds success/cancel URLs from the configured web app URL and delegates to DodoService', async () => {
       config.get.mockReturnValue('https://app.autoclipr.com');
       dodo.createCheckoutUrl.mockResolvedValue('https://pay.dodo/session');
@@ -190,8 +265,8 @@ describe('SubscriptionsService', () => {
 
       expect(dodo.createCheckoutUrl).toHaveBeenCalledWith(
         expect.objectContaining({
-          billingPeriod: 'yearly',
-          successUrl: 'https://autoclipr.com/dashboard?payment=success&plan=creator&billing=yearly',
+          billingPeriod: 'monthly',
+          successUrl: 'https://autoclipr.com/dashboard?payment=success&plan=creator&billing=monthly',
         }),
       );
     });
@@ -209,7 +284,8 @@ describe('SubscriptionsService', () => {
 
     it.each([
       ['starter', 30],
-      ['creator', 500],
+      ['creator', 200],
+      ['pro', 500],
       ['business', 1200],
     ])('activates the %s plan with %d credits and sends confirmation emails', async (planId, credits) => {
       const profileBuilder = createQueryBuilderMock({
@@ -521,7 +597,7 @@ describe('SubscriptionsService', () => {
 
         const update = profileBuilder.update.mock.calls.find((c: any[]) => 'credits' in c[0]);
         expect(update[0].subscription_tier).toBe('creator');
-        expect(update[0].credits).toBe(500);
+        expect(update[0].credits).toBe(200);
       });
 
       it('looks the subscription up by the id the caller supplied', async () => {
@@ -563,6 +639,22 @@ describe('SubscriptionsService', () => {
       await service.activatePlanForUser('user-1', 'creator', 'a@b.com', 'sub_1');
 
       expect(campaigns.recordRedemption).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getTransaction', () => {
+    it("scopes the lookup to the user and returns the row", async () => {
+      const builder = createQueryBuilderMock({ data: { id: 'tx-1' }, error: null });
+      supabaseMock.__client.from.mockImplementation(() => builder);
+
+      await expect(service.getTransaction('user-1', 'tx-1')).resolves.toEqual({ id: 'tx-1' });
+      expect(builder.eq).toHaveBeenCalledWith('user_id', 'user-1');
+      expect(builder.eq).toHaveBeenCalledWith('id', 'tx-1');
+    });
+
+    it('returns null when there is no such payment', async () => {
+      supabaseMock.__client.from.mockImplementation(() => createQueryBuilderMock({ data: null, error: null }));
+      await expect(service.getTransaction('user-1', 'nope')).resolves.toBeNull();
     });
   });
 
@@ -616,7 +708,7 @@ describe('SubscriptionsService', () => {
         );
         const profileUpdateArg = profileBuilder.update.mock.calls[0][0];
         expect(profileUpdateArg).toEqual(
-          expect.objectContaining({ subscription_tier: 'creator', credits: 500 }),
+          expect.objectContaining({ subscription_tier: 'creator', credits: 200 }),
         );
         expect(affiliates.awardCommission).toHaveBeenCalledWith('user-1', 'creator', 'monthly', 'sub_123');
         expect(email.sendSubscriptionConfirmed).toHaveBeenCalled();
@@ -643,14 +735,13 @@ describe('SubscriptionsService', () => {
       });
     });
 
-    it('marks the subscription cancelled and downgrades the profile tier on subscription.cancelled', async () => {
+    it('ends access immediately on subscription.cancelled when no paid period is left', async () => {
       const { subBuilder, profileBuilder } = setupUpsertMocks();
+      subBuilder.__setResult({ data: [{ user_id: 'user-1' }], error: null });
 
       await service.handleWebhookEvent({ event_type: 'subscription.cancelled', data: baseData });
 
-      expect(subBuilder.upsert).toHaveBeenCalledWith(expect.objectContaining({ status: 'cancelled' }), {
-        onConflict: 'user_id',
-      });
+      expect(subBuilder.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'cancelled', cancel_at_period_end: false }));
       const profileUpdateArg = profileBuilder.update.mock.calls[0][0];
       expect(profileUpdateArg.subscription_tier).toBe('starter');
       expect(profileUpdateArg).not.toHaveProperty('credits');
@@ -658,14 +749,30 @@ describe('SubscriptionsService', () => {
       expect(email.sendSubscriptionConfirmed).not.toHaveBeenCalled();
     });
 
-    it('marks the subscription expired on subscription.expired', async () => {
-      const { subBuilder } = setupUpsertMocks();
+    it('keeps access on subscription.cancelled while the paid period is still running', async () => {
+      const { subBuilder, profileBuilder } = setupUpsertMocks();
+      const future = new Date(Date.now() + 10 * 86400000).toISOString();
+
+      await service.handleWebhookEvent({
+        event_type: 'subscription.cancelled',
+        data: { ...baseData, next_billing_date: future },
+      });
+
+      expect(subBuilder.update).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'cancelled', cancel_at_period_end: true, cancellation_effective_at: future }),
+      );
+      expect(profileBuilder.update).not.toHaveBeenCalled();
+    });
+
+    it('marks the subscription expired and removes access on subscription.expired', async () => {
+      const { subBuilder, profileBuilder } = setupUpsertMocks();
+      subBuilder.__setResult({ data: [{ user_id: 'user-1' }], error: null });
 
       await service.handleWebhookEvent({ event_type: 'subscription.expired', data: baseData });
 
-      expect(subBuilder.upsert).toHaveBeenCalledWith(expect.objectContaining({ status: 'expired' }), {
-        onConflict: 'user_id',
-      });
+      expect(subBuilder.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'expired' }));
+      expect(profileBuilder.update).toHaveBeenCalledWith(expect.objectContaining({ subscription_tier: 'starter' }));
+      expect(email.sendSubscriptionEnded).toHaveBeenCalledWith('jane@example.com', expect.objectContaining({ planName: 'Creator' }));
     });
 
     it.each(['subscription.on_hold', 'subscription.failed'])('marks the subscription on_hold on %s', async (eventType) => {
@@ -856,6 +963,311 @@ describe('SubscriptionsService', () => {
       });
 
       expect(email.sendSubscriptionConfirmed).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── Cancellation ────────────────────────────────────────────────────────
+
+  describe('cancellation', () => {
+    const periodEnd = '2026-12-01T00:00:00.000Z';
+    const activeRow = {
+      user_id: 'user-1',
+      plan_id: 'creator',
+      status: 'active',
+      current_period_end: periodEnd,
+      stripe_subscription_id: 'sub_1',
+      cancel_at_period_end: false,
+      cancellation_requested_at: null,
+      cancellation_effective_at: null,
+      cancelled_at: null,
+      last_webhook_at: null,
+    };
+
+    /**
+     * user_subscriptions builder: reads (maybeSingle) return `row`, and the
+     * lock-claiming update (awaited directly) returns `claimed` rows.
+     */
+    function mockTables(row: any, claimed = true) {
+      const subBuilder = createQueryBuilderMock({ data: claimed ? [{ user_id: 'user-1' }] : [], error: null });
+      subBuilder.maybeSingle = jest.fn(() => Promise.resolve({ data: row, error: null }));
+      const profileBuilder = createQueryBuilderMock({ data: { email: 'jane@example.com', full_name: 'Jane Doe' }, error: null });
+      const webhookBuilder = createQueryBuilderMock({ data: null, error: null });
+      supabaseMock.__client.from.mockImplementation((table: string) => {
+        if (table === 'user_subscriptions') return subBuilder;
+        if (table === 'profiles') return profileBuilder;
+        if (table === 'processed_webhook_events') return webhookBuilder;
+        return createQueryBuilderMock({ data: null, error: null });
+      });
+      return { subBuilder, profileBuilder, webhookBuilder };
+    }
+
+    beforeEach(() => {
+      (dodo as any).scheduleCancellation = jest.fn().mockResolvedValue({
+        cancel_at_next_billing_date: true,
+        next_billing_date: periodEnd,
+      });
+      (dodo as any).resumeSubscription = jest.fn().mockResolvedValue({ cancel_at_next_billing_date: false });
+      (email as any).sendSubscriptionCancelled = jest.fn().mockResolvedValue(undefined);
+      (email as any).sendCancellationFailed = jest.fn().mockResolvedValue(undefined);
+      (email as any).sendSubscriptionEnded = jest.fn().mockResolvedValue(undefined);
+    });
+
+    it('schedules cancellation at period end with Dodo and keeps access until then', async () => {
+      const { subBuilder, profileBuilder } = mockTables(activeRow);
+
+      const result = await service.cancelSubscription('user-1', { reason: 'too_expensive' });
+
+      expect(dodo.getSubscription).toHaveBeenCalledWith('sub_1');
+      expect((dodo as any).scheduleCancellation).toHaveBeenCalledWith('sub_1', { feedback: 'too_expensive', comment: null });
+      expect(subBuilder.update).toHaveBeenCalledWith(
+        expect.objectContaining({ cancel_at_period_end: true, cancellation_effective_at: periodEnd, cancellation_reason: 'too_expensive' }),
+      );
+      // Access is not removed now.
+      expect(profileBuilder.update).not.toHaveBeenCalled();
+      expect(result).toEqual(expect.objectContaining({ cancel_at_period_end: true }));
+      expect((email as any).sendSubscriptionCancelled).toHaveBeenCalledWith(
+        'jane@example.com',
+        expect.objectContaining({ planName: 'Creator', accessUntil: 'December 1, 2026' }),
+      );
+    });
+
+    it('returns the existing state without calling Dodo when already scheduled', async () => {
+      mockTables({ ...activeRow, cancel_at_period_end: true, cancellation_effective_at: periodEnd });
+
+      const result = await service.cancelSubscription('user-1');
+
+      expect((dodo as any).scheduleCancellation).not.toHaveBeenCalled();
+      expect((email as any).sendSubscriptionCancelled).not.toHaveBeenCalled();
+      expect(result).toEqual(expect.objectContaining({ cancel_at_period_end: true, access_until: periodEnd }));
+    });
+
+    it('rejects users without a paid subscription', async () => {
+      mockTables({ ...activeRow, plan_id: 'starter' });
+      await expect(service.cancelSubscription('user-1')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects a subscription that is no longer active', async () => {
+      mockTables({ ...activeRow, status: 'cancelled' });
+      await expect(service.cancelSubscription('user-1')).rejects.toBeInstanceOf(BadRequestException);
+      expect((dodo as any).scheduleCancellation).not.toHaveBeenCalled();
+    });
+
+    it("refuses to cancel a subscription Dodo says belongs to someone else", async () => {
+      const { subBuilder } = mockTables(activeRow);
+      dodo.getSubscription.mockResolvedValueOnce(paidSubscription('creator', 'yearly', 'someone-else'));
+
+      await expect(service.cancelSubscription('user-1')).rejects.toBeInstanceOf(ForbiddenException);
+      expect((dodo as any).scheduleCancellation).not.toHaveBeenCalled();
+      // Lock released.
+      expect(subBuilder.update).toHaveBeenCalledWith({ cancellation_requested_at: null });
+    });
+
+    it('releases the lock, emails a failure notice and reports an error when Dodo fails', async () => {
+      const { subBuilder } = mockTables(activeRow);
+      (dodo as any).scheduleCancellation.mockRejectedValueOnce(new Error('Dodo 500'));
+
+      await expect(service.cancelSubscription('user-1')).rejects.toBeInstanceOf(BadGatewayException);
+      expect(subBuilder.update).toHaveBeenCalledWith({ cancellation_requested_at: null });
+      expect((email as any).sendCancellationFailed).toHaveBeenCalledWith('jane@example.com', expect.objectContaining({ planName: 'Creator' }));
+      expect((email as any).sendSubscriptionCancelled).not.toHaveBeenCalled();
+    });
+
+    it('rejects a second request while one is already in progress', async () => {
+      mockTables(activeRow, false);
+
+      await expect(service.cancelSubscription('user-1')).rejects.toBeInstanceOf(ConflictException);
+      expect((dodo as any).scheduleCancellation).not.toHaveBeenCalled();
+    });
+
+    it('still succeeds when the confirmation email fails', async () => {
+      mockTables(activeRow);
+      // EmailService swallows send errors; a resolved no-op models a failed send.
+      (email as any).sendSubscriptionCancelled.mockResolvedValueOnce(undefined);
+
+      await expect(service.cancelSubscription('user-1')).resolves.toEqual(
+        expect.objectContaining({ cancel_at_period_end: true }),
+      );
+    });
+
+    it('undoes a scheduled cancellation with Dodo', async () => {
+      const future = new Date(Date.now() + 5 * 86400000).toISOString();
+      const { subBuilder } = mockTables({ ...activeRow, cancel_at_period_end: true, cancellation_effective_at: future });
+
+      await service.resumeSubscription('user-1');
+
+      expect((dodo as any).resumeSubscription).toHaveBeenCalledWith('sub_1');
+      expect(subBuilder.update).toHaveBeenCalledWith(expect.objectContaining({ cancel_at_period_end: false, status: 'active' }));
+    });
+
+    it('skips a duplicate webhook delivery', async () => {
+      const { webhookBuilder, subBuilder } = mockTables(activeRow);
+      webhookBuilder.__setResult({ data: null, error: { message: 'duplicate', code: '23505' } });
+
+      await service.handleWebhookEvent({ event_type: 'subscription.expired', data: { metadata: { user_id: 'user-1' } } }, 'wh_1');
+
+      expect(subBuilder.update).not.toHaveBeenCalled();
+      expect((email as any).sendSubscriptionEnded).not.toHaveBeenCalled();
+    });
+
+    it('ignores a webhook older than the last one applied', async () => {
+      const { subBuilder } = mockTables({ ...activeRow, last_webhook_at: '2026-11-18T10:00:00Z' });
+
+      await service.handleWebhookEvent(
+        { event_type: 'subscription.active', timestamp: '2026-11-18T09:00:00Z', data: { metadata: { user_id: 'user-1', plan_id: 'creator' }, subscription_id: 'sub_1' } },
+        'wh_2',
+      );
+
+      expect(subBuilder.upsert).not.toHaveBeenCalled();
+    });
+
+    it('syncs a scheduled cancellation from subscription.updated without resetting credits', async () => {
+      const { subBuilder, profileBuilder } = mockTables(activeRow);
+
+      await service.handleWebhookEvent({
+        event_type: 'subscription.updated',
+        data: { metadata: { user_id: 'user-1' }, cancel_at_next_billing_date: true, next_billing_date: periodEnd },
+      });
+
+      expect(subBuilder.update).toHaveBeenCalledWith(
+        expect.objectContaining({ cancel_at_period_end: true, cancellation_effective_at: periodEnd }),
+      );
+      expect(profileBuilder.update).not.toHaveBeenCalled();
+    });
+
+    it('the sweep removes access once a cancelled period has ended', async () => {
+      const { subBuilder, profileBuilder } = mockTables(activeRow);
+      subBuilder.__setResult({ data: [{ user_id: 'user-1', plan_id: 'creator' }], error: null });
+
+      const ended = await service.endExpiredCancellations();
+
+      expect(ended).toBe(1);
+      expect(profileBuilder.update).toHaveBeenCalledWith(expect.objectContaining({ subscription_tier: 'starter' }));
+      expect((email as any).sendSubscriptionEnded).toHaveBeenCalledTimes(1);
+    });
+    it('releases a webhook id when processing fails, so the retry runs', async () => {
+      const { webhookBuilder, subBuilder } = mockTables(activeRow);
+      subBuilder.maybeSingle = jest.fn(() => Promise.reject(new Error('db down')));
+
+      await expect(
+        service.handleWebhookEvent(
+          { event_type: 'subscription.updated', timestamp: '2026-11-18T10:00:00Z', data: { metadata: { user_id: 'user-1' } } },
+          'wh_9',
+        ),
+      ).rejects.toThrow('db down');
+      expect(webhookBuilder.delete).toHaveBeenCalled();
+    });
+
+    it('ignores subscription.cancelled without a user id', async () => {
+      const { subBuilder } = mockTables(activeRow);
+      await service.handleWebhookEvent({ event_type: 'subscription.cancelled', data: { metadata: {} } });
+      expect(subBuilder.update).not.toHaveBeenCalled();
+    });
+
+    it('ignores subscription.updated without a user id', async () => {
+      const { subBuilder } = mockTables(activeRow);
+      await service.handleWebhookEvent({ event_type: 'subscription.updated', data: {} });
+      expect(subBuilder.update).not.toHaveBeenCalled();
+    });
+
+    it('clears the cancellation when subscription.updated says it is no longer scheduled', async () => {
+      const { subBuilder } = mockTables(activeRow);
+      await service.handleWebhookEvent({
+        event_type: 'subscription.updated',
+        data: { metadata: { user_id: 'user-1' }, cancel_at_next_billing_date: false },
+      });
+      expect(subBuilder.update).toHaveBeenCalledWith(
+        expect.objectContaining({ cancel_at_period_end: false, cancellation_effective_at: null, cancellation_requested_at: null }),
+      );
+    });
+
+    it('applies events about a different subscription regardless of time', async () => {
+      const { subBuilder } = mockTables({ ...activeRow, last_webhook_at: '2026-11-18T10:00:00Z' });
+      await service.handleWebhookEvent({
+        event_type: 'subscription.active',
+        timestamp: '2026-11-18T09:00:00Z',
+        data: { metadata: { user_id: 'user-1', plan_id: 'creator' }, subscription_id: 'sub_other' },
+      });
+      expect(subBuilder.upsert).toHaveBeenCalled();
+    });
+
+    it('asks the user to contact support when no Dodo id is stored or found', async () => {
+      mockTables({ ...activeRow, stripe_subscription_id: null });
+      (dodo as any).findActiveSubscriptionId = jest.fn().mockResolvedValue(null);
+      await expect(service.cancelSubscription('user-1')).rejects.toThrow(/contact support/);
+    });
+
+    it('recovers a missing Dodo id from Dodo, stores it and cancels', async () => {
+      const { subBuilder } = mockTables({ ...activeRow, stripe_subscription_id: null });
+      (dodo as any).findActiveSubscriptionId = jest.fn().mockResolvedValue('sub_found');
+
+      await service.cancelSubscription('user-1');
+
+      expect((dodo as any).findActiveSubscriptionId).toHaveBeenCalledWith('jane@example.com', 'user-1');
+      expect(subBuilder.update).toHaveBeenCalledWith({ stripe_subscription_id: 'sub_found' });
+      expect((dodo as any).scheduleCancellation).toHaveBeenCalledWith('sub_found', expect.anything());
+    });
+
+    it('treats a failed Dodo lookup as not found', async () => {
+      mockTables({ ...activeRow, stripe_subscription_id: null });
+      (dodo as any).findActiveSubscriptionId = jest.fn().mockRejectedValue(new Error('dodo down'));
+      await expect(service.cancelSubscription('user-1')).rejects.toThrow(/contact support/);
+    });
+
+    it('rejects when the user has no subscription row', async () => {
+      mockTables(null);
+      await expect(service.cancelSubscription('user-1')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('drops an unknown reason and trims the comment', async () => {
+      mockTables(activeRow);
+      await service.cancelSubscription('user-1', { reason: 'bogus', comment: '  hi  ' });
+      expect((dodo as any).scheduleCancellation).toHaveBeenCalledWith('sub_1', { feedback: null, comment: 'hi' });
+    });
+
+    it('does not claim success when Dodo did not schedule the cancellation', async () => {
+      const { subBuilder } = mockTables(activeRow);
+      (dodo as any).scheduleCancellation.mockResolvedValueOnce({ cancel_at_next_billing_date: false });
+
+      await expect(service.cancelSubscription('user-1')).rejects.toBeInstanceOf(BadGatewayException);
+      expect(subBuilder.update).toHaveBeenCalledWith({ cancellation_requested_at: null });
+      expect((email as any).sendSubscriptionCancelled).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the stored period end when Dodo returns no date', async () => {
+      mockTables(activeRow);
+      (dodo as any).scheduleCancellation.mockResolvedValueOnce({ cancel_at_next_billing_date: true });
+      const result = await service.cancelSubscription('user-1');
+      expect(result.access_until).toBe(periodEnd);
+    });
+
+    it('refuses to resume when nothing is scheduled', async () => {
+      mockTables(activeRow);
+      await expect(service.resumeSubscription('user-1')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('refuses to resume once the period has ended', async () => {
+      mockTables({ ...activeRow, cancel_at_period_end: true, cancellation_effective_at: '2020-01-01T00:00:00Z' });
+      await expect(service.resumeSubscription('user-1')).rejects.toThrow(/already ended/);
+    });
+
+    it('refuses to resume someone else\'s subscription', async () => {
+      const future = new Date(Date.now() + 5 * 86400000).toISOString();
+      mockTables({ ...activeRow, cancel_at_period_end: true, cancellation_effective_at: future });
+      dodo.getSubscription.mockResolvedValueOnce(paidSubscription('creator', 'yearly', 'someone-else'));
+      await expect(service.resumeSubscription('user-1')).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('reports an error when Dodo does not clear the cancellation', async () => {
+      const future = new Date(Date.now() + 5 * 86400000).toISOString();
+      mockTables({ ...activeRow, cancel_at_period_end: true, cancellation_effective_at: future });
+      (dodo as any).resumeSubscription.mockResolvedValueOnce({ cancel_at_next_billing_date: true });
+      await expect(service.resumeSubscription('user-1')).rejects.toBeInstanceOf(BadGatewayException);
+    });
+
+    it('the sweep does nothing when no cancellation has ended', async () => {
+      const { subBuilder } = mockTables(activeRow);
+      subBuilder.__setResult({ data: null, error: null });
+      await expect(service.endExpiredCancellations()).resolves.toBe(0);
     });
   });
 });

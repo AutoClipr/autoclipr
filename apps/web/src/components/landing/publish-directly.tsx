@@ -139,7 +139,7 @@ function InstagramMockup() {
         </div>
         {/* bottom info */}
         <div className="absolute bottom-3 left-3 right-10">
-          <p className="text-[10px] font-semibold text-white mb-0.5">autoclipr.ai</p>
+          <p className="text-[10px] font-semibold text-white mb-0.5">autoclipr.com</p>
           <p className="text-[9px] text-white/60 leading-tight">Turn videos into viral reels instantly ✨ #reels #creator</p>
           <div className="mt-1.5 flex items-center gap-1">
             <div className="h-3 w-3 rounded-full bg-gradient-to-br from-pink-500 to-orange-400" />
@@ -471,7 +471,7 @@ export function PublishDirectly() {
           <p className="section-label-white mx-auto mb-4">Multi-platform</p>
           <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
             Publish directly to{" "}
-            <span className="text-aurora">every platform</span>
+            <span className="text-[#54D045]">every platform</span>
           </h2>
           <p className="mx-auto mt-4 max-w-2xl text-muted-foreground sm:text-lg">
             Clip once. Publish everywhere. AutoClipr formats and pushes your content to YouTube Shorts,

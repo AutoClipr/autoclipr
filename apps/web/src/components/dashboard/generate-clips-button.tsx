@@ -2,18 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Wand2 } from "lucide-react";
+import { Loader2, Wand2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api";
-import { Button } from "@/components/ui/button";
 
-export function GenerateClipsButton({
-  videoId,
-  videoStatus,
-}: {
-  videoId: string;
-  videoStatus: string;
-}) {
+/** "Generate more clips" for a ready video (same request the button sends). */
+export function useGenerateClips(videoId: string, videoStatus: string) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,17 +48,34 @@ export function GenerateClipsButton({
     router.refresh();
   }
 
+  return { canGenerate, loading, error, generate };
+}
+
+export function GenerateClipsButton({
+  videoId,
+  videoStatus,
+}: {
+  videoId: string;
+  videoStatus: string;
+}) {
+  const { canGenerate, loading, error, generate } = useGenerateClips(videoId, videoStatus);
+
   if (!canGenerate) {
     return null;
   }
 
   return (
     <div className="space-y-2">
-      <Button size="sm" variant="gradient" onClick={generate} disabled={loading}>
-        <Wand2 className="mr-1 h-3 w-3" />
+      <button
+        type="button"
+        onClick={generate}
+        disabled={loading}
+        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#54D045]/35 bg-[#54D045]/10 text-xs font-semibold text-[#a6ec9c] transition-colors hover:bg-[#54D045]/20 hover:text-white disabled:opacity-60"
+      >
+        {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
         {loading ? "Generating…" : "Generate more clips"}
-      </Button>
-      {error && <p className="text-center text-xs text-red-400">{error}</p>}
+      </button>
+      {error && <p className="text-center text-xs text-rose-300">{error}</p>}
     </div>
   );
 }

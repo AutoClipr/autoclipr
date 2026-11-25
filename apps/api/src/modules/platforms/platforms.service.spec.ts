@@ -145,6 +145,22 @@ describe('PlatformsService', () => {
   });
 
   describe('connect', () => {
+    // The plan check reads the profile first; default to a paid plan so these
+    // tests exercise the rest of connect().
+    beforeEach(() => {
+      usersRepo.getById.mockResolvedValueOnce({ subscription_tier: 'creator' } as never);
+    });
+
+    it('refuses a platform the plan does not include', async () => {
+      usersRepo.getById.mockReset();
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'starter' } as never);
+      const service = makeService();
+      await expect(service.connect('u1', { platform: 'facebook' } as never, 'a@b.com')).rejects.toThrow(
+        "Facebook publishing isn't included in the Starter plan",
+      );
+      expect(repo.upsert).not.toHaveBeenCalled();
+    });
+
     it('rejects tiktok', async () => {
       const service = makeService();
       await expect(
@@ -304,6 +320,29 @@ describe('PlatformsService', () => {
       expect(email.sendPlatformConnected).not.toHaveBeenCalled();
     });
 
+    it('does not send email when platform emails are turned off', async () => {
+      usersRepo.upsertFromAuth.mockResolvedValue(undefined as never);
+      repo.getByPlatform.mockResolvedValue(null);
+      repo.upsert.mockResolvedValue({
+        platform: 'facebook',
+        account_name: 'My FB',
+        auth_status: 'connected',
+        has_tokens: false,
+      } as never);
+      usersRepo.getById.mockResolvedValue({
+        email: 'a@b.com',
+        email_notifications_enabled: true,
+        platform_email_notifications: false,
+      } as never);
+
+      const service = makeService();
+      await service.connect('u1', { platform: 'facebook' } as never, 'a@b.com');
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(email.sendPlatformConnected).not.toHaveBeenCalled();
+    });
+
     it('does not send email when profile has no email', async () => {
       usersRepo.upsertFromAuth.mockResolvedValue(undefined as never);
       repo.getByPlatform.mockResolvedValue(null);
@@ -335,7 +374,8 @@ describe('PlatformsService', () => {
       await service.connect('u1', { platform: 'youtube' } as never, 'a@b.com');
       await Promise.resolve();
 
-      expect(usersRepo.getById).not.toHaveBeenCalled();
+      // Only the plan check reads the profile; no email lookup for youtube.
+      expect(usersRepo.getById).toHaveBeenCalledTimes(1);
       expect(email.sendPlatformConnected).not.toHaveBeenCalled();
     });
 

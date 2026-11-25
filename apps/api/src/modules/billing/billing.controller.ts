@@ -4,6 +4,8 @@ import {
   Controller,
   Get,
   HttpCode,
+  NotFoundException,
+  Param,
   Post,
   Query,
   Res,
@@ -15,7 +17,7 @@ import {
 import type { Response } from 'express';
 import { InvoicePdfService } from '@autoclipr/emails';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsOptional, IsString, Length, Matches } from 'class-validator';
+import { IsIn, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { Request } from 'express';
 import { ApiResponse } from '../../common/api-response';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -23,7 +25,8 @@ import { Public } from '../../common/decorators/public.decorator';
 import { JwtAuthGuard, AuthUser } from '../../common/guards/jwt-auth.guard';
 import { UsersService } from '../users/users.service';
 import { DodoService } from './dodo.service';
-import { SubscriptionsService } from './subscriptions.service';
+import { PLANS, PLAN_IDS } from '../../common/plans';
+import { CANCELLATION_REASONS, SubscriptionsService } from './subscriptions.service';
 
 class CreateCheckoutDto {
   @IsString()
@@ -44,6 +47,16 @@ class CreateCheckoutDto {
   country?: string;
 }
 
+class ChangePlanDto {
+  @IsString()
+  @Length(2, 20)
+  planId!: string;
+
+  @IsOptional()
+  @IsIn(['monthly', 'yearly'])
+  billingPeriod?: 'monthly' | 'yearly';
+}
+
 class ActivatePlanDto {
   @IsString()
   planId!: string;
@@ -53,6 +66,18 @@ class ActivatePlanDto {
 
   @IsString()
   billingPeriod?: 'monthly' | 'yearly';
+}
+
+class CancelSubscriptionDto {
+  /** Optional "why are you leaving" answer. */
+  @IsOptional()
+  @IsIn(Object.keys(CANCELLATION_REASONS))
+  reason?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  comment?: string;
 }
 
 @ApiTags('Billing')
@@ -73,9 +98,37 @@ export class BillingController {
     return ApiResponse.ok(data);
   }
 
+  /**
+   * Plans from the central config (common/plans.ts), merged with each plan's
+   * marketing feature list from the database.
+   */
   @Get('plans')
-  plans() {
-    return this.usersService.listPlans().then((plans) => ApiResponse.ok(plans));
+  async plans() {
+    const rows = (await this.usersService.listPlans().catch(() => [])) as Array<{ id: string; features?: unknown }>;
+    const features = new Map(rows.map((r) => [r.id, r.features]));
+    return ApiResponse.ok(
+      PLAN_IDS.map((id) => {
+        const p = PLANS[id];
+        return {
+          id: p.id,
+          name: p.name,
+          currency: p.currency,
+          price_cents: p.monthlyPaise,
+          billing_interval: 'monthly',
+          yearly_price_cents: p.yearlyPaise,
+          credits_per_month: p.creditsPerMonth,
+          estimated_clips: p.estimatedClips,
+          max_video_seconds: p.maxVideoSeconds,
+          watermark: p.watermark,
+          platforms: p.platforms,
+          scheduling: p.scheduling,
+          analytics: p.analytics,
+          checkout_available: p.monthlyPaise === 0 || this.dodo.hasProduct(id, 'monthly'),
+          checkout_available_yearly: p.monthlyPaise > 0 && p.yearlyPaise != null && this.dodo.hasProduct(id, 'yearly'),
+          features: features.get(id) ?? [],
+        };
+      }),
+    );
   }
 
   @Post('billing/checkout')
@@ -95,8 +148,42 @@ export class BillingController {
         throw new BadRequestException('Could not determine user email for checkout');
       }
     }
-    const url = await this.subscriptions.createCheckoutUrl(user.sub, email, dto.planId, dto.billingPeriod ?? 'yearly', dto.couponCode, dto.country);
+    const url = await this.subscriptions.createCheckoutUrl(user.sub, email, dto.planId, dto.billingPeriod ?? 'monthly', dto.couponCode, dto.country);
     return ApiResponse.ok({ url });
+  }
+
+  /** Switch the caller's active subscription to another paid plan (prorated). */
+  @Post('billing/subscription/change-plan')
+  @HttpCode(200)
+  @ApiBearerAuth('JWT')
+  @UseGuards(JwtAuthGuard)
+  async changePlan(@CurrentUser() user: AuthUser, @Body() dto: ChangePlanDto) {
+    const data = await this.subscriptions.changePlan(user.sub, dto.planId, dto.billingPeriod ?? 'monthly');
+    return ApiResponse.ok(data);
+  }
+
+  /**
+   * Schedule cancellation of the caller's subscription for the end of the
+   * billing period. Takes no subscription id: it is looked up from the
+   * caller's own record.
+   */
+  @Post('billing/subscription/cancel')
+  @HttpCode(200)
+  @ApiBearerAuth('JWT')
+  @UseGuards(JwtAuthGuard)
+  async cancelSubscription(@CurrentUser() user: AuthUser, @Body() dto: CancelSubscriptionDto) {
+    const data = await this.subscriptions.cancelSubscription(user.sub, dto);
+    return ApiResponse.ok(data);
+  }
+
+  /** Undo a scheduled cancellation before the billing period ends. */
+  @Post('billing/subscription/resume')
+  @HttpCode(200)
+  @ApiBearerAuth('JWT')
+  @UseGuards(JwtAuthGuard)
+  async resumeSubscription(@CurrentUser() user: AuthUser) {
+    const data = await this.subscriptions.resumeSubscription(user.sub);
+    return ApiResponse.ok(data);
   }
 
   @Get('billing/transactions')
@@ -105,6 +192,38 @@ export class BillingController {
   async transactions(@CurrentUser() user: AuthUser) {
     const data = await this.subscriptions.getTransactions(user.sub);
     return ApiResponse.ok(data);
+  }
+
+  /**
+   * Receipt PDF for one of the signed-in user's own payments, built from the
+   * stored payment record (nothing is taken from the URL but its id).
+   */
+  @Get('billing/transactions/:id/receipt')
+  @ApiBearerAuth('JWT')
+  @UseGuards(JwtAuthGuard)
+  async receipt(@CurrentUser() user: AuthUser, @Param('id') id: string, @Res() res: Response) {
+    const tx = await this.subscriptions.getTransaction(user.sub, id);
+    if (!tx) throw new NotFoundException('Receipt not found');
+    const profile = await this.usersService.getMe(user.sub).catch(() => null);
+    const email = profile?.email || user.email || '';
+    const pdf = await this.invoicePdf.generate({
+      invoiceNumber: tx.invoice_number,
+      transactionId: tx.transaction_id || '-',
+      paymentDate: new Date(tx.payment_date).toLocaleDateString('en-IN'),
+      userName: profile?.full_name || email.split('@')[0] || 'Customer',
+      userEmail: email,
+      planName: tx.plan_id.charAt(0).toUpperCase() + tx.plan_id.slice(1),
+      amount: tx.amount,
+      companyName: 'AutoClipr',
+      companyWebsite: process.env.WEB_APP_URL ?? 'https://autoclipr.com',
+    });
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="autoclipr-invoice-${tx.invoice_number}.pdf"`,
+      'Content-Length': pdf.length,
+      'Cache-Control': 'private, no-store',
+    });
+    res.end(pdf);
   }
 
   @Get('billing/invoice/download')
@@ -170,7 +289,7 @@ export class BillingController {
       throw new UnauthorizedException('Invalid webhook signature');
     }
 
-    await this.subscriptions.handleWebhookEvent(event);
+    await this.subscriptions.handleWebhookEvent(event, headers['webhook-id']);
     return { received: true };
   }
 }

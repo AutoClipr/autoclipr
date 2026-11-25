@@ -3,19 +3,12 @@ import { SITE_URL, OG_IMAGE_PATH } from "@/lib/seo";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Video, Calendar, BadgeCheck, TrendingUp, Eye, Users, DollarSign } from "lucide-react";
-import { searchChannel, getTopVideos, formatCount, estimateMonthlyEarnings } from "@/lib/youtube-api";
+import { searchChannel, getChannelById, getTopVideos, formatCount, estimateMonthlyEarnings } from "@/lib/youtube-api";
 import { ChannelCharts } from "./channel-charts";
+import { CREATOR_RANKS } from "@/lib/top-creators";
 
-// Rank lookup — ordered list matches CREATORS_META
-const CREATOR_RANKS: Record<string, number> = {
-  "mrbeast": 1, "t-series": 2, "cocomelon": 3, "set india": 4,
-  "vlad and niki": 5, "stokes twins": 6, "kids diana show": 7, "like nastya": 8,
-  "zee music company": 9, "5-minute crafts": 10, "blackpink": 11, "justin bieber": 12,
-  "mark rober": 13, "dude perfect": 14, "nicki minaj": 15, "shakira": 16,
-  "abp news": 17, "beatboxjcop": 18, "toys and colors": 19, "alan's universe": 20,
-};
 
-type Props = { params: Promise<{ channel: string }> };
+type Props = { params: Promise<{ channel: string }>; searchParams: Promise<{ id?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { channel } = await params;
@@ -48,14 +41,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ChannelPage({ params }: Props) {
+export default async function ChannelPage({ params, searchParams }: Props) {
   const { channel } = await params;
+  const { id } = await searchParams;
   const name = decodeURIComponent(channel).replace(/-/g, " ");
 
-  const [channelData, topVideos] = await Promise.all([
-    searchChannel(name),
-    searchChannel(name).then((ch) => ch ? getTopVideos(ch.id) : []),
-  ]);
+  // Leaderboard links carry the channel ID: an exact, 1-unit lookup instead of
+  // a 100-unit name search that can match the wrong channel.
+  const channelData = id && /^UC[\w-]{22}$/.test(id) ? await getChannelById(id) : await searchChannel(name);
+  const topVideos = channelData ? await getTopVideos(channelData.id) : [];
 
   const hasKey = !!process.env.YOUTUBE_API_KEY;
 

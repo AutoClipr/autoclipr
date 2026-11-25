@@ -6,11 +6,19 @@ type DodoCountryCode = NonNullable<
   Parameters<DodoPayments['checkoutSessions']['create']>[0]['billing_address']
 >['country'];
 
+export type DodoCancellationFeedback = NonNullable<
+  Parameters<DodoPayments['subscriptions']['update']>[1]['cancellation_feedback']
+>;
+
 const PRODUCT_IDS: Record<string, { monthly: string; yearly: string }> = {
   starter: { monthly: '', yearly: '' },
   creator: {
     monthly: process.env.DODO_PRODUCT_CREATOR_MONTHLY ?? process.env.DODO_PRODUCT_CREATOR ?? '',
     yearly: process.env.DODO_PRODUCT_CREATOR_YEARLY ?? process.env.DODO_PRODUCT_CREATOR ?? '',
+  },
+  pro: {
+    monthly: process.env.DODO_PRODUCT_PRO_MONTHLY ?? process.env.DODO_PRODUCT_PRO ?? '',
+    yearly: process.env.DODO_PRODUCT_PRO_YEARLY ?? '',
   },
   business: {
     monthly: process.env.DODO_PRODUCT_BUSINESS_MONTHLY ?? process.env.DODO_PRODUCT_BUSINESS ?? '',
@@ -22,6 +30,11 @@ const PRODUCT_IDS: Record<string, { monthly: string; yearly: string }> = {
 export class DodoService {
   private readonly client: DodoPayments;
   private readonly logger = new Logger(DodoService.name);
+
+  /** Whether a Dodo product is configured for this plan and period. */
+  hasProduct(planId: string, billingPeriod: 'monthly' | 'yearly'): boolean {
+    return !!PRODUCT_IDS[planId]?.[billingPeriod];
+  }
 
   constructor(private readonly config: ConfigService) {
     const apiKey = this.config.get<string>('DODO_API_KEY') ?? '';
@@ -141,6 +154,77 @@ export class DodoService {
 
   async cancelSubscription(subscriptionId: string) {
     return this.client.subscriptions.update(subscriptionId, { status: 'cancelled' });
+  }
+
+  /**
+   * Schedule cancellation for the end of the current billing period. Dodo
+   * keeps the subscription active until then and does not renew it
+   * (`cancel_at_next_billing_date`, PATCH /subscriptions/{id}).
+   */
+  async scheduleCancellation(
+    subscriptionId: string,
+    opts: { feedback?: DodoCancellationFeedback | null; comment?: string | null } = {},
+  ) {
+    return this.client.subscriptions.update(subscriptionId, {
+      cancel_at_next_billing_date: true,
+      cancel_reason: 'cancelled_by_customer',
+      ...(opts.feedback ? { cancellation_feedback: opts.feedback } : {}),
+      ...(opts.comment ? { cancellation_comment: opts.comment } : {}),
+    });
+  }
+
+  /**
+   * Find a user's active subscription in Dodo when we never stored its id
+   * (plans activated through the payment-success redirect before the id was
+   * saved). Customers are matched by email, then the subscription must carry
+   * our `user_id` in its metadata, so an email collision cannot match
+   * someone else's subscription.
+   */
+  async findActiveSubscriptionId(email: string, userId: string): Promise<string | null> {
+    if (!email) return null;
+    for await (const customer of this.client.customers.list({ email })) {
+      for await (const sub of this.client.subscriptions.list({ customer_id: customer.customer_id, status: 'active' })) {
+        if (sub.metadata?.user_id === userId) return sub.subscription_id;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Move an existing subscription to another plan/period product, charging
+   * or crediting the prorated difference now. The metadata is updated first so
+   * the subscription.plan_changed webhook (which reads metadata.plan_id)
+   * grants the new plan's entitlements.
+   */
+  async changePlan(
+    subscriptionId: string,
+    planId: string,
+    existingMetadata: Record<string, string> = {},
+    billingPeriod: 'monthly' | 'yearly' = 'monthly',
+  ) {
+    const productId = PRODUCT_IDS[planId]?.[billingPeriod];
+    if (!productId) throw new Error(`No product configured for ${planId} ${billingPeriod}`);
+    await this.client.subscriptions.update(subscriptionId, {
+      metadata: { ...existingMetadata, plan_id: planId, billing_period: billingPeriod },
+    });
+    try {
+      await this.client.subscriptions.changePlan(subscriptionId, {
+        product_id: productId,
+        quantity: 1,
+        proration_billing_mode: 'prorated_immediately',
+      });
+    } catch (err) {
+      // Put the metadata back so it still describes what is being billed.
+      await this.client.subscriptions
+        .update(subscriptionId, { metadata: existingMetadata })
+        .catch(() => undefined);
+      throw err;
+    }
+  }
+
+  /** Undo a scheduled cancellation while the period is still running. */
+  async resumeSubscription(subscriptionId: string) {
+    return this.client.subscriptions.update(subscriptionId, { cancel_at_next_billing_date: false });
   }
 
   verifyWebhook(payload: string, headers: Record<string, string>): any {

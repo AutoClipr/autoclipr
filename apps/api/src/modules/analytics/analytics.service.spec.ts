@@ -10,6 +10,8 @@ function makePublicationsRepo() {
     listPostedByUser: jest.fn(),
     countByUser: jest.fn(),
     updateMetrics: jest.fn(),
+    listScheduledPostedByUser: jest.fn().mockResolvedValue([]),
+    countScheduledByUser: jest.fn().mockResolvedValue({ posted: 0, failed: 0, pending: 0 }),
   } as unknown as jest.Mocked<PublicationsRepository>;
 }
 
@@ -25,6 +27,7 @@ function makeStorage() {
   return {
     clipsBucket: jest.fn().mockReturnValue('clips'),
     clipThumbPath: jest.fn((path: string) => `${path}_thumb.jpg`),
+    parseObjectPathFromUrl: jest.fn((url: string | null) => (url?.startsWith('https://sb/') ? url.slice(11) : null)),
     objectExists: jest.fn(),
     createSignedDownloadUrl: jest.fn(),
   } as unknown as jest.Mocked<StorageService>;
@@ -161,7 +164,7 @@ describe('AnalyticsService', () => {
       });
       expect(result.publications).toHaveLength(2);
       expect(result.publications[0]).toEqual(
-        expect.objectContaining({ id: 'pub1', platform: 'youtube', thumbnail_url: null }),
+        expect.objectContaining({ id: 'pub1', platform: 'youtube', thumbnail_url: 'https://i.ytimg.com/vi/video1/hqdefault.jpg' }),
       );
     });
 
@@ -190,10 +193,50 @@ describe('AnalyticsService', () => {
       expect(result.publications[0].thumbnail_url).toBe('https://signed.example.com/thumb.jpg');
     });
 
+    it('signs scheduler thumbnails and falls back to a video preview for uploads', async () => {
+      platformsRepo.listByUser.mockResolvedValue([]);
+      publicationsRepo.listPostedByUser.mockResolvedValue([]);
+      publicationsRepo.countByUser.mockResolvedValue({ posted: 0, failed: 0, pending: 0 });
+      (publicationsRepo as any).listScheduledPostedByUser.mockResolvedValue([
+        makePublication({ id: 't1', source: 'scheduler', clip_thumbnail_url: 'https://sb/u/a_thumb.jpg', clip_storage_path: 'u/a.mp4', posted_at: '2026-11-23T00:00:00Z' }),
+        makePublication({ id: 't2', source: 'scheduler', clip_thumbnail_url: null, clip_storage_path: 'u/scheduled/b.mp4', posted_at: '2026-11-22T00:00:00Z' }),
+        makePublication({ id: 't4', source: 'scheduler', platform: 'instagram', platform_post_id: 'm1', clip_thumbnail_url: null, clip_storage_path: 'u/scheduled/c.mp4', posted_at: '2026-11-20T00:00:00Z' }),
+        makePublication({ id: 't3', source: 'scheduler', clip_thumbnail_url: 'https://cdn.example/x.jpg', clip_storage_path: null, posted_at: '2026-11-21T00:00:00Z' }),
+      ]);
+      storage.objectExists.mockImplementation(async (_b: string, p: string) => p === 'u/a_thumb.jpg');
+      storage.createSignedDownloadUrl.mockImplementation(async (_b: string, p: string) => `https://signed/${p}`);
+
+      const { publications } = await service.getOverview('u1', false);
+
+      expect(publications.map((p: any) => [p.id, p.thumbnail_url, p.preview_url])).toEqual([
+        ['t1', 'https://signed/u/a_thumb.jpg', null],
+        ['t2', 'https://i.ytimg.com/vi/video1/hqdefault.jpg', null],
+        ['t3', 'https://cdn.example/x.jpg', null],
+        ['t4', null, 'https://signed/u/scheduled/c.mp4'],
+      ]);
+    });
+
+    it('falls back to YouTube\'s public thumbnail for YouTube posts', async () => {
+      platformsRepo.listByUser.mockResolvedValue([]);
+      publicationsRepo.listPostedByUser.mockResolvedValue([makePublication({ platform: 'youtube', platform_post_id: 'NC6qRcITbS0', clip_storage_path: null })]);
+      publicationsRepo.countByUser.mockResolvedValue({ posted: 1, failed: 0, pending: 0 });
+      const { publications } = await service.getOverview('u1', false);
+      expect(publications[0].thumbnail_url).toBe('https://i.ytimg.com/vi/NC6qRcITbS0/hqdefault.jpg');
+    });
+
+    it('returns no thumbnail when storage fails', async () => {
+      platformsRepo.listByUser.mockResolvedValue([]);
+      publicationsRepo.listPostedByUser.mockResolvedValue([makePublication()]);
+      publicationsRepo.countByUser.mockResolvedValue({ posted: 1, failed: 0, pending: 0 });
+      storage.objectExists.mockRejectedValue(new Error('down'));
+      const { publications } = await service.getOverview('u1', false);
+      expect(publications[0].thumbnail_url).toBeNull();
+    });
+
     it('leaves thumbnail_url null when the publication has no clip_storage_path', async () => {
       platformsRepo.listByUser.mockResolvedValue([]);
       publicationsRepo.listPostedByUser.mockResolvedValue([
-        makePublication({ clip_storage_path: null }),
+        makePublication({ clip_storage_path: null, platform: 'instagram' }),
       ]);
       publicationsRepo.countByUser.mockResolvedValue({ posted: 1, failed: 0, pending: 0 });
 
@@ -201,6 +244,21 @@ describe('AnalyticsService', () => {
 
       expect(storage.objectExists).not.toHaveBeenCalled();
       expect(result.publications[0].thumbnail_url).toBeNull();
+    });
+
+    it('falls back to the public YouTube thumbnail for a YouTube post with no stored one', async () => {
+      platformsRepo.listByUser.mockResolvedValue([]);
+      publicationsRepo.listPostedByUser.mockResolvedValue([
+        makePublication({ clip_storage_path: null, platform: 'youtube', platform_post_id: 'dQw4w9WgXcQ' }),
+        // Unsafe ids are never put in a URL.
+        makePublication({ clip_storage_path: null, platform: 'youtube', platform_post_id: 'bad/id?x=1' }),
+      ]);
+      publicationsRepo.countByUser.mockResolvedValue({ posted: 2, failed: 0, pending: 0 });
+
+      const { publications } = await service.getOverview('u1', false);
+
+      expect(publications[0].thumbnail_url).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+      expect(publications[1].thumbnail_url).toBeNull();
     });
 
     it('falls back to raw platform value and Untitled clip defaults when unknown/missing', async () => {
@@ -267,12 +325,33 @@ describe('AnalyticsService', () => {
         view_count: 10,
         like_count: 2,
         comment_count: 1,
-      });
+      }, 'clip');
       expect(publicationsRepo.updateMetrics).toHaveBeenCalledWith('ig1', {
         view_count: 20,
         like_count: 4,
         comment_count: 2,
-      });
+      }, 'clip');
+    });
+
+    it('includes Content Scheduler posts, stores their stats on the target, and skips duplicates', async () => {
+      publicationsRepo.listPostedByUser.mockResolvedValue([
+        { id: 'p1', platform: 'youtube', platform_post_id: 'vidA', posted_at: '2026-11-20T00:00:00Z', clip_title: 'A' },
+      ] as never);
+      (publicationsRepo as any).listScheduledPostedByUser.mockResolvedValue([
+        { id: 't1', platform: 'youtube', platform_post_id: 'vidB', posted_at: '2026-11-22T00:00:00Z', clip_title: 'B', source: 'scheduler' },
+        { id: 't2', platform: 'youtube', platform_post_id: 'vidA', posted_at: '2026-11-21T00:00:00Z', clip_title: 'dup', source: 'scheduler' },
+      ]);
+      platformsRepo.getByPlatform.mockImplementation(async (_u: string, p: string) => (p === 'youtube' ? { access_token: 'tok' } : null) as never);
+      youtubeStats.fetchVideoStats.mockResolvedValue([
+        { videoId: 'vidA', viewCount: 1, likeCount: 0, commentCount: 0 },
+        { videoId: 'vidB', viewCount: 46, likeCount: 3, commentCount: 1 },
+      ] as never);
+
+      await service.refreshMetrics('u1');
+
+      expect(publicationsRepo.updateMetrics).toHaveBeenCalledWith('t1', { view_count: 46, like_count: 3, comment_count: 1 }, 'scheduler');
+      expect(publicationsRepo.updateMetrics).toHaveBeenCalledWith('p1', { view_count: 1, like_count: 0, comment_count: 0 }, 'clip');
+      expect(publicationsRepo.updateMetrics).not.toHaveBeenCalledWith('t2', expect.anything(), expect.anything());
     });
 
     it('returns 0 for youtube when there is no connected access token', async () => {

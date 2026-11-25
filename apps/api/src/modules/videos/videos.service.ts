@@ -1,5 +1,12 @@
 import { estimateCompletionAt } from './utils/estimate-completion';
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { summarizeSrt } from '../../common/srt';
+import { HOOK_TEMPLATES, hookAllowed, hookTemplate } from '../../common/hook-templates';
+import { ENHANCEMENTS, enhancement, enhancementAllowed, estimateEnhancementCredits, type EnhancementId } from '../../common/enhancements';
+import type { EnhancementsDto } from './dto/enhancements.dto';
+import type { HookDto } from './dto/hook.dto';
+import type { LayoutDto, SubtitleUploadDto } from './dto/layout.dto';
 import { ConfigService } from '@nestjs/config';
 import { MonitoringService, NR_EVENTS } from '@autoclipr/monitoring';
 import { ClipsRepository, type Clip } from '../clips/clips.repository';
@@ -8,10 +15,13 @@ import { JobsRepository } from '../jobs/jobs.repository';
 import { JobType } from '../jobs/jobs.constants';
 import { InsufficientCreditsError, UsersRepository } from '../users/users.repository';
 import { StorageService } from '../storage/storage.service';
-import { VideosRepository, type VideoDeletionReason } from './videos.repository';
+import { VideosRepository, type Video, type VideoDeletionReason } from './videos.repository';
 import { InitUploadDto } from './dto/init-upload.dto';
 import { ImportUrlDto } from './dto/import-url.dto';
+import { CompleteUploadDto } from './dto/complete-upload.dto';
 import { getSourceLabel, parseVideoUrl } from './utils/video-url.util';
+import { formatMinutes, planFor } from '../../common/plans';
+import { BrandKitsService } from '../brand-kits/brand-kits.service';
 
 @Injectable()
 export class VideosService {
@@ -26,6 +36,7 @@ export class VideosService {
     private readonly usersRepo: UsersRepository,
     private readonly monitoring: MonitoringService,
     private readonly config: ConfigService,
+    private readonly brandKits: BrandKitsService,
   ) {}
 
   async initUpload(userId: string, dto: InitUploadDto) {
@@ -61,6 +72,24 @@ export class VideosService {
     };
   }
 
+  /**
+   * The video's real title from YouTube's public oEmbed endpoint, so the row
+   * is named even if the download later fails. Null on any error.
+   */
+  private async fetchYoutubeTitle(url: string): Promise<string | null> {
+    try {
+      const res = await fetch(
+        `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`,
+        { signal: AbortSignal.timeout(3000) },
+      );
+      if (!res.ok) return null;
+      const data = (await res.json()) as { title?: string };
+      return data.title?.trim() || null;
+    } catch {
+      return null;
+    }
+  }
+
   async importFromUrl(userId: string, dto: ImportUrlDto) {
     const parsed = parseVideoUrl(dto.url);
     if (!parsed.isSupported) {
@@ -69,12 +98,19 @@ export class VideosService {
       );
     }
 
+    const limits = await this.planLimits(userId);
+    // Before charging: an unknown/foreign kit or a Starter plan fails here.
+    const brand = dto.brand_kit_id ? await this.brandKits.renderConfig(userId, dto.brand_kit_id) : null;
+    const render = await this.renderOptions(userId, dto.layout, dto.subtitle_srt_path);
+    const hook = await this.hookOptions(userId, dto.hook, dto.layout?.aspect_ratio);
     const clipCount = dto.clip_count ?? 10;
-    const costPerClip = this.config.get<number>('clipCreditCost') ?? 1;
-    const totalCost = costPerClip * clipCount;
+    const fx = await this.enhancementOptions(userId, dto.enhancements, clipCount, dto.durations);
+    const costPerClip = (this.config.get<number>('clipCreditCost') ?? 1) + hook.perClip;
+    const totalCost = costPerClip * clipCount + fx.credits;
 
     const title =
       dto.title?.trim() ||
+      (parsed.sourceType === 'youtube' ? await this.fetchYoutubeTitle(parsed.normalizedUrl) : null) ||
       `${getSourceLabel(parsed.sourceType)} import · ${new Date().toLocaleDateString()}`;
 
     const video = await this.videosRepo.create({
@@ -125,6 +161,11 @@ export class VideosService {
           export_quality: dto.export_quality ?? 'hd',
           auto_publish: dto.auto_publish ?? false,
           credit_cost: totalCost,
+          ...limits.payload,
+          ...(brand ? { brand } : {}),
+          ...render,
+          ...hook.payload,
+          ...fx.payload,
         },
       });
     } catch (err) {
@@ -143,6 +184,157 @@ export class VideosService {
       title: video.title,
       status: 'importing',
     };
+  }
+
+  /**
+   * Plan limits for a job, resolved from the user's profile tier — never from
+   * the request. They travel in the job payload so the worker enforces them.
+   */
+  private async planLimits(userId: string) {
+    const profile = await this.usersRepo.getById(userId);
+    const plan = planFor(profile?.subscription_tier);
+    return {
+      maxVideoSeconds: plan.maxVideoSeconds,
+      tooLongMessage: `Your ${plan.name} plan supports videos up to ${formatMinutes(plan.maxVideoSeconds)}. Trim the video or upgrade your plan.`,
+      payload: {
+        plan_id: plan.id,
+        max_video_seconds: plan.maxVideoSeconds,
+        watermark: plan.watermark,
+      },
+    };
+  }
+
+  /**
+   * Layout + subtitle options for a job, checked server-side before charging:
+   * the aspect ratio must be on the user's plan, and an SRT must be the
+   * caller's own upload that exists.
+   */
+  private async renderOptions(userId: string, layout?: LayoutDto, srtPath?: string) {
+    const out: Record<string, unknown> = {};
+    if (layout) {
+      const ratio = layout.aspect_ratio ?? '9:16';
+      const plan = planFor((await this.usersRepo.getById(userId))?.subscription_tier);
+      if (!plan.aspectRatios.includes(ratio)) {
+        throw new ForbiddenException(`${ratio} output is available on the Creator, Pro and Business plans.`);
+      }
+      out.layout = { ...layout, aspect_ratio: ratio };
+    }
+    if (srtPath) {
+      if (!srtPath.startsWith(`${userId}/subtitles/`) || srtPath.includes('..')) {
+        throw new BadRequestException('Invalid subtitle file.');
+      }
+      if (!(await this.storage.objectExists(this.videosBucket(), srtPath))) {
+        throw new BadRequestException('Subtitle file not found. Please upload it again.');
+      }
+      out.subtitle_srt_path = srtPath;
+    }
+    return out;
+  }
+
+  /**
+   * AI Hook & Headline: the template must exist, match the kind, support the
+   * output ratio and be on the user's plan. Checked before charging; its
+   * per-clip credits are added to the job cost (and refunded with it).
+   */
+  private async hookOptions(userId: string, hook: HookDto | undefined, ratio = '9:16') {
+    if (!hook) return { payload: {}, perClip: 0 };
+    const t = hookTemplate(hook.template_id);
+    if (!t || t.kind !== hook.kind) throw new BadRequestException('Unknown hook template.');
+    if (!t.ratios.includes(ratio)) throw new BadRequestException(`${t.name} isn't available for ${ratio} output.`);
+    const plan = planFor((await this.usersRepo.getById(userId))?.subscription_tier);
+    if (!hookAllowed(plan.hookAccess, t)) {
+      throw new ForbiddenException(
+        plan.hookAccess === 'none'
+          ? 'AI hooks and headlines are available on the Creator, Pro and Business plans.'
+          : `The ${t.name} hook is available on the Pro and Business plans.`,
+      );
+    }
+    return {
+      perClip: t.credits,
+      payload: {
+        hook: {
+          ...hook,
+          placement: hook.placement ?? 'opening',
+          duration: hook.duration ?? t.defaultSeconds,
+          sfx: hook.sfx ?? t.sfx !== 'none',
+          sfx_type: t.sfx,
+          // Refunded per clip by the worker if this hook fails to render.
+          credits: t.credits,
+          text: hook.text?.trim() || undefined,
+        },
+      },
+    };
+  }
+
+  /**
+   * Video enhancements: each must exist, be built and be on the user's plan.
+   * Per-minute features are charged up front at the longest allowed clip
+   * length; the worker refunds the difference once real lengths are known.
+   */
+  private async enhancementOptions(userId: string, dto: EnhancementsDto | undefined, clipCount: number, durations?: number[]) {
+    const on = Object.entries(dto ?? {}).filter(([, v]) => v != null).map(([k]) => k);
+    if (!on.length) return { payload: {}, credits: 0 };
+    const plan = planFor((await this.usersRepo.getById(userId))?.subscription_tier);
+    for (const id of on) {
+      const e = enhancement(id);
+      if (!e) throw new BadRequestException(`Unknown enhancement: ${id}.`);
+      if (!e.available) throw new BadRequestException(`${e.name} isn't available yet.`);
+      if (!enhancementAllowed(plan.enhancementAccess, e)) {
+        throw new ForbiddenException(`${e.name} is available on the Creator, Pro and Business plans.`);
+      }
+    }
+    if (dto?.voice_dubbing && dto?.caption_translation && dto.voice_dubbing.language !== dto.caption_translation.language) {
+      throw new BadRequestException('Voice dubbing and caption translation must use the same language.');
+    }
+    const maxSeconds = Math.max(60, ...(durations?.length ? durations : [60]));
+    const { perMinute, credits } = estimateEnhancementCredits(on as EnhancementId[], clipCount, maxSeconds);
+    return {
+      credits,
+      payload: { enhancements: dto, enhancement_billing: { per_minute: perMinute, charged: credits } },
+    };
+  }
+
+  /** Enhancements with the caller's access to each. */
+  async enhancementList(userId: string) {
+    const plan = planFor((await this.usersRepo.getById(userId))?.subscription_tier);
+    return {
+      access: plan.enhancementAccess,
+      items: ENHANCEMENTS.map((e) => ({ ...e, allowed: enhancementAllowed(plan.enhancementAccess, e) })),
+    };
+  }
+
+  /** Hook templates with the caller's access to each. */
+  async hookTemplates(userId: string) {
+    const plan = planFor((await this.usersRepo.getById(userId))?.subscription_tier);
+    return {
+      access: plan.hookAccess,
+      templates: HOOK_TEMPLATES.map((t) => ({ ...t, allowed: hookAllowed(plan.hookAccess, t) })),
+    };
+  }
+
+  /** Signed upload URL for an .srt under the caller's own prefix. */
+  async createSubtitleUpload(userId: string, dto: SubtitleUploadDto) {
+    if (!/\.srt$/i.test(dto.filename)) throw new BadRequestException('Only .srt subtitle files are supported.');
+    const path = `${userId}/subtitles/${randomUUID()}.srt`;
+    const signed = await this.storage.createSignedUploadUrl(path, this.videosBucket());
+    return { path, upload_url: signed.signedUrl };
+  }
+
+  /**
+   * Read an uploaded SRT back and check its content (not just the extension):
+   * returns cue count, skipped blocks and a short preview.
+   */
+  async validateSubtitle(userId: string, path: string) {
+    if (!path.startsWith(`${userId}/subtitles/`) || path.includes('..')) throw new BadRequestException('Invalid subtitle file.');
+    const url = await this.storage.createSignedDownloadUrl(this.videosBucket(), path, 120);
+    if (!url) throw new BadRequestException('Subtitle file not found. Please upload it again.');
+    const res = await fetch(url);
+    if (!res.ok) throw new BadRequestException('Subtitle file not found. Please upload it again.');
+    const text = await res.text();
+    if (text.length > 1_048_576) throw new BadRequestException('Subtitle file is too large (max 1 MB).');
+    const summary = summarizeSrt(text);
+    if (!summary.cues) throw new BadRequestException('No valid subtitles found. Check the file is a valid .srt.');
+    return { path, ...summary };
   }
 
   /**
@@ -233,26 +425,106 @@ export class VideosService {
     };
   }
 
-  async completeUpload(userId: string, videoId: string) {
+  async completeUpload(userId: string, videoId: string, dto: CompleteUploadDto = {}) {
     const video = await this.videosRepo.getById(videoId, userId);
     if (!video) throw new NotFoundException('Video not found');
+    // Only an upload that hasn't started processing can be completed, so a
+    // double click or retry never charges twice.
+    if (video.status && video.status !== 'uploading') {
+      throw new BadRequestException('This video is already being processed.');
+    }
+
+    const limits = await this.planLimits(userId);
+    // Early, friendly rejection when the browser already measured the file.
+    // Not trusted: the worker re-checks the real duration before any AI work.
+    if (dto.source_duration_seconds != null && dto.source_duration_seconds > limits.maxVideoSeconds + 5) {
+      throw new BadRequestException(limits.tooLongMessage);
+    }
+    const brand = dto.brand_kit_id ? await this.brandKits.renderConfig(userId, dto.brand_kit_id) : null;
+    const render = await this.renderOptions(userId, dto.layout, dto.subtitle_srt_path);
+    const hook = await this.hookOptions(userId, dto.hook, dto.layout?.aspect_ratio);
+
+    const clipCount = dto.clip_count ?? 5;
+    const fx = await this.enhancementOptions(userId, dto.enhancements, clipCount, dto.durations);
+    const costPerClip = (this.config.get<number>('clipCreditCost') ?? 1) + hook.perClip;
+    const totalCost = costPerClip * clipCount + fx.credits;
+
+    // Charged up front, same as URL imports; the pipeline refunds on failure.
+    try {
+      await this.usersRepo.deductCredits(userId, totalCost, 'upload_pipeline', videoId);
+    } catch (err) {
+      if (err instanceof InsufficientCreditsError) {
+        const balance = (await this.usersRepo.getById(userId))?.credits ?? 0;
+        throw new BadRequestException(
+          `Not enough credits: need ${totalCost} (${clipCount} clips × ${costPerClip} credits). You have ${balance}. Reduce clip count or upgrade your plan.`,
+        );
+      }
+      throw err;
+    }
 
     await this.videosRepo.updateStatus(videoId, 'processing');
 
-    await this.jobsService.enqueueAndDispatch({
-      user_id: userId,
-      video_id: videoId,
-      job_type: JobType.ANALYZE_VIDEO,
-      payload: { video_id: videoId },
-    });
+    try {
+      await this.jobsService.enqueueAndDispatch({
+        user_id: userId,
+        video_id: videoId,
+        job_type: JobType.ANALYZE_VIDEO,
+        payload: {
+          video_id: videoId,
+          clip_count: clipCount,
+          durations: dto.durations?.length ? dto.durations : [15, 30, 45, 60],
+          caption_style: dto.caption_style ?? 'viral',
+          caption_language: dto.caption_language ?? 'en',
+          platforms: dto.platforms ?? ['tiktok', 'instagram', 'youtube', 'linkedin'],
+          export_quality: dto.export_quality ?? 'hd',
+          credit_cost: totalCost,
+          ...limits.payload,
+          ...(brand ? { brand } : {}),
+          ...render,
+          ...hook.payload,
+          ...fx.payload,
+        },
+      });
+    } catch (err) {
+      await this.refundQuietly(userId, totalCost, 'upload_enqueue_failed', videoId);
+      await this.videosRepo.updateStatus(videoId, 'failed');
+      throw err;
+    }
 
-    return { status: 'processing' };
+    return { status: 'processing', credit_cost: totalCost };
+  }
+
+  /**
+   * An earlier upload of the same video: same title and the same length
+   * (within a second). If the earlier one hasn't been measured yet (still
+   * processing), the file size has to match instead.
+   */
+  async findDuplicate(
+    userId: string,
+    title: string,
+    durationSeconds?: number,
+    sizeBytes?: number,
+  ): Promise<Pick<Video, 'id' | 'title' | 'status' | 'created_at'> | null> {
+    const clean = title.trim();
+    if (!clean) return null;
+    const candidates = await this.videosRepo.findByTitle(userId, clean);
+    const match = candidates.find((v) => {
+      if (v.duration_seconds != null && durationSeconds != null) {
+        return Math.abs(Number(v.duration_seconds) - durationSeconds) <= 1;
+      }
+      // bigint column: arrives as a string
+      return v.file_size_bytes != null && sizeBytes != null && Number(v.file_size_bytes) === sizeBytes;
+    });
+    return match ? { id: match.id, title: match.title, status: match.status, created_at: match.created_at } : null;
   }
 
   async list(userId: string, page: number, limit: number) {
     const offset = (page - 1) * limit;
-    const result = await this.videosRepo.listByUser(userId, limit, offset);
-    return { ...result, items: await this.withSignedThumbnails(result.items) };
+    const { items, total } = await this.videosRepo.listByUser(userId, limit, offset);
+    // Real clip totals per video (the album cards), not just the clips a page loaded.
+    const counts = await this.clipsRepo.countByVideoIds(userId, items.map((v) => v.id)).catch(() => ({} as Record<string, number>));
+    const withCounts = items.map((v) => ({ ...v, clip_count: counts[v.id] ?? 0 }));
+    return { items: await this.withSignedThumbnails(withCounts), total };
   }
 
   async get(userId: string, videoId: string) {

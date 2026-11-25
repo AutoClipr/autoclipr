@@ -102,6 +102,13 @@ describe('ClipsService', () => {
     );
   });
 
+  describe('stats', () => {
+    it('delegates to the repository', async () => {
+      (clipsRepo as any).statsByUser = jest.fn().mockResolvedValue({ total: 1, ready: 1, processing: 0 });
+      await expect(service.stats('u1')).resolves.toEqual({ total: 1, ready: 1, processing: 0 });
+    });
+  });
+
   describe('generate', () => {
     it('throws NotFoundException when the video does not exist', async () => {
       videosRepo.getById.mockResolvedValue(null);
@@ -124,6 +131,21 @@ describe('ClipsService', () => {
       videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'draft' } as never);
       await expect(service.generate('u1', { video_id: 'v1' })).rejects.toThrow(
         /not ready for processing/,
+      );
+    });
+
+    it('sends plan limits and the credit cost with the job', async () => {
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'ready' } as never);
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'starter' } as never);
+      config.get.mockReturnValue(2);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+
+      await service.generate('u1', { video_id: 'v1', clip_count: 3 } as never);
+
+      expect(jobsService.enqueueAndDispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({ credit_cost: 6, plan_id: 'starter', max_video_seconds: 300, watermark: true }),
+        }),
       );
     });
 
