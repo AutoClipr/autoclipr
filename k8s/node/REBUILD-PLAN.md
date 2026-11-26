@@ -13,15 +13,15 @@ This plan is untracked (not committed). It contains no secrets.
 | Data to keep | None from the old node. Gitea is restored from the laptop backup. |
 | Datastore | Local PostgreSQL 17 on the node, listening on 127.0.0.1:5432, database `k3s`, role `k3sadmin`. Same as before. No Aiven. |
 | Supabase data | Starts empty. New JWT, keys and DB password are generated. |
-| Supabase Auth site URL | `GOTRUE_SITE_URL=https://app.autoclipr.com`, with a matching `GOTRUE_URI_ALLOW_LIST` |
+| Supabase Auth site URL | `GOTRUE_SITE_URL=https://autoclipr.com`, with a matching `GOTRUE_URI_ALLOW_LIST` |
 | Redis | Reinstalled, no password, empty, ClusterIP only |
 | Self-hosted registry | Reinstalled, no auth, empty, ClusterIP only |
-| Public endpoints | `git.autoclipr.com` (Gitea), `studio.autoclipr.com` (Supabase Studio), RustFS console, `supabase.autoclipr.com` (API), `app.autoclipr.com` (web app) |
+| Public endpoints | `git.autoclipr.com` (Gitea), `studio.autoclipr.com` (Supabase Studio), RustFS console, `supabase.autoclipr.com` (API), `autoclipr.com` (web app) |
 | Kubernetes API | Open to the internet on 6443/tcp (changed at your request on 2026-11-22). Still reachable through the SSH tunnel. |
 
 ## DNS (before the cluster is up)
 
-- `app.autoclipr.com` A record to 155.133.198.137. Required for the Auth redirect and cert issuance.
+- `autoclipr.com` A record to 155.133.198.137. Required for the Auth redirect and cert issuance.
 - `supabase.autoclipr.com`, `studio.autoclipr.com`, `git.autoclipr.com`, and the RustFS console hostname must point to 155.133.198.137.
 - Let's Encrypt HTTP-01 needs port 80 reachable, so ufw must allow 80.
 
@@ -131,7 +131,7 @@ Check pods and events after each step before continuing.
 8. **Supabase operator.** Install `v0.8.4` into `supabase-operator`. Confirm CRDs exist and the controller is Ready.
 9. **Supabase components.**
    - Create the Project from `project.sample.yaml` as `project.yaml`, with new secrets.
-   - Apply `components.yaml`. The Auth CR uses `GOTRUE_SITE_URL=https://app.autoclipr.com`. Update the allow list to match.
+   - Apply `components.yaml`. The Auth CR uses `GOTRUE_SITE_URL=https://autoclipr.com`. Update the allow list to match.
    - Apply `ingress.yaml`, `studio-ingress.yaml`, `studio-basic-auth.yaml`.
 10. **Supabase database.** Empty. Run the app migrations from `supabase/` in order (001, 003 to 031). Skip the redundant `002_youtube_channels.sql` and `RUN_youtube_channels.sql`. Create storage buckets `videos`, `clips`, `exports`, `avatars`.
 11. **App.** Apply `k8s/app/*` with a filled `k8s/app/secret.yaml`. Keep that file out of git.
@@ -142,7 +142,7 @@ Check pods and events after each step before continuing.
 - `https://git.autoclipr.com` loads. Repos are present.
 - `https://studio.autoclipr.com` asks for basic auth, then loads Studio.
 - `https://supabase.autoclipr.com/rest/v1/` returns 401 without a key. `/storage/v1/status` returns 200.
-- `https://app.autoclipr.com` loads. Auth redirect goes to `app.autoclipr.com`.
+- `https://autoclipr.com` loads. Auth redirect goes to `autoclipr.com`.
 - `ss -tlnp` on the node: Redis and registry listen only on ClusterIP, not on 0.0.0.0.
 - Node load is well below the 20+ seen before the rebuild.
 
@@ -155,6 +155,6 @@ Check pods and events after each step before continuing.
 
 ## Open items
 
-- Confirm DNS for `app.autoclipr.com` before Phase 3, step 9.
+- Confirm DNS for `autoclipr.com` before Phase 3, step 9.
 - Confirm the Redis and registry manifests in the repo have no ingress or NodePort (checked in Phase 3, steps 5 and 6).
 - Pinned versions for k3s, Longhorn, cert-manager, and the Supabase operator: use the versions from the old cluster, which are listed in the repo or recorded in the README snapshot.

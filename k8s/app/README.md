@@ -6,7 +6,7 @@ Current state of this directory, checked against the live cluster on 2026-11-25.
 
 | Workload | Image | Service | Ingress host |
 |---|---|---|---|
-| `web` | `localhost:5000/autoclipr/web:master` | `web:3000` | `https://app.autoclipr.com` |
+| `web` | `localhost:5000/autoclipr/web:master` | `web:3000` | `https://autoclipr.com` |
 | `api` | `localhost:5000/autoclipr/api:master` | `api:8080` | `https://api-dev.autoclipr.com` |
 | `workers` | `localhost:5000/autoclipr/workers:master` | none | — |
 
@@ -27,7 +27,7 @@ Backing services:
 
 1. **DNS** — add A records to `155.133.198.137`:
 
-   - `app.autoclipr.com`
+   - `autoclipr.com`
    - `api-dev.autoclipr.com`
 
    Let's Encrypt HTTP-01 will fail until these resolve.
@@ -76,7 +76,7 @@ kubectl -n autoclipr rollout status deploy/web
 
 # 3. Verify.
 curl -fsS https://api-dev.autoclipr.com/health
-curl -fsS -o /dev/null -w '%{http_code}\n' https://app.autoclipr.com
+curl -fsS -o /dev/null -w '%{http_code}\n' https://autoclipr.com
 ```
 
 To pick up a new build, restart the deployment: images use the mutable `:master` tag with `imagePullPolicy: Always`, so `kubectl -n autoclipr rollout restart deploy/api` is enough.
@@ -85,7 +85,7 @@ To pick up a new build, restart the deployment: images use the mutable `:master`
 
 Auth settings live in the Supabase manifests, not in this directory:
 
-- `SITE_URL` is `https://app.autoclipr.com` in `k8s/supabase/10-config.yaml`.
+- `SITE_URL` is `https://autoclipr.com` in `k8s/supabase/10-config.yaml`.
 - The Auth deployment reads it as `GOTRUE_SITE_URL` in `k8s/supabase/30-auth.yaml`.
 
 Apply changes with `kubectl apply -f k8s/supabase/`. No Supabase operator is installed. The `supabase-operator` namespace does not exist.
