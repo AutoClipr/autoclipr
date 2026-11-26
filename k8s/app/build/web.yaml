@@ -69,7 +69,7 @@ spec:
             - name: IMAGE_TAG
               value: master
             - name: NEXT_PUBLIC_APP_URL
-              value: https://app.autoclipr.com
+              value: https://autoclipr.com
             - name: NEXT_PUBLIC_API_URL
               value: https://api-dev.autoclipr.com
             - name: NEXT_PUBLIC_SUPABASE_URL

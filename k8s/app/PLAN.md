@@ -6,7 +6,7 @@ Current design for running `web`, `api`, and `workers` in the `autoclipr` namesp
 
 | Workload | Image | Port | Exposure | Config source |
 |---|---|---:|---|---|
-| `web` | `localhost:5000/autoclipr/web:master` | 3000 | Ingress `app.autoclipr.com` | secret `autoclipr-web-env` |
+| `web` | `localhost:5000/autoclipr/web:master` | 3000 | Ingress `autoclipr.com` | secret `autoclipr-web-env` |
 | `api` | `localhost:5000/autoclipr/api:master` | 8080 | Ingress `api-dev.autoclipr.com` | secret `autoclipr-api-env` |
 | `workers` | `localhost:5000/autoclipr/workers:master` | 8080 (health only) | none | secret `autoclipr-worker-env` |
 
@@ -58,6 +58,6 @@ Templates live in `k8s/secrets/autoclipr-<service>-env.example.yaml`. The filled
 
 - **App database schema:** Supabase's `public` schema must be migrated from `supabase/migrations/` before the API works. Skip `002_youtube_channels.sql`, which duplicates `001`.
 - **Storage buckets:** `videos`, `clips`, `exports`, and `avatars` must exist in Supabase Storage.
-- **Domains:** the old ConfigMap used `app.autoclipr.com` and `api-dev.autoclipr.com`, while the worker's `APP_URL` is `dev.autoclipr.com`. Confirm the intended values before go-live.
+- **Domains:** the old ConfigMap used `autoclipr.com` and `api-dev.autoclipr.com`, while the worker's `APP_URL` is `dev.autoclipr.com`. Confirm the intended values before go-live.
 - **Empty secret values:** the Dodo product IDs, `RESEND_WEBHOOK_SECRET`, `ADMIN_EMAILS`, and `YOUTUBE_API_KEY` are still empty in the cluster secrets.
 - **Rotation:** credentials that appeared in a session transcript need rotating before this goes to production. See the list in the session notes.

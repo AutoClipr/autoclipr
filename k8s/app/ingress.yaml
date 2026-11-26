@@ -3,7 +3,7 @@
 # DNS prerequisite: both hosts must resolve to 155.133.198.137 before these
 # ingresses are applied, otherwise the Let's Encrypt HTTP-01 challenge fails.
 #
-#   app.autoclipr.com       -> web (Next.js)
+#   autoclipr.com       -> web (Next.js)
 #   api-dev.autoclipr.com   -> api (NestJS)
 #
 # api.autoclipr.com is intentionally NOT used: it currently points at Railway
@@ -20,10 +20,10 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - app.autoclipr.com
+        - autoclipr.com
       secretName: autoclipr-web-tls
   rules:
-    - host: app.autoclipr.com
+    - host: autoclipr.com
       http:
         paths:
           - path: /
