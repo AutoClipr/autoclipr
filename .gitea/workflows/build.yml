@@ -39,7 +39,7 @@ jobs:
             wget -q -O "$KUBECTL" "https://dl.k8s.io/release/${VER}/bin/linux/amd64/kubectl"
             chmod +x "$KUBECTL"
           fi
-          "$KUBECTL" version --client=true --short
+          "$KUBECTL" version --client
 
       - name: Build ${{ matrix.service }}
         run: |
