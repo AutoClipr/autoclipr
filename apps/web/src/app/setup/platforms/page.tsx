@@ -4,7 +4,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { PlatformConnectionSetup } from "@/components/setup/platform-connection-setup";
 import { PageBackground } from "@/components/ui/page-background";
 import { createClient } from "@/lib/supabase/server";
-import { ONBOARDING_COOKIE, isOnboardedUser } from "@/lib/onboarding-state";
+import { ONBOARDING_COOKIE, hasSeenOnboarding } from "@/lib/onboarding-state";
 
 export const metadata = { title: "Platform Connection" };
 
@@ -26,7 +26,7 @@ export default async function SetupPlatformsPage({
   const params = await searchParams;
   const fromDashboard = params.from === "dashboard";
   const cookieStore = await cookies();
-  const onboardingDone = cookieStore.get(ONBOARDING_COOKIE)?.value === "1" || isOnboardedUser(session.user);
+  const onboardingDone = hasSeenOnboarding(cookieStore.get(ONBOARDING_COOKIE)?.value, session.user);
 
   const mode: "trial" | "dashboard" =
     fromDashboard || onboardingDone ? "dashboard" : "trial";

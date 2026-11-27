@@ -1,5 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
-import { ONBOARDING_COOKIE, ONBOARDING_META_KEY, isOnboardedUser } from "@/lib/onboarding-state";
+import {
+  ONBOARDING_COOKIE, ONBOARDING_META_KEY, accountSeenAt, cookieSeenAt, hasSeenOnboarding, shouldSkipOnboarding,
+} from "@/lib/onboarding-state";
 import { NextResponse, type NextRequest } from "next/server";
 import { publicOrigin } from "@/lib/public-origin";
 
@@ -79,35 +81,41 @@ export async function middleware(request: NextRequest) {
     if (redirectParam && redirectParam.startsWith("/")) {
       return NextResponse.redirect(new URL(redirectParam, publicOrigin(request)));
     }
-    const onboardingDone =
-      request.cookies.get(ONBOARDING_COOKIE)?.value === "1" || isOnboardedUser(user);
+    const onboardingDone = hasSeenOnboarding(request.cookies.get(ONBOARDING_COOKIE)?.value, user);
     const dest = onboardingDone ? "/dashboard" : "/setup/platforms";
     return NextResponse.redirect(new URL(dest, publicOrigin(request)));
   }
 
-  const cookieOnboarded = request.cookies.get(ONBOARDING_COOKIE)?.value === "1";
-  const accountOnboarded = isOnboardedUser(user);
-  const onboardingDone = cookieOnboarded || accountOnboarded;
+  const cookieValue = request.cookies.get(ONBOARDING_COOKIE)?.value;
+  const fromCookie = cookieSeenAt(cookieValue);
+  const fromAccount = accountSeenAt(user);
+  const onboardingDone = hasSeenOnboarding(cookieValue, user);
 
-  // Users who finished onboarding before it was saved on the account: save it
-  // once, so other devices skip the setup screen too.
-  if (user && cookieOnboarded && !accountOnboarded) {
-    await supabase.auth.updateUser({ data: { [ONBOARDING_META_KEY]: new Date().toISOString() } }).catch(() => null);
+  // Seen on this device but not yet saved on the account (older cookie, or the
+  // client save hasn't landed): save it once so other devices skip setup too.
+  if (user && fromCookie !== null && fromAccount === null) {
+    const seen = new Date(fromCookie || Date.now()).toISOString();
+    await supabase.auth.updateUser({ data: { [ONBOARDING_META_KEY]: seen } }).catch(() => null);
   }
 
-  // Onboarding is shown once. After that, the plain setup URL (used as the
+  // Onboarding shows once. After the grace period, the plain setup URL (the
   // default after every sign-in) goes to the dashboard. Links that pass ?from=
   // (Manage platforms, OAuth returns) still open the page.
-  if (user && onboardingDone && request.nextUrl.pathname === "/setup/platforms" && !request.nextUrl.searchParams.has("from")) {
+  if (
+    user &&
+    request.nextUrl.pathname === "/setup/platforms" &&
+    !request.nextUrl.searchParams.has("from") &&
+    shouldSkipOnboarding(cookieValue, user)
+  ) {
     const res = NextResponse.redirect(new URL("/dashboard", publicOrigin(request)));
     supabaseResponse.cookies.getAll().forEach((c) => res.cookies.set(c));
-    res.cookies.set(ONBOARDING_COOKIE, "1", { path: "/", maxAge: 31536000, sameSite: "lax" });
+    if (fromCookie === null) res.cookies.set(ONBOARDING_COOKIE, String(fromAccount || 1), { path: "/", maxAge: 31536000, sameSite: "lax" });
     return res;
   }
 
-  // Keep the local copy in sync on a new device.
-  if (user && accountOnboarded && !cookieOnboarded) {
-    supabaseResponse.cookies.set(ONBOARDING_COOKIE, "1", { path: "/", maxAge: 31536000, sameSite: "lax" });
+  // New device: copy the account's value into the local cookie.
+  if (user && fromAccount !== null && fromCookie === null) {
+    supabaseResponse.cookies.set(ONBOARDING_COOKIE, String(fromAccount || 1), { path: "/", maxAge: 31536000, sameSite: "lax" });
   }
 
   const isDashboardArea = [

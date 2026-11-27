@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { ONBOARDING_COOKIE, isOnboardedUser } from "@/lib/onboarding-state";
+import { ONBOARDING_COOKIE, hasSeenOnboarding } from "@/lib/onboarding-state";
 
 
 export default async function DashboardLayout({
@@ -26,7 +26,7 @@ export default async function DashboardLayout({
   }
 
   const cookieStore = await cookies();
-  const onboardingDone = cookieStore.get(ONBOARDING_COOKIE)?.value === "1" || isOnboardedUser(session.user);
+  const onboardingDone = hasSeenOnboarding(cookieStore.get(ONBOARDING_COOKIE)?.value, session.user);
 
   if (!onboardingDone) {
     redirect("/setup/platforms");
