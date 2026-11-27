@@ -124,6 +124,7 @@ Each of these gives a separate **Actions -> <name> -> Run workflow** button in G
 - [ ] Create `.gitea/workflows/redeploy-web.yml` with the same trigger/input.
 - [ ] Create `.gitea/workflows/redeploy-workers.yml` with the same trigger/input.
 - [ ] Each workflow patches the deployment image to `localhost:5000/autoclipr/<service>:${IMAGE_TAG}`, then runs `kubectl -n autoclipr rollout status deployment/<service> --timeout=300s`.
+  - Also patches `spec.template.metadata.annotations[autoclipr.com/redeploy-at]` with a UTC timestamp: patching only `:master` reports "(no change)" and never pulls the newly pushed digest.
 - [ ] Verify all three workflows appear with a Run workflow button and that a dispatch succeeds.
 - [ ] Verify rollback: dispatch a run using an older SHA tag and confirm the deployment picks it up.
 

@@ -39,8 +39,11 @@ jobs:
           "$KUBECTL" -n autoclipr get deployment workers \
             -o jsonpath='{.spec.template.spec.containers[?(@.name=="workers")].image}{"\n"}'
 
+          # The image string may be unchanged (:master); the annotation forces a
+          # new pod so the currently pushed digest is actually pulled.
+          STAMP=$(date -u +%Y%m%dT%H%M%SZ)
           "$KUBECTL" -n autoclipr patch deployment workers \
-            -p "{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"workers\",\"image\":\"localhost:5000/autoclipr/workers:${IMAGE_TAG}\"}]}}}}"
+            -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"autoclipr.com/redeploy-at\":\"${STAMP}\"}},\"spec\":{\"containers\":[{\"name\":\"workers\",\"image\":\"localhost:5000/autoclipr/workers:${IMAGE_TAG}\"}]}}}}"
 
           "$KUBECTL" -n autoclipr rollout status deployment/workers --timeout=300s
           echo "Deployed image:"
