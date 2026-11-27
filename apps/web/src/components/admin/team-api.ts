@@ -98,6 +98,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
 
 export const ACTION_LABELS: Record<string, string> = {
   "admin.invited": "Invited",
+  "admin.seeded_super_admin": "Added as Super Admin (database)",
   "admin.invite_resent": "Invitation resent",
   "admin.invite_cancelled": "Invitation cancelled",
   "admin.invite_accepted": "Invitation accepted",

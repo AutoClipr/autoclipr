@@ -11,6 +11,7 @@ import { EmptyState, Panel, SectionLabel, Skeleton } from "./ui";
 import {
   ACTION_LABELS, PERMISSION_LABELS, adminApi, ago, fmtDateTime, type AuditEntry, type Role, type Status, type TeamOverview,
 } from "./team-api";
+import { useAdminMe } from "./admin-context";
 import { AdminAvatar, ConfirmAction, Modal, RoleBadge, RolePermissionPicker, StatusBadge } from "./team-ui";
 
 type Detail = {
@@ -40,6 +41,7 @@ const browser = (ua: string | null) => {
 
 export function AdminMemberDetail({ id }: { id: string }) {
   const params = useSearchParams();
+  const me = useAdminMe();
   const [d, setD] = useState<Detail | null>(null);
   const [team, setTeam] = useState<TeamOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,15 +93,17 @@ export function AdminMemberDetail({ id }: { id: string }) {
     );
   }
 
+  const isSelf = !!me && me.email.toLowerCase() === d.email.toLowerCase();
   const actions: { kind: Kind | "edit"; label: string; icon: React.ElementType; danger?: boolean }[] = [];
-  if (d.status === "invited") actions.push({ kind: "resend", label: "Resend invitation", icon: RotateCcw });
-  if (d.status === "active") {
+  if (isSelf) { /* your own access is changed by another Super Admin */ }
+  else if (d.status === "invited") actions.push({ kind: "resend", label: "Resend invitation", icon: RotateCcw });
+  if (!isSelf && d.status === "active") {
     actions.push({ kind: "edit", label: "Edit role", icon: KeyRound });
     actions.push({ kind: "force-logout", label: "Force logout", icon: LogOut, danger: true });
     actions.push({ kind: "suspend", label: "Suspend", icon: Ban, danger: true });
   }
-  if (d.status === "suspended") actions.push({ kind: "reactivate", label: "Reactivate", icon: UserCheck });
-  if (d.status !== "revoked") actions.push({ kind: "revoke", label: d.status === "invited" ? "Cancel invitation" : "Revoke access", icon: XCircle, danger: true });
+  if (!isSelf && d.status === "suspended") actions.push({ kind: "reactivate", label: "Reactivate", icon: UserCheck });
+  if (!isSelf && d.status !== "revoked") actions.push({ kind: "revoke", label: d.status === "invited" ? "Cancel invitation" : "Revoke access", icon: XCircle, danger: true });
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-12">
@@ -113,7 +117,8 @@ export function AdminMemberDetail({ id }: { id: string }) {
             <p className="truncate text-sm text-[#94A3B8]">{d.email}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2"><RoleBadge role={d.role} label={d.roleLabel} /><StatusBadge status={d.status} expired={d.expired} /></div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {isSelf && <span className="text-xs text-[#64748B]">This is you. Another Super Admin has to change your access.</span>}
             {actions.map((a) => (
               <button key={a.kind} type="button" onClick={() => (a.kind === "edit" ? setEditing(true) : setPending(a.kind))}
                 className={a.danger ? "inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#F87171]/30 px-3 text-xs font-medium text-[#F87171] hover:bg-[#F87171]/10"
@@ -157,7 +162,7 @@ export function AdminMemberDetail({ id }: { id: string }) {
         </Panel>
       </div>
 
-      <Panel title="Sessions" subtitle="Where this admin is signed in" action={d.sessions.length > 0 && d.status === "active" ? (
+      <Panel title="Sessions" subtitle="Where this admin is signed in" action={d.sessions.length > 0 && d.status === "active" && !isSelf ? (
         <button type="button" onClick={() => setPending("force-logout")} className="text-xs font-medium text-[#F87171] hover:underline">Sign out everywhere</button>) : undefined}>
         {d.sessions.length === 0 ? <EmptyState icon={Laptop} title="No active sessions" /> : (
           <ul className="divide-y divide-[#263449]">

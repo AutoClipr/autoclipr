@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,6 +11,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { EmptyState, KpiCard, Panel, Skeleton } from "./ui";
 import { adminApi, ago, fmtDate, type Role, type TeamOverview, type TeamRow } from "./team-api";
+import { useAdminMe } from "./admin-context";
 import { AdminAvatar, ConfirmAction, Modal, RoleBadge, RolePermissionPicker, StatusBadge } from "./team-ui";
 
 type Pending = { row: TeamRow; kind: "suspend" | "reactivate" | "revoke" | "force-logout" | "resend" };
@@ -190,43 +192,78 @@ export function TeamManager() {
 }
 
 function RowMenu({ row, onPick }: { row: TeamRow; onPick: (k: Pending["kind"]) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const me = useAdminMe();
+  const isSelf = !!me && me.email.toLowerCase() === row.email.toLowerCase();
+  const open = pos !== null;
+
+  // Rendered in a portal with fixed positioning so the table's scroll area can't clip it.
+  function toggle() {
+    if (open || !btn.current) return setPos(null);
+    const r = btn.current.getBoundingClientRect();
+    const menuHeight = 260;
+    const right = Math.max(8, window.innerWidth - r.right);
+    setPos(window.innerHeight - r.bottom < menuHeight + 12 ? { right, bottom: window.innerHeight - r.top + 4 } : { right, top: r.bottom + 4 });
+  }
+
   useEffect(() => {
     if (!open) return;
-    const down = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const down = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menu.current?.contains(t) && !btn.current?.contains(t)) setPos(null);
+    };
+    const close = () => setPos(null);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setPos(null);
     document.addEventListener("mousedown", down);
-    return () => document.removeEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
   }, [open]);
 
   const items: { key: string; label: string; icon: React.ElementType; danger?: boolean; on: () => void }[] = [
     { key: "view", label: "View details & audit", icon: Clock, on: () => router.push(`/admin/team/${row.id}`) },
   ];
-  if (row.status === "invited") items.push({ key: "resend", label: "Resend invitation", icon: RotateCcw, on: () => onPick("resend") });
-  if (row.status === "active") {
-    items.push({ key: "role", label: "Edit role & permissions", icon: KeyRound, on: () => router.push(`/admin/team/${row.id}?edit=1`) });
-    items.push({ key: "logout", label: "Force logout", icon: LogOut, danger: true, on: () => onPick("force-logout") });
-    items.push({ key: "suspend", label: "Suspend", icon: Ban, danger: true, on: () => onPick("suspend") });
+  // You can't change your own access (the API refuses it too), so only offer "view" on your own row.
+  if (!isSelf) {
+    if (row.status === "invited") items.push({ key: "resend", label: "Resend invitation", icon: RotateCcw, on: () => onPick("resend") });
+    if (row.status === "active") {
+      items.push({ key: "role", label: "Edit role & permissions", icon: KeyRound, on: () => router.push(`/admin/team/${row.id}?edit=1`) });
+      items.push({ key: "logout", label: "Force logout", icon: LogOut, danger: true, on: () => onPick("force-logout") });
+      items.push({ key: "suspend", label: "Suspend", icon: Ban, danger: true, on: () => onPick("suspend") });
+    }
+    if (row.status === "suspended") items.push({ key: "reactivate", label: "Reactivate", icon: UserCheck, on: () => onPick("reactivate") });
+    items.push({ key: "revoke", label: row.status === "invited" ? "Cancel invitation" : "Revoke access", icon: XCircle, danger: true, on: () => onPick("revoke") });
   }
-  if (row.status === "suspended") items.push({ key: "reactivate", label: "Reactivate", icon: UserCheck, on: () => onPick("reactivate") });
-  items.push({ key: "revoke", label: row.status === "invited" ? "Cancel invitation" : "Revoke access", icon: XCircle, danger: true, on: () => onPick("revoke") });
 
   return (
-    <div ref={ref} className="relative inline-block text-left">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${row.email}`}
-        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-white/[0.05] hover:text-[#F8FAFC]"><MoreHorizontal className="h-4 w-4" /></button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-xl border border-[#263449] bg-[#141F30] p-1 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.8)]">
+    <>
+      <button ref={btn} type="button" onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${row.email}`}
+        className={cn("inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-white/[0.05] hover:text-[#F8FAFC]", open && "bg-white/[0.05] text-[#F8FAFC]")}>
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
+      {open && createPortal(
+        <div ref={menu} role="menu" style={{ position: "fixed", right: pos.right, top: pos.top, bottom: pos.bottom }}
+          className="z-[110] w-60 overflow-hidden rounded-xl border border-[#263449] bg-[#141F30] p-1 text-left shadow-[0_20px_50px_-15px_rgba(0,0,0,0.8)]">
           {items.map((it) => (
-            <button key={it.key} type="button" role="menuitem" onClick={() => { setOpen(false); it.on(); }}
+            <button key={it.key} type="button" role="menuitem" onClick={() => { setPos(null); it.on(); }}
               className={cn("flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm", it.danger ? "text-[#F87171] hover:bg-[#F87171]/10" : "text-[#F8FAFC] hover:bg-white/[0.05]")}>
               <it.icon className="h-4 w-4" />{it.label}
             </button>
           ))}
-        </div>
+          {isSelf && <p className="px-3 pb-2 pt-1 text-[11px] text-[#64748B]">This is you. Another Super Admin has to change your access.</p>}
+        </div>,
+        document.body,
       )}
-    </div>
+    </>
   );
 }
 
