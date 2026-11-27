@@ -62,8 +62,36 @@ jobs:
             { print }
           ' "/tmp/${NAME}.yaml" > "/tmp/${NAME}.rendered.yaml"
 
-          "$KUBECTL" apply -f "/tmp/${NAME}.rendered.yaml"
-          "$KUBECTL" -n autoclipr-build wait --for=condition=complete "job/${NAME}" --timeout=3600s
-          "$KUBECTL" -n autoclipr-build logs "job/${NAME}"
-          "$KUBECTL" -n autoclipr-build delete "job/${NAME}" --ignore-not-found
+          # kubectl wait --for=condition=complete blocks until timeout when a Job
+          # fails, so poll both conditions and fail fast. One retry handles
+          # transient network errors (e.g. next/font fetching Google Fonts).
+          run_job() {
+            "$KUBECTL" apply -f "/tmp/${NAME}.rendered.yaml"
+            i=0
+            while [ "$i" -lt 360 ]; do
+              succeeded=$("$KUBECTL" -n autoclipr-build get job "$NAME" -o jsonpath='{.status.succeeded}' 2>/dev/null || true)
+              failed=$("$KUBECTL" -n autoclipr-build get job "$NAME" -o jsonpath='{.status.failed}' 2>/dev/null || true)
+              if [ -n "$succeeded" ] && [ "$succeeded" -ge 1 ]; then
+                "$KUBECTL" -n autoclipr-build logs "job/${NAME}"
+                "$KUBECTL" -n autoclipr-build delete "job/${NAME}" --ignore-not-found
+                return 0
+              fi
+              if [ -n "$failed" ] && [ "$failed" -ge 1 ]; then
+                "$KUBECTL" -n autoclipr-build logs "job/${NAME}" || true
+                "$KUBECTL" -n autoclipr-build delete "job/${NAME}" --ignore-not-found
+                return 1
+              fi
+              i=$((i + 1))
+              sleep 10
+            done
+            echo "Timed out waiting for job/${NAME}"
+            "$KUBECTL" -n autoclipr-build logs "job/${NAME}" || true
+            "$KUBECTL" -n autoclipr-build delete "job/${NAME}" --ignore-not-found
+            return 1
+          }
+
+          if ! run_job; then
+            echo "Build failed on first attempt; retrying once"
+            run_job
+          fi
           rm -f "/tmp/${NAME}.yaml" "/tmp/${NAME}.rendered.yaml"

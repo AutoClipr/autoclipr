@@ -81,7 +81,8 @@ limit (three concurrent kaniko builds already caused a Pending workers pod).
   - `kubectl` is downloaded at runtime to `/data/bin/kubectl` (the runner image does not include it).
 - [x] Set `concurrency: group: image-builds, cancel-in-progress: false` so builds never overlap on the single node.
 - [x] Use a matrix over `api`, `web`, `workers` with `max-parallel: 1`.
-- [x] Render each manifest from `k8s/app/build/<service>.yaml` with a unique job name including the short SHA, `kubectl apply` it, then `kubectl wait --for=condition=complete job/<name> --timeout=3600s`.
+- [x] Render each manifest from `k8s/app/build/<service>.yaml` with a unique job name including the short SHA, `kubectl apply` it, then wait for completion.
+  - Hardened in step 7: `kubectl wait --for=condition=complete` blocks for the full timeout when a Job fails, so the workflow now polls `status.succeeded`/`status.failed`, fails fast, and retries once for transient build errors.
 - [x] Extend the kaniko args to push both `:<short-sha>` (immutable) and `:master`; keep the deployment on `:master`.
 - [x] Stream `kubectl logs job/<name>` into the workflow log, then delete the completed Job.
 - [x] Mark the workflow as failed if any build Job fails (`set -eu` in each step).
