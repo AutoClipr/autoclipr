@@ -1,0 +1,57 @@
+# Keep the in-cluster registry bounded: master + the two newest immutable SHA
+# tags per repository (3 tags total), then reclaim their blobs with GC.
+#
+# The registry treats the filesystem as the source of truth for tags, so
+# removing a tag directory untags it immediately. GC runs in a separate pod
+# while the registry is live (same single node, RWO PVC); the ~4s window is
+# short and the build workflow retries once if a push collides with it.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: registry-retention
+  namespace: registry
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: retention
+              image: registry:2.8.3
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  ROOT=/var/lib/registry/docker/registry/v2/repositories
+                  KEEP=2
+
+                  # Covers both nested (autoclipr/api) and top-level repos.
+                  for tags_dir in "$ROOT"/*/*/_manifests/tags "$ROOT"/*/_manifests/tags; do
+                    [ -d "$tags_dir" ] || continue
+                    echo "Pruning $tags_dir"
+                    # BusyBox find has no -printf; ls -t gives newest-first by mtime.
+                    # SHA tags are immutable, so directory mtime is creation order.
+                    ls -1dt "$tags_dir"/* 2>/dev/null | grep -v '/master$' |
+                      tail -n +$((KEEP + 1)) |
+                    while IFS= read -r path; do
+                      echo "  removing $(basename "$path")"
+                      rm -rf "$path"
+                    done
+                  done
+
+                  echo "Running garbage collection"
+                  /bin/registry garbage-collect /etc/docker/registry/config.yml --delete-untagged
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/registry
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: registry-data

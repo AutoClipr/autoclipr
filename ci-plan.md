@@ -22,6 +22,10 @@ still to do.
 - Deployments `api`, `web`, `workers` are in namespace `autoclipr` with
   `imagePullPolicy: Always` and all three use `RollingUpdate` (`workers` was
   changed from `Recreate` in step 7).
+- Registry growth is bounded by a `registry-retention` CronJob (namespace
+  `registry`, every 5 minutes): it keeps `master` + the two newest SHA tags per
+  repository (3 tags total), then garbage-collects orphaned blobs. See
+  `k8s/platform/registry-retention.yaml` and step 7.
 - Use kubeconfig `.kube/autoclipr-prod.yaml` (gitignored, identical to
   `~/.kube/k3s-vps.yaml`) for all `kubectl` commands.
 
@@ -164,6 +168,10 @@ kubectl -n autoclipr rollout status deployment/api --timeout=300s
   - Not applicable yet: the Service is still `ClusterIP` only with no Ingress/NodePort, so there is no external exposure to authenticate. If it is exposed later, create htpasswd credentials, mount them in the registry, update `registry-pull` in both namespaces, and re-run the builds.
 - [x] Avoid third-party GitHub Actions in workflows (e.g. `actions/checkout`); mirror them into Gitea or use shell steps with the provided token.
   - `git grep '^\\s*uses:' .gitea/workflows` finds nothing: all workflow steps are shell (`git clone` with `GITHUB_TOKEN`, `kubectl`, `wget`).
+
+- [x] Keep at most 3 tags per image so the 10Gi registry PVC does not fill up.
+  - Added `k8s/platform/registry-retention.yaml`: a `*/5` CronJob in namespace `registry` that removes all but `master` and the two newest immutable SHA tags per repo (ordered by tag-directory mtime with `ls -1dt`, since BusyBox `find` has no `-printf`), then runs `/bin/registry garbage-collect /etc/docker/registry/config.yml --delete-untagged`. The manifest directories are the source of truth for tags, so deleting a tag directory untags it immediately; `REGISTRY_STORAGE_DELETE_ENABLED=true` already permits GC.
+  - Verified: a one-off run cut each of `api`/`web`/`workers` from 11-12 tags to 3 (`master` + two SHAs) and PVC usage from 6.7G to 888M (9%). All 9 kept tags return HTTP 200 when requested with an OCI/Docker `Accept` header (plain `wget` gets a 404 with `err.message="OCI manifest found, but accept header does not support OCI manifests"` — not a missing image). The first scheduled run exited 0 with nothing left to remove. GC takes ~4s; the 5-minute interval keeps overlap with a kaniko push small, and the build workflow's single retry covers the rare collision.
 
 ## 8. Acceptance criteria
 
