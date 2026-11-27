@@ -7,16 +7,25 @@ still to do.
 ## Current state
 
 - Gitea 1.24 runs in namespace `gitea` (`k8s/platform/gitea.yaml`), exposed at
-  `https://git.autoclipr.com`, with SQLite on a PVC. Actions are not enabled yet.
+  `https://git.autoclipr.com`, with SQLite on a PVC. Actions are enabled
+  (`GITEA__actions__ENABLED=true`, see step 1).
+- A single in-cluster `act_runner` (`gitea/act_runner:latest`) is registered to
+  `Autoclipr/autoclipr` and online with labels `self-hosted, k3s, kaniko`.
 - Registry is a plain Docker distribution Service in namespace `registry`
   (Service ClusterIP `10.43.182.184:5000`), ClusterIP only, no auth. The canonical
   image prefix is now `registry.registry.svc.cluster.local:5000`; the node's
   containerd maps that name (and legacy `localhost:5000`) to the Service IP.
 - Kaniko build manifests live in `k8s/app/build/` (`api.yaml`, `web.yaml`,
-  `workers.yaml`, `namespace.yaml`) and push to `:master`. They clone
-  `git.autoclipr.com` using the `gitea-clone-token` Secret in `autoclipr-build`.
+  `workers.yaml`, `namespace.yaml`) and push `:master` plus an immutable short-SHA
+  tag. They clone `git.autoclipr.com` using the `gitea-clone-token` Secret in
+  `autoclipr-build`.
 - Deployments `api`, `web`, `workers` are in namespace `autoclipr` with
-  `imagePullPolicy: Always`. `api`/`web` use `RollingUpdate`; `workers` uses `Recreate`.
+  `imagePullPolicy: Always` and all three use `RollingUpdate` (`workers` was
+  changed from `Recreate` in step 7).
+- Registry growth is bounded by a `registry-retention` CronJob (namespace
+  `registry`, every 6 hours): it keeps `master` + the two newest SHA tags per
+  repository (3 tags total), then garbage-collects orphaned blobs. See
+  `k8s/platform/registry-retention.yaml` and step 7.
 - Use kubeconfig `.kube/autoclipr-prod.yaml` (gitignored, identical to
   `~/.kube/k3s-vps.yaml`) for all `kubectl` commands.
 
@@ -89,13 +98,10 @@ limit (three concurrent kaniko builds already caused a Pending workers pod).
 - [x] Test: push a commit and verify the run succeeds, the digest in the registry changes, and no Job is left behind.
   - Verified with commit `f397153`: all three matrix jobs succeeded sequentially; registry has tags `master` and `f397153` for `api`, `web`, and `workers`; no Jobs remain in `autoclipr-build`.
 
-Reference shape for the workflow (adjust to Gitea's exact context syntax):
+The authoritative version is `.gitea/workflows/build.yml`. Shape of the
+serialized matrix and the fail-fast Job wait:
 
 ```yaml
-name: build-images
-on:
-  push:
-    branches: [master]
 concurrency:
   group: image-builds
   cancel-in-progress: false
@@ -107,15 +113,20 @@ jobs:
       matrix:
         service: [api, web, workers]
     steps:
+      # Checkout uses git + GITHUB_TOKEN; kubectl is downloaded to /data/bin.
       - name: Build ${{ matrix.service }}
         run: |
-          SHORT=${GITHUB_SHA::7}
-          NAME="build-${{ matrix.service }}-$SHORT"
-          sed "s/name: build-${{ matrix.service }}/name: $NAME/" \
-            k8s/app/build/${{ matrix.service }}.yaml | kubectl apply -f -
-          kubectl -n autoclipr-build wait --for=condition=complete "job/$NAME" --timeout=3600s
-          kubectl -n autoclipr-build logs "job/$NAME"
-          kubectl -n autoclipr-build delete "job/$NAME"
+          SHORT=$(printf '%s' "$GITHUB_SHA" | cut -c1-7)
+          NAME="build-${{ matrix.service }}-${SHORT}"
+          # Render a unique Job name and IMAGE_SHA from the manifest, then apply.
+          "$KUBECTL" apply -f "/tmp/${NAME}.rendered.yaml"
+          # Poll status.succeeded / status.failed instead of kubectl wait.
+          succeeded=$("$KUBECTL" -n autoclipr-build get job "$NAME" \
+            -o jsonpath='{.status.succeeded}')
+          failed=$("$KUBECTL" -n autoclipr-build get job "$NAME" \
+            -o jsonpath='{.status.failed}')
+          "$KUBECTL" -n autoclipr-build logs "job/$NAME"
+          "$KUBECTL" -n autoclipr-build delete "job/$NAME" --ignore-not-found
 ```
 
 ## 6. Three manual redeploy buttons
@@ -125,18 +136,21 @@ Each of these gives a separate **Actions -> <name> -> Run workflow** button in G
 - [x] Create `.gitea/workflows/redeploy-api.yml` with `on: workflow_dispatch` and an `image_tag` input defaulting to `master`.
 - [x] Create `.gitea/workflows/redeploy-web.yml` with the same trigger/input.
 - [x] Create `.gitea/workflows/redeploy-workers.yml` with the same trigger/input.
-- [x] Each workflow patches the deployment image to `localhost:5000/autoclipr/<service>:${IMAGE_TAG}`, then runs `kubectl -n autoclipr rollout status deployment/<service> --timeout=300s`.
+- [x] Each workflow patches the deployment image to `registry.registry.svc.cluster.local:5000/autoclipr/<service>:${IMAGE_TAG}`, then runs `kubectl -n autoclipr rollout status deployment/<service> --timeout=300s`.
   - Also patches `spec.template.metadata.annotations[autoclipr.com/redeploy-at]` with a UTC timestamp: patching only `:master` reports "(no change)" and never pulls the newly pushed digest.
 - [x] Verify all three workflows appear with a Run workflow button and that a dispatch succeeds.
   - All three are active in Gitea; the workflow-specific Actions pages show "Run Workflow". Dispatches with `image_tag=96bf8c4` succeeded (runs 98-100), recreated all three pods, and their image IDs matched the registry digests for that tag.
 - [x] Verify rollback: dispatch a run using an older SHA tag and confirm the deployment picks it up.
   - Run 101 deployed `api:f397153`; the new pod ran `sha256:2cc596f9...` (the older tag's digest). Run 102 restored `api:master` to `sha256:1292f53b...`.
 
-Reference step for one service (repeat with the service name changed):
+Reference step for one service (repeat with the service name changed). The
+redeploy-at annotation is essential — without it, re-applying the same `:master`
+image is a no-op and no new pod is created:
 
 ```sh
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 kubectl -n autoclipr patch deployment api \
-  -p "{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"api\",\"image\":\"registry.registry.svc.cluster.local:5000/autoclipr/api:${IMAGE_TAG}\"}]}}}}"
+  -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"autoclipr.com/redeploy-at\":\"${STAMP}\"}},\"spec\":{\"containers\":[{\"name\":\"api\",\"image\":\"registry.registry.svc.cluster.local:5000/autoclipr/api:${IMAGE_TAG}\"}]}}}}"
 kubectl -n autoclipr rollout status deployment/api --timeout=300s
 ```
 
@@ -155,10 +169,19 @@ kubectl -n autoclipr rollout status deployment/api --timeout=300s
 - [x] Avoid third-party GitHub Actions in workflows (e.g. `actions/checkout`); mirror them into Gitea or use shell steps with the provided token.
   - `git grep '^\\s*uses:' .gitea/workflows` finds nothing: all workflow steps are shell (`git clone` with `GITHUB_TOKEN`, `kubectl`, `wget`).
 
+- [x] Keep at most 3 tags per image so the 10Gi registry PVC does not fill up.
+  - Added `k8s/platform/registry-retention.yaml`: a `0 */6 * * *` CronJob (00:00, 06:00, 12:00, 18:00 UTC) in namespace `registry` that removes all but `master` and the two newest immutable SHA tags per repo (ordered by tag-directory mtime with `ls -1dt`, since BusyBox `find` has no `-printf`), then runs `/bin/registry garbage-collect /etc/docker/registry/config.yml --delete-untagged`. The manifest directories are the source of truth for tags, so deleting a tag directory untags it immediately; `REGISTRY_STORAGE_DELETE_ENABLED=true` already permits GC.
+  - Verified: a one-off run cut each of `api`/`web`/`workers` from 11-12 tags to 3 (`master` + two SHAs) and PVC usage from 6.7G to 888M (9%). All 9 kept tags return HTTP 200 when requested with an OCI/Docker `Accept` header (plain `wget` gets a 404 with `err.message="OCI manifest found, but accept header does not support OCI manifests"` — not a missing image). GC takes ~4s and exited 0 on its first scheduled run. The 6-hour interval makes a push/GC collision very unlikely; the build workflow's single retry covers the rare case. Tags can temporarily exceed 3 between runs, so this trades a stricter bound for less frequent GC.
+
 ## 8. Acceptance criteria
 
-- [ ] A push to `master` produces three successful build runs and no leftover Jobs.
-- [ ] The running pod image IDs match the digests pushed by those builds.
-- [ ] Each of the three redeploy buttons works independently and finishes with a healthy rollout.
-- [ ] A redeploy can be pointed at an older SHA tag to roll back.
-- [ ] Two quick pushes do not cause overlapping builds.
+- [x] A push to `master` produces three successful build runs and no leftover Jobs.
+  - Verified repeatedly, most recently with commit `feeaa25` (run 109): all three matrix jobs succeeded and `kubectl get jobs -n autoclipr-build` returned no resources. Earlier confirmations: `f397153`, `903a3ea`, `84510b0`.
+- [x] The running pod image IDs match the digests pushed by those builds.
+  - Verified after the FQDN migration: redeploys of commit `84510b0` produced pod digests `sha256:3932320f…` (api), `sha256:15ea0bc7…` (web), `sha256:11e4608f…` (workers), each matching `Docker-Content-Digest` from the registry for that tag.
+- [x] Each of the three redeploy buttons works independently and finishes with a healthy rollout.
+  - Runs 98-100 (tag `96bf8c4`) and 103-105 (tag `master`) each recreated the target pod and ended with status 1. `workers` was observed doing a surge-before-terminate rollout after the `RollingUpdate` change.
+- [x] A redeploy can be pointed at an older SHA tag to roll back.
+  - Run 101 deployed `api:f397153` and the new pod ran the older digest `sha256:2cc596f9…`; run 102 restored `api:master` to `sha256:1292f53b…`.
+- [x] Two quick pushes do not cause overlapping builds.
+  - `concurrency: group: image-builds, cancel-in-progress: false` plus `max-parallel: 1`. Across successive commits (`903a3ea` → `84510b0` → `7a0cf43` → `feeaa25`) runs stayed serialized; run 109 began only after run 108 finished.
