@@ -120,13 +120,15 @@ jobs:
 
 Each of these gives a separate **Actions -> <name> -> Run workflow** button in Gitea. They do not auto-run on push.
 
-- [ ] Create `.gitea/workflows/redeploy-api.yml` with `on: workflow_dispatch` and an `image_tag` input defaulting to `master`.
-- [ ] Create `.gitea/workflows/redeploy-web.yml` with the same trigger/input.
-- [ ] Create `.gitea/workflows/redeploy-workers.yml` with the same trigger/input.
-- [ ] Each workflow patches the deployment image to `localhost:5000/autoclipr/<service>:${IMAGE_TAG}`, then runs `kubectl -n autoclipr rollout status deployment/<service> --timeout=300s`.
+- [x] Create `.gitea/workflows/redeploy-api.yml` with `on: workflow_dispatch` and an `image_tag` input defaulting to `master`.
+- [x] Create `.gitea/workflows/redeploy-web.yml` with the same trigger/input.
+- [x] Create `.gitea/workflows/redeploy-workers.yml` with the same trigger/input.
+- [x] Each workflow patches the deployment image to `localhost:5000/autoclipr/<service>:${IMAGE_TAG}`, then runs `kubectl -n autoclipr rollout status deployment/<service> --timeout=300s`.
   - Also patches `spec.template.metadata.annotations[autoclipr.com/redeploy-at]` with a UTC timestamp: patching only `:master` reports "(no change)" and never pulls the newly pushed digest.
-- [ ] Verify all three workflows appear with a Run workflow button and that a dispatch succeeds.
-- [ ] Verify rollback: dispatch a run using an older SHA tag and confirm the deployment picks it up.
+- [x] Verify all three workflows appear with a Run workflow button and that a dispatch succeeds.
+  - All three are active in Gitea; the workflow-specific Actions pages show "Run Workflow". Dispatches with `image_tag=96bf8c4` succeeded (runs 98-100), recreated all three pods, and their image IDs matched the registry digests for that tag.
+- [x] Verify rollback: dispatch a run using an older SHA tag and confirm the deployment picks it up.
+  - Run 101 deployed `api:f397153`; the new pod ran `sha256:2cc596f9...` (the older tag's digest). Run 102 restored `api:master` to `sha256:1292f53b...`.
 
 Reference step for one service (repeat with the service name changed):
 
