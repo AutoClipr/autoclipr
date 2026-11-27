@@ -75,14 +75,17 @@ limit (three concurrent kaniko builds already caused a Pending workers pod).
 
 ## 5. Automated build workflow
 
-- [ ] Create `.gitea/workflows/build.yml` triggered by `push` to `master`.
-- [ ] Set `concurrency: group: image-builds, cancel-in-progress: false` so builds never overlap on the single node.
-- [ ] Use a matrix over `api`, `web`, `workers` with `max-parallel: 1`.
-- [ ] Render each manifest from `k8s/app/build/<service>.yaml` with a unique job name including the short SHA, `kubectl apply` it, then `kubectl wait --for=condition=complete job/<name> --timeout=3600s`.
-- [ ] Extend the kaniko args to push both `:<short-sha>` (immutable) and `:master`; keep the deployment on `:master`.
-- [ ] Stream `kubectl logs job/<name>` into the workflow log, then delete the completed Job.
-- [ ] Mark the workflow as failed if any build Job fails.
-- [ ] Test: push a commit and verify the run succeeds, the digest in the registry changes, and no Job is left behind.
+- [x] Create `.gitea/workflows/build.yml` triggered by `push` to `master` (plus `workflow_dispatch` for manual tests).
+  - The pinned runner does not support `builtin:checkout`, so the workflow clones the repo with `GITHUB_TOKEN` via `git`; no Node.js needed.
+  - `kubectl` is downloaded at runtime to `/data/bin/kubectl` (the runner image does not include it).
+- [x] Set `concurrency: group: image-builds, cancel-in-progress: false` so builds never overlap on the single node.
+- [x] Use a matrix over `api`, `web`, `workers` with `max-parallel: 1`.
+- [x] Render each manifest from `k8s/app/build/<service>.yaml` with a unique job name including the short SHA, `kubectl apply` it, then `kubectl wait --for=condition=complete job/<name> --timeout=3600s`.
+- [x] Extend the kaniko args to push both `:<short-sha>` (immutable) and `:master`; keep the deployment on `:master`.
+- [x] Stream `kubectl logs job/<name>` into the workflow log, then delete the completed Job.
+- [x] Mark the workflow as failed if any build Job fails (`set -eu` in each step).
+- [x] Test: push a commit and verify the run succeeds, the digest in the registry changes, and no Job is left behind.
+  - Verified with commit `f397153`: all three matrix jobs succeeded sequentially; registry has tags `master` and `f397153` for `api`, `web`, and `workers`; no Jobs remain in `autoclipr-build`.
 
 Reference shape for the workflow (adjust to Gitea's exact context syntax):
 

@@ -1,0 +1,48 @@
+name: redeploy-web
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Image tag to deploy (e.g. master or a short SHA)'
+        required: true
+        default: master
+        type: string
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  redeploy:
+    runs-on: [self-hosted, k3s]
+    env:
+      KUBECTL: /data/bin/kubectl
+    steps:
+      - name: Install kubectl
+        run: |
+          set -eu
+          mkdir -p /data/bin
+          if [ ! -x "$KUBECTL" ]; then
+            VER=$(wget -q -O - https://dl.k8s.io/release/stable.txt)
+            wget -q -O "$KUBECTL" "https://dl.k8s.io/release/${VER}/bin/linux/amd64/kubectl"
+            chmod +x "$KUBECTL"
+          fi
+          "$KUBECTL" version --client
+
+      - name: Redeploy web
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -eu
+          echo "Current image:"
+          "$KUBECTL" -n autoclipr get deployment web \
+            -o jsonpath='{.spec.template.spec.containers[?(@.name=="web")].image}{"\n"}'
+
+          "$KUBECTL" -n autoclipr patch deployment web \
+            -p "{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"web\",\"image\":\"localhost:5000/autoclipr/web:${IMAGE_TAG}\"}]}}}}"
+
+          "$KUBECTL" -n autoclipr rollout status deployment/web --timeout=300s
+          echo "Deployed image:"
+          "$KUBECTL" -n autoclipr get deployment web \
+            -o jsonpath='{.spec.template.spec.containers[?(@.name=="web")].image}{"\n"}'
