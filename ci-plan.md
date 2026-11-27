@@ -144,9 +144,9 @@ kubectl -n autoclipr rollout status deployment/api --timeout=300s
 - [x] Standardize the registry hostname: use `registry.registry.svc.cluster.local:5000` in both build manifests and deployments.
   - Added the mirror to `k8s/node/registries.yaml` and wrote the matching containerd `hosts.toml` on the node; a canary pod pulled an image by the FQDN before any manifest was changed.
   - Changed `IMAGE_REGISTRY` in all three build Jobs and the image fields in all three Deployments plus the three redeploy workflows. Also moved kaniko to `gcr.io/kaniko-project/executor:latest` per the "latest tags" instruction.
-  - Pending final verification: a fresh pipeline build and a redeploy of all three services with the FQDN.
+  - Verified: commit `84510b0` produced a successful build with kaniko `latest` pushing to the FQDN; all three tags were written. Redeploy runs 103-105 moved all three Deployments to the FQDN, and their pod image IDs matched the registry digests for `84510b0`.
 - [x] Change `workers` from `Recreate` to `RollingUpdate` (`maxUnavailable: 0`, `maxSurge: 1`) to avoid a brief outage on redeploy.
-  - Updated `k8s/app/workers.yaml` and patched the live Deployment; `kubectl` reports `RollingUpdate maxUnavailable=0 maxSurge=1`.
+  - Updated `k8s/app/workers.yaml` and patched the live Deployment; `kubectl` reports `RollingUpdate maxUnavailable=0 maxSurge=1`. Verified during the FQDN redeploy: the new pod was Ready before the old one was terminated.
 - [x] Keep `gitea-clone-token`, `registry-pull`, and `web-build-env` only as Secrets in `autoclipr-build`; never put their values in workflow files or this repo.
   - All three exist in `autoclipr-build`. `registry-pull` also remains in `autoclipr` because kubelet needs it for `imagePullSecrets`, but it contains no credentials (empty `auths`). Verified the two `gitea-clone-token` copies had the same hash, then deleted the unused copy from `autoclipr` (no workload referenced it). Only `.env.example` files are tracked; real values live in gitignored Secrets/.env.
 - [x] Add registry authentication before exposing the registry outside the cluster; update kaniko's `config.json` and deployment `imagePullSecrets` at the same time.
