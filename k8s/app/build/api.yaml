@@ -64,10 +64,13 @@ spec:
               value: autoclipr
             - name: IMAGE_TAG
               value: master
+            - name: IMAGE_SHA
+              value: master
           args:
             - --context=dir:///workspace
             - --dockerfile=/workspace/apps/api/Dockerfile
             - --destination=$(IMAGE_REGISTRY)/$(IMAGE_NAMESPACE)/api:$(IMAGE_TAG)
+            - --destination=$(IMAGE_REGISTRY)/$(IMAGE_NAMESPACE)/api:$(IMAGE_SHA)
             - --insecure
             - --skip-tls-verify
             - --verbosity=info

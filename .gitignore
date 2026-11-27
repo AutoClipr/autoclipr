@@ -76,3 +76,4 @@ k8s/secrets/*.yaml
 !.claude/
 !.devcontainer/
 !.github/
+!.gitea/

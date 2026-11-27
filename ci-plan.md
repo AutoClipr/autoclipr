@@ -1,0 +1,149 @@
+# CI/CD plan — AutoClipr self-hosted Gitea
+
+Checklist for moving the current manual image builds to an automated pipeline with
+three on-demand redeploy buttons. Complete the items in order; each unchecked box is
+still to do.
+
+## Current state
+
+- Gitea 1.24 runs in namespace `gitea` (`k8s/platform/gitea.yaml`), exposed at
+  `https://git.autoclipr.com`, with SQLite on a PVC. Actions are not enabled yet.
+- Registry is a plain Docker distribution Service in namespace `registry`
+  (`10.43.182.184:5000`), ClusterIP only, no auth. Deployments reference it as
+  `localhost:5000` via the node's containerd mirror.
+- Kaniko build manifests live in `k8s/app/build/` (`api.yaml`, `web.yaml`,
+  `workers.yaml`, `namespace.yaml`) and push to `:master`. They clone
+  `git.autoclipr.com` using the `gitea-clone-token` Secret in `autoclipr-build`.
+- Deployments `api`, `web`, `workers` are in namespace `autoclipr` with
+  `imagePullPolicy: Always`. `api`/`web` use `RollingUpdate`; `workers` uses `Recreate`.
+- Use kubeconfig `.kube/autoclipr-prod.yaml` (gitignored, identical to
+  `~/.kube/k3s-vps.yaml`) for all `kubectl` commands.
+
+## Target flow
+
+```
+push to master
+  -> Gitea Actions workflow (build.yml)
+  -> kubectl creates a kaniko Job in autoclipr-build and waits for it
+  -> image pushed to registry with an immutable SHA tag and the :master tag
+
+click "Run workflow" (one button per service)
+  -> kubectl patches the deployment image in autoclipr
+  -> kubectl rollout status waits until the new pod is healthy
+```
+
+Why this design: Gitea Actions is native to Gitea 1.24 and gives us the manual
+"Run workflow" button for free; reusing the existing kaniko Jobs avoids privileged
+Docker-in-Docker on the runner; serialized builds avoid the single node's memory
+limit (three concurrent kaniko builds already caused a Pending workers pod).
+
+---
+
+## 1. Enable Gitea Actions
+
+- [x] Add `GITEA__actions__ENABLED=true` to the Gitea container `env` in `k8s/platform/gitea.yaml`.
+- [x] Apply the manifest: `KUBECONFIG=.kube/autoclipr-prod.yaml kubectl apply -f k8s/platform/gitea.yaml`.
+  - Applied with `-l app=gitea` to avoid a pre-existing PVC drift (`storageClassName: longhorn` exists live but is missing from the manifest).
+- [x] Confirm the Gitea pod restarts and is Ready; verify the **Actions** tab appears in the web UI.
+  - Pod `gitea-69d86b695b-fnfdk` is Running 1/1; logs show Actions storage initialised at `/data/gitea/actions_log` and `/data/gitea/actions_artifacts`.
+
+## 2. Prepare the runner registration
+
+- [x] In Gitea: **Site Administration -> Actions -> Runners**, create a registration token. Store it in a password manager, never in a tracked file.
+  - Done via the repo API (`POST /api/v1/repos/Autoclipr/autoclipr/actions/runners/registration-token`) using the existing Gitea account; token was passed via stdin and never printed or written to a tracked file.
+- [x] Generate the runner config once with `act_runner generate-config > config.yaml`.
+  - Generated with `gitea/act_runner:latest` in a throwaway pod; labels set to `self-hosted:host`, `k3s:host`, `kaniko:host`, cache disabled, `runner.file` set to `/data/.runner`.
+- [x] Store the registration token as a Kubernetes Secret in `gitea` (key `token` in `act-runner-registration`). Registration itself happens when the runner Deployment starts in step 3.
+- [x] Create a Kubernetes Secret in `gitea` holding the config file as key `config.yaml` (`act-runner-config`). Temporary pods and local temp files were deleted.
+
+## 3. Deploy the act_runner
+
+- [x] Add `k8s/platform/act-runner.yaml`: a Deployment using `gitea/act_runner:latest` (per instruction to use latest tags; runner releases are `0.x`, not `1.x`), ServiceAccount `ci-runner`, config mounted read-only at `/config.yaml`, started via the image entrypoint with `CONFIG_FILE=/config.yaml`.
+  - Added a 1Gi PVC `act-runner-data` mounted at `/data` so `/data/.runner` survives restarts.
+  - Registration token was used once at startup; after confirming registration, the token env var and `act-runner-registration` Secret were removed.
+- [x] Apply it with the kubeconfig above and confirm the pod is Running.
+- [x] Confirm the runner shows as **online** in Gitea's runner list with labels `self-hosted, k3s, kaniko` (`autoclipr-k3s-runner`).
+
+## 4. Least-privilege RBAC for the runner
+
+- [x] Create ServiceAccount `ci-runner` in namespace `gitea`. (Created in step 3 as part of `act-runner.yaml`.)
+- [x] In `autoclipr-build`, create a Role granting: `jobs` (create, get, list, watch, patch, delete), `jobs/status` (get), `pods` (get, list, watch), `pods/log` (get). Bind it to `ci-runner` from namespace `gitea`.
+- [x] In `autoclipr`, create a Role granting: `deployments` (get, list, watch, patch), `replicasets` (get, list, watch), `pods` (get, list, watch). Bind it to `ci-runner` from namespace `gitea`.
+  - Both Roles/RoleBindings live in `k8s/platform/ci-rbac.yaml`.
+- [x] Verify with `kubectl auth can-i` as the ServiceAccount: `create jobs -n autoclipr-build` = yes, `patch deployments -n autoclipr` = yes, `create/delete deployments -n autoclipr` = no, `create jobs -n default` = no.
+- [x] Do **not** mount a kubeconfig or cluster-admin token into the runner. Only the `ci-runner` ServiceAccount token is mounted.
+
+## 5. Automated build workflow
+
+- [ ] Create `.gitea/workflows/build.yml` triggered by `push` to `master`.
+- [ ] Set `concurrency: group: image-builds, cancel-in-progress: false` so builds never overlap on the single node.
+- [ ] Use a matrix over `api`, `web`, `workers` with `max-parallel: 1`.
+- [ ] Render each manifest from `k8s/app/build/<service>.yaml` with a unique job name including the short SHA, `kubectl apply` it, then `kubectl wait --for=condition=complete job/<name> --timeout=3600s`.
+- [ ] Extend the kaniko args to push both `:<short-sha>` (immutable) and `:master`; keep the deployment on `:master`.
+- [ ] Stream `kubectl logs job/<name>` into the workflow log, then delete the completed Job.
+- [ ] Mark the workflow as failed if any build Job fails.
+- [ ] Test: push a commit and verify the run succeeds, the digest in the registry changes, and no Job is left behind.
+
+Reference shape for the workflow (adjust to Gitea's exact context syntax):
+
+```yaml
+name: build-images
+on:
+  push:
+    branches: [master]
+concurrency:
+  group: image-builds
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: [self-hosted, k3s]
+    strategy:
+      max-parallel: 1
+      matrix:
+        service: [api, web, workers]
+    steps:
+      - name: Build ${{ matrix.service }}
+        run: |
+          SHORT=${GITHUB_SHA::7}
+          NAME="build-${{ matrix.service }}-$SHORT"
+          sed "s/name: build-${{ matrix.service }}/name: $NAME/" \
+            k8s/app/build/${{ matrix.service }}.yaml | kubectl apply -f -
+          kubectl -n autoclipr-build wait --for=condition=complete "job/$NAME" --timeout=3600s
+          kubectl -n autoclipr-build logs "job/$NAME"
+          kubectl -n autoclipr-build delete "job/$NAME"
+```
+
+## 6. Three manual redeploy buttons
+
+Each of these gives a separate **Actions -> <name> -> Run workflow** button in Gitea. They do not auto-run on push.
+
+- [ ] Create `.gitea/workflows/redeploy-api.yml` with `on: workflow_dispatch` and an `image_tag` input defaulting to `master`.
+- [ ] Create `.gitea/workflows/redeploy-web.yml` with the same trigger/input.
+- [ ] Create `.gitea/workflows/redeploy-workers.yml` with the same trigger/input.
+- [ ] Each workflow patches the deployment image to `localhost:5000/autoclipr/<service>:${IMAGE_TAG}`, then runs `kubectl -n autoclipr rollout status deployment/<service> --timeout=300s`.
+- [ ] Verify all three workflows appear with a Run workflow button and that a dispatch succeeds.
+- [ ] Verify rollback: dispatch a run using an older SHA tag and confirm the deployment picks it up.
+
+Reference step for one service (repeat with the service name changed):
+
+```sh
+kubectl -n autoclipr patch deployment api \
+  -p "{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"api\",\"image\":\"localhost:5000/autoclipr/api:${IMAGE_TAG}\"}]}}}}"
+kubectl -n autoclipr rollout status deployment/api --timeout=300s
+```
+
+## 7. Cleanups and hardening
+
+- [ ] Standardize the registry hostname: use `registry.registry.svc.cluster.local:5000` in both build manifests and deployments (currently builds use the ClusterIP, deployments use `localhost`).
+- [ ] Consider changing `workers` from `Recreate` to `RollingUpdate` to avoid a brief outage on redeploy.
+- [ ] Keep `gitea-clone-token`, `registry-pull`, and `web-build-env` only as Secrets in `autoclipr-build`; never put their values in workflow files or this repo.
+- [ ] Add registry authentication before exposing the registry outside the cluster; update kaniko's `config.json` and deployment `imagePullSecrets` at the same time.
+- [ ] Avoid third-party GitHub Actions in workflows (e.g. `actions/checkout`); mirror them into Gitea or use shell steps with the provided token.
+
+## 8. Acceptance criteria
+
+- [ ] A push to `master` produces three successful build runs and no leftover Jobs.
+- [ ] The running pod image IDs match the digests pushed by those builds.
+- [ ] Each of the three redeploy buttons works independently and finishes with a healthy rollout.
+- [ ] A redeploy can be pointed at an older SHA tag to roll back.
+- [ ] Two quick pushes do not cause overlapping builds.
