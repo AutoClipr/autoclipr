@@ -1,3 +1,4 @@
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiResponse } from '../../common/api-response';
@@ -13,6 +14,7 @@ export class RetentionController {
   constructor(private readonly service: RetentionService) {}
 
   @Get('preview')
+  @RequirePermissions('operations.view')
   @ApiOperation({
     summary: 'Preview the Starter retention sweep',
     description:

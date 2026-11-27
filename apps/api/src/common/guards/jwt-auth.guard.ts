@@ -17,6 +17,10 @@ import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 export interface AuthUser {
   sub: string;
   email?: string;
+  /** Supabase assurance level: 'aal2' once the session passed 2FA. */
+  aal?: string;
+  /** Token issued-at (seconds), used to honour admin force-logout. */
+  iat?: number;
 }
 
 @Injectable()
@@ -53,6 +57,8 @@ export class JwtAuthGuard implements CanActivate {
     req.user = {
       sub: payload.sub,
       email: typeof payload.email === 'string' ? payload.email : undefined,
+      aal: typeof payload.aal === 'string' ? payload.aal : undefined,
+      iat: typeof payload.iat === 'number' ? payload.iat : undefined,
     };
     return true;
   }

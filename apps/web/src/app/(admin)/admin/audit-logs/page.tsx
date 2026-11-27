@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { AdminActionsLog } from "@/components/admin/admin-actions-log";
 import {
   UserPlus, Video, CreditCard, Share2, Youtube,
   XCircle, CheckCircle2, AlertTriangle, Info,
@@ -132,6 +133,8 @@ export default async function AuditLogsPage({
           ))}
         </div>
       </div>
+
+      <AdminActionsLog />
 
       {!data ? (
         <p className="text-sm text-white/40">Failed to load audit logs.</p>

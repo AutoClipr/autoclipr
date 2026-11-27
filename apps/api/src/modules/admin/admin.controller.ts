@@ -4,6 +4,9 @@ import { ApiResponse } from '../../common/api-response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
 import { AdminService } from './admin.service';
+import { CurrentAdmin } from '../../common/decorators/current-admin.decorator';
+import type { AdminAccess } from '../../common/admin/permissions';
+import { RequireAnyPermission, RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 
 @ApiTags('Admin')
 @ApiBearerAuth('JWT')
@@ -12,13 +15,21 @@ import { AdminService } from './admin.service';
 export class AdminController {
   constructor(private readonly service: AdminService) {}
 
+  /** Shared by most admin pages; money figures are removed for roles without revenue.view. */
   @Get('stats')
-  async stats(@Query('days') days?: string) {
+  @RequireAnyPermission('dashboard.view', 'users.view', 'content.view', 'subscriptions.view', 'revenue.view', 'operations.view', 'affiliates.view', 'analytics.view')
+  async stats(@CurrentAdmin() admin: AdminAccess, @Query('days') days?: string) {
     const data = await this.service.getExecutiveDashboard(days ? parseInt(days, 10) : 30);
-    return ApiResponse.ok(data);
+    if (admin?.permissions.includes('revenue.view')) return ApiResponse.ok(data);
+    const { revenue: _revenue, trends, ...rest } = data;
+    void _revenue;
+    const { revenueRupees: _r, ...otherTrends } = trends;
+    void _r;
+    return ApiResponse.ok({ ...rest, trends: otherTrends, revenue: null });
   }
 
   @Get('audit-logs')
+  @RequirePermissions('audit.view')
   async auditLogs(@Query('limit') limit?: string, @Query('days') days?: string) {
     const data = await this.service.getAuditLogs(
       limit ? parseInt(limit, 10) : 100,
@@ -28,24 +39,28 @@ export class AdminController {
   }
 
   @Get('analytics')
+  @RequirePermissions('analytics.view')
   async analytics(@Query('days') days?: string) {
     const data = await this.service.getAnalytics(days ? parseInt(days, 10) : 30);
     return ApiResponse.ok(data);
   }
 
   @Get('top-creators')
+  @RequirePermissions('analytics.view')
   async topCreators(@Query('limit') limit?: string) {
     const data = await this.service.getTopCreators(limit ? parseInt(limit, 10) : 50);
     return ApiResponse.ok(data);
   }
 
   @Get('clips-by-user')
+  @RequirePermissions('content.view')
   async clipsByUser(@Query('limit') limit?: string) {
     const data = await this.service.getClipsByUser(limit ? parseInt(limit, 10) : 50);
     return ApiResponse.ok(data);
   }
 
   @Get('errors')
+  @RequirePermissions('operations.view')
   async errors(@Query('limit') limit?: string) {
     const data = await this.service.getErrors(limit ? parseInt(limit, 10) : 50);
     return ApiResponse.ok(data);

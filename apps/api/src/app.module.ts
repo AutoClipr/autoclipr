@@ -24,6 +24,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
 import { NewsletterModule } from './modules/newsletter/newsletter.module';
 import { AffiliatesModule } from './modules/affiliates/affiliates.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { AdminTeamModule } from './modules/admin-team/admin-team.module';
 import { RetentionModule } from './modules/retention/retention.module';
 import { CouponsModule } from './modules/coupons/coupons.module';
 import { CampaignsModule } from './modules/campaigns/campaigns.module';
@@ -69,6 +70,7 @@ import { ActionLoggingInterceptor } from './common/interceptors/action-logging.i
     NewsletterModule,
     AffiliatesModule,
     AdminModule,
+    AdminTeamModule,
     RetentionModule,
     CouponsModule,
     CreatorsModule,

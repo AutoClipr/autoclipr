@@ -1,82 +1,85 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { AdminGuard } from './admin.guard';
-import type { AuthUser } from './jwt-auth.guard';
+import { permissionsFor, type AdminAccess, type AdminRole } from '../admin/permissions';
+import {
+  ALLOW_WITHOUT_MFA_KEY, ANY_ADMIN_KEY, ANY_PERMISSION_KEY, PERMISSIONS_KEY,
+} from '../decorators/require-permissions.decorator';
+
+function admin(role: AdminRole, aal = 'aal1', extras: string[] = []): AdminAccess {
+  return { userId: 'u1', email: 'a@x.com', role, permissions: permissionsFor(role, extras), isOwner: false, memberId: 'm1', aal };
+}
 
 describe('AdminGuard', () => {
+  let meta: Record<string, unknown>;
+  let resolve: jest.Mock;
+  let require2fa: jest.Mock;
   let guard: AdminGuard;
-  const originalAdminEmails = process.env.ADMIN_EMAILS;
+  let req: Record<string, unknown>;
 
-  function buildContext(user: AuthUser | undefined): ExecutionContext {
-    return {
-      switchToHttp: () => ({
-        getRequest: () => ({ user }),
-        getResponse: () => ({}),
-        getNext: () => ({}),
-      }),
-    } as unknown as ExecutionContext;
-  }
+  const ctx = () =>
+    ({ switchToHttp: () => ({ getRequest: () => req }), getHandler: () => 'h', getClass: () => 'c' }) as unknown as ExecutionContext;
 
   beforeEach(() => {
-    guard = new AdminGuard();
+    meta = {};
+    resolve = jest.fn();
+    require2fa = jest.fn().mockResolvedValue(false);
+    const reflector = { getAllAndOverride: jest.fn((key: string) => meta[key]) } as unknown as Reflector;
+    guard = new AdminGuard(reflector, { resolve, require2fa } as never);
+    req = { user: { sub: 'u1', email: 'a@x.com' } };
   });
 
-  afterEach(() => {
-    if (originalAdminEmails === undefined) {
-      delete process.env.ADMIN_EMAILS;
-    } else {
-      process.env.ADMIN_EMAILS = originalAdminEmails;
-    }
+  it('rejects non-admins', async () => {
+    resolve.mockResolvedValue(null);
+    await expect(guard.canActivate(ctx())).rejects.toThrow('Admin access required.');
   });
 
-  it('throws ForbiddenException when there is no user on the request', () => {
-    process.env.ADMIN_EMAILS = 'admin@example.com';
-    const ctx = buildContext(undefined);
-
-    expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
-    expect(() => guard.canActivate(ctx)).toThrow('Admin access required.');
+  it('attaches the admin and allows a route the role may use', async () => {
+    const a = admin('support');
+    resolve.mockResolvedValue(a);
+    meta[PERMISSIONS_KEY] = ['users.view'];
+    await expect(guard.canActivate(ctx())).resolves.toBe(true);
+    expect(req.admin).toBe(a);
   });
 
-  it('throws ForbiddenException when the user has no email', () => {
-    process.env.ADMIN_EMAILS = 'admin@example.com';
-    const ctx = buildContext({ sub: 'user-1' });
-
-    expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+  it('rejects a missing permission (all-of)', async () => {
+    resolve.mockResolvedValue(admin('support'));
+    meta[PERMISSIONS_KEY] = ['users.view', 'revenue.view'];
+    await expect(guard.canActivate(ctx())).rejects.toThrow(ForbiddenException);
   });
 
-  it('throws ForbiddenException when ADMIN_EMAILS is unset', () => {
-    delete process.env.ADMIN_EMAILS;
-    const ctx = buildContext({ sub: 'user-1', email: 'admin@example.com' });
-
-    expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+  it('any-of passes with one match and fails with none', async () => {
+    resolve.mockResolvedValue(admin('finance'));
+    meta[ANY_PERMISSION_KEY] = ['users.view', 'revenue.view'];
+    await expect(guard.canActivate(ctx())).resolves.toBe(true);
+    meta[ANY_PERMISSION_KEY] = ['users.view'];
+    await expect(guard.canActivate(ctx())).rejects.toThrow('You do not have permission to do this.');
   });
 
-  it('throws ForbiddenException when the user email is not in the admin list', () => {
-    process.env.ADMIN_EMAILS = 'admin@example.com,root@example.com';
-    const ctx = buildContext({ sub: 'user-1', email: 'nobody@example.com' });
-
-    expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+  it('routes without metadata are super-admin only', async () => {
+    resolve.mockResolvedValue(admin('admin'));
+    await expect(guard.canActivate(ctx())).rejects.toThrow(ForbiddenException);
+    resolve.mockResolvedValue(admin('super_admin'));
+    await expect(guard.canActivate(ctx())).resolves.toBe(true);
   });
 
-  it('returns true when the user email matches an entry in ADMIN_EMAILS', () => {
-    process.env.ADMIN_EMAILS = 'admin@example.com,root@example.com';
-    const ctx = buildContext({ sub: 'user-1', email: 'root@example.com' });
-
-    expect(guard.canActivate(ctx)).toBe(true);
+  it('AnyAdmin lets every role through', async () => {
+    resolve.mockResolvedValue(admin('support'));
+    meta[ANY_ADMIN_KEY] = true;
+    await expect(guard.canActivate(ctx())).resolves.toBe(true);
   });
 
-  it('matches case-insensitively on both sides', () => {
-    process.env.ADMIN_EMAILS = 'Admin@Example.com';
-    const ctx = buildContext({ sub: 'user-1', email: 'ADMIN@EXAMPLE.COM' });
-
-    expect(guard.canActivate(ctx)).toBe(true);
+  it('enforces 2FA when required, except on AllowWithoutMfa routes', async () => {
+    require2fa.mockResolvedValue(true);
+    resolve.mockResolvedValue(admin('super_admin', 'aal1'));
+    await expect(guard.canActivate(ctx())).rejects.toThrow('Two-factor authentication is required');
+    meta[ALLOW_WITHOUT_MFA_KEY] = true;
+    await expect(guard.canActivate(ctx())).resolves.toBe(true);
   });
 
-  it('trims whitespace around entries and ignores empty entries from trailing commas', () => {
-    process.env.ADMIN_EMAILS = ' admin@example.com , , root@example.com ,';
-    const ctxAdmin = buildContext({ sub: 'user-1', email: 'admin@example.com' });
-    const ctxRoot = buildContext({ sub: 'user-2', email: 'root@example.com' });
-
-    expect(guard.canActivate(ctxAdmin)).toBe(true);
-    expect(guard.canActivate(ctxRoot)).toBe(true);
+  it('passes 2FA with an aal2 session', async () => {
+    require2fa.mockResolvedValue(true);
+    resolve.mockResolvedValue(admin('super_admin', 'aal2'));
+    await expect(guard.canActivate(ctx())).resolves.toBe(true);
   });
 });

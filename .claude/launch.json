@@ -4,14 +4,42 @@
     {
       "name": "web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:web"],
+      "runtimeArgs": [
+        "run",
+        "dev:web"
+      ],
       "port": 3000
     },
     {
       "name": "api",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:api"],
+      "runtimeArgs": [
+        "run",
+        "dev:api"
+      ],
       "port": 8080
+    },
+    {
+      "name": "api-8081",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "PORT=8081",
+        "npm",
+        "run",
+        "dev:api"
+      ],
+      "port": 8081
+    },
+    {
+      "name": "web-api8081",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "NEXT_PUBLIC_API_URL=http://localhost:8081",
+        "npm",
+        "run",
+        "dev:web"
+      ],
+      "port": 3000
     }
   ]
 }

@@ -18,9 +18,19 @@ describe('AdminController', () => {
     it('returns the executive dashboard wrapped in ApiResponse', async () => {
       const service = makeService();
       const controller = new AdminController(service);
-      const result = await controller.stats();
-      expect(service.getExecutiveDashboard).toHaveBeenCalled();
+      const result = await controller.stats({ permissions: ['revenue.view'] } as never);
+      expect(service.getExecutiveDashboard).toHaveBeenCalledWith(30);
       expect(result).toEqual({ success: true, data: { ok: true }, meta: undefined });
+    });
+
+    it('removes revenue figures for admins without revenue.view', async () => {
+      const service = makeService({
+        getExecutiveDashboard: jest.fn().mockResolvedValue({ users: 1, revenue: { mrrRupees: 5 }, trends: { revenueRupees: 1, clips: 2 } }),
+      });
+      const controller = new AdminController(service);
+      const result = await controller.stats({ permissions: ['users.view'] } as never, '7');
+      expect(service.getExecutiveDashboard).toHaveBeenCalledWith(7);
+      expect(result.data).toEqual({ users: 1, revenue: null, trends: { clips: 2 } });
     });
   });
 

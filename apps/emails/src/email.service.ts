@@ -17,6 +17,7 @@ import { feedbackConfirmationTemplate, type FeedbackConfirmationVars } from './t
 import { contactConfirmationTemplate, type ContactConfirmationVars } from './templates/contact-confirmation';
 import { accountDeletedTemplate, type AccountDeletedVars } from './templates/account-deleted';
 import { platformConnectedTemplate, type PlatformConnectedVars } from './templates/platform-connected';
+import { adminInvitationTemplate, type AdminInvitationVars } from './templates/admin-invitation';
 import { affiliateApplicationTemplate, affiliateInquiryTemplate } from './templates/affiliate-application';
 import { videoRetentionWarningTemplate, type VideoRetentionWarningVars } from './templates/video-retention-warning';
 import { weekendOfferTemplate, type WeekendOfferVars } from './templates/weekend-offer';
@@ -354,6 +355,12 @@ export class EmailService {
       appUrl: this.config.appUrl,
       supportEmail: this.config.supportEmail,
     });
+    await this.sendSafe({ to, subject, html, text, from: this.fromField() });
+  }
+
+  /** Admin team invitation with a single-use, 24-hour accept link. */
+  async sendAdminInvitation(to: string, vars: Omit<AdminInvitationVars, 'supportEmail'>): Promise<void> {
+    const { subject, html, text } = adminInvitationTemplate({ ...vars, supportEmail: this.config.supportEmail });
     await this.sendSafe({ to, subject, html, text, from: this.fromField() });
   }
 

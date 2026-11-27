@@ -1,3 +1,4 @@
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { Body, Controller, Get, Headers, Param, Post, Query, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { Response } from 'express';
@@ -13,6 +14,7 @@ import { CampaignsService } from './campaigns.service';
 @ApiBearerAuth('JWT')
 @Controller('admin/campaigns')
 @UseGuards(JwtAuthGuard, AdminGuard)
+@RequirePermissions('campaigns.manage')
 export class AdminCampaignsController {
   constructor(private readonly service: CampaignsService) {}
 

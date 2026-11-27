@@ -6,6 +6,7 @@ import request from 'supertest';
 import { AdminController } from '../src/modules/admin/admin.controller';
 import { AdminService } from '../src/modules/admin/admin.service';
 import { AdminGuard } from '../src/common/guards/admin.guard';
+import { AdminAccessService } from '../src/modules/admin-team/admin-access.service';
 import { JwtAuthGuard } from '../src/common/guards/jwt-auth.guard';
 import { makeStubConfigService, signTestToken } from './jwt-test-helper';
 
@@ -32,6 +33,14 @@ describe('AdminController (e2e)', () => {
         { provide: AdminService, useValue: adminService },
         JwtAuthGuard,
         AdminGuard,
+        {
+          provide: AdminAccessService,
+          useValue: new AdminAccessService({
+            findLiveByUser: async () => null,
+            getRequire2fa: async () => false,
+            touchLastActive: async () => undefined,
+          } as never),
+        },
         Reflector,
         { provide: ConfigService, useValue: makeStubConfigService() },
       ],

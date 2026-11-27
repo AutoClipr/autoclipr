@@ -23,6 +23,7 @@ const CHAIN_METHODS = [
   'delete',
   'eq',
   'neq',
+  'or',
   'in',
   'order',
   'limit',

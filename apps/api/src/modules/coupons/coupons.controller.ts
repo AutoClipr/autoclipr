@@ -1,3 +1,4 @@
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -76,6 +77,7 @@ export class CouponsController {
 @ApiBearerAuth('JWT')
 @Controller('admin/coupons')
 @UseGuards(JwtAuthGuard, AdminGuard)
+@RequirePermissions('coupons.manage')
 export class AdminCouponsController {
   constructor(private readonly service: CouponsService) {}
 

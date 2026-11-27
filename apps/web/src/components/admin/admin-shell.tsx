@@ -1,16 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Bell, ChevronDown, CornerDownLeft, LogOut, Menu, Moon, Search, Settings, Sun, ArrowLeft } from "lucide-react";
+import { Bell, ChevronDown, CornerDownLeft, KeyRound, Lock, LogOut, Menu, Moon, Search, ShieldAlert, Sun, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { AdminSidebar } from "./admin-sidebar";
-import { ADMIN_NAV } from "./admin-nav";
+import { navFor, navItemFor } from "./admin-nav";
+import { AdminMeProvider, can, type AdminMe } from "./admin-context";
 import { cn } from "@/lib/utils";
 
 const initials = (email: string) => email.split("@")[0].slice(0, 2).toUpperCase();
+
+/** Pages every admin may open, even before 2FA (so they can set it up). */
+const ALWAYS_OPEN = ["/admin/security"];
 
 function read(key: string) {
   try {
@@ -28,7 +32,22 @@ function write(key: string, v: string) {
 }
 
 /** Admin chrome: sidebar, top bar, ⌘K command palette and page area. */
-export function AdminShell({ children, userEmail = "" }: { children: React.ReactNode; userEmail?: string }) {
+export function AdminShell({ children, me }: { children: React.ReactNode; me: AdminMe }) {
+  const userEmail = me.email;
+  const pathname = usePathname();
+  const router = useRouter();
+  const nav = useMemo(() => navFor(me.permissions), [me.permissions]);
+  const item = navItemFor(pathname);
+  const alwaysOpen = ALWAYS_OPEN.some((p) => pathname.startsWith(p));
+  const needsMfa = me.require2fa && me.aal !== "aal2" && !alwaysOpen;
+  const allowed = alwaysOpen || can(me, item?.perm);
+  const firstAllowed = nav[0]?.items[0]?.href ?? "/admin/security";
+
+  // Land on the first page this role can use instead of a "no access" screen.
+  useEffect(() => {
+    if (!needsMfa && !allowed && pathname === "/admin" && firstAllowed !== "/admin") router.replace(firstAllowed);
+  }, [needsMfa, allowed, pathname, firstAllowed, router]);
+
   const [dark, setDark] = useState(true);
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -66,7 +85,7 @@ export function AdminShell({ children, userEmail = "" }: { children: React.React
   return (
     // Light mode keeps the existing inverted-palette approach used across admin pages.
     <div className={cn("min-h-screen bg-[#0B1120] text-[#F8FAFC]", !dark && "[&_*]:![filter:invert(1)_hue-rotate(180deg)]")}>
-      <AdminSidebar open={drawer} onClose={() => setDrawer(false)} collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
+      <AdminSidebar nav={nav} open={drawer} onClose={() => setDrawer(false)} collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
 
       <div className={cn("transition-[margin] duration-200", collapsed ? "lg:ml-[72px]" : "lg:ml-[248px]")}>
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-[#263449] bg-[#0B1120]/85 px-4 backdrop-blur-xl sm:px-6">
@@ -92,19 +111,25 @@ export function AdminShell({ children, userEmail = "" }: { children: React.React
               <Bell className="h-[17px] w-[17px]" />
             </Link>
             <span className="mx-1 h-6 w-px bg-[#263449]" aria-hidden />
-            <ProfileMenu email={userEmail} />
+            <ProfileMenu email={userEmail} roleLabel={me.roleLabel} />
           </div>
         </header>
 
-        <main className="min-h-[calc(100vh-64px)] p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="min-h-[calc(100vh-64px)] p-4 sm:p-6 lg:p-8">
+          <AdminMeProvider me={me}>
+            {needsMfa ? <Gate icon={ShieldAlert} title="Set up two-factor authentication" text="Two-factor authentication is required for admin access. Set it up (or verify your code) to continue." href="/admin/security" cta="Go to Security" />
+              : !allowed ? <Gate icon={Lock} title="You don't have access to this page" text={`Your role (${me.roleLabel}) doesn't include this area. Ask a Super Admin if you need it.`} href={firstAllowed} cta="Go to an allowed page" />
+              : children}
+          </AdminMeProvider>
+        </main>
       </div>
 
-      {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      {palette && <CommandPalette nav={nav} onClose={() => setPalette(false)} />}
     </div>
   );
 }
 
-function ProfileMenu({ email }: { email: string }) {
+function ProfileMenu({ email, roleLabel }: { email: string; roleLabel: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -135,7 +160,7 @@ function ProfileMenu({ email }: { email: string }) {
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#54D045]/15 text-[11px] font-bold text-[#8fe383] ring-1 ring-[#54D045]/30">{initials(email)}</span>
         <span className="hidden text-left sm:block">
           <span className="block max-w-[140px] truncate text-[13px] font-medium leading-none text-[#F8FAFC]">{email.split("@")[0]}</span>
-          <span className="mt-1 block text-[10px] text-[#94A3B8]">Administrator</span>
+          <span className="mt-1 block text-[10px] text-[#94A3B8]">{roleLabel}</span>
         </span>
         <ChevronDown className="hidden h-3.5 w-3.5 text-[#64748B] sm:block" />
       </button>
@@ -143,7 +168,7 @@ function ProfileMenu({ email }: { email: string }) {
         <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-xl border border-[#263449] bg-[#141F30] p-1 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.8)]">
           <p className="truncate px-3 py-2 text-xs text-[#94A3B8]">{email}</p>
           <div className="my-1 h-px bg-[#263449]" />
-          <Link role="menuitem" href="/admin/settings" onClick={() => setOpen(false)} className="flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm text-[#F8FAFC] hover:bg-white/[0.05]"><Settings className="h-4 w-4 text-[#94A3B8]" /> Settings</Link>
+          <Link role="menuitem" href="/admin/security" onClick={() => setOpen(false)} className="flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm text-[#F8FAFC] hover:bg-white/[0.05]"><KeyRound className="h-4 w-4 text-[#94A3B8]" /> Security &amp; 2FA</Link>
           <Link role="menuitem" href="/dashboard" onClick={() => setOpen(false)} className="flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm text-[#F8FAFC] hover:bg-white/[0.05]"><ArrowLeft className="h-4 w-4 text-[#94A3B8]" /> Back to app</Link>
           <button role="menuitem" type="button" onClick={() => void signOut()} className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-sm text-[#F87171] hover:bg-[#F87171]/10"><LogOut className="h-4 w-4" /> Sign out</button>
         </div>
@@ -153,20 +178,20 @@ function ProfileMenu({ email }: { email: string }) {
 }
 
 /** ⌘K: jump to any admin page or quick action. */
-function CommandPalette({ onClose }: { onClose: () => void }) {
+function CommandPalette({ nav, onClose }: { nav: ReturnType<typeof navFor>; onClose: () => void }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [i, setI] = useState(0);
   const items = useMemo(() => {
     const all = [
-      ...ADMIN_NAV.flatMap((g) => g.items.map((it) => ({ ...it, group: g.label }))),
+      ...nav.flatMap((g) => g.items.map((it) => ({ ...it, group: g.label }))),
       { href: "/admin?days=7", icon: Search, label: "Dashboard: last 7 days", group: "Quick actions", keywords: "week" },
       { href: "/admin?days=90", icon: Search, label: "Dashboard: last 90 days", group: "Quick actions", keywords: "quarter" },
       { href: "/dashboard", icon: ArrowLeft, label: "Back to app", group: "Quick actions", keywords: "exit user" },
     ];
     const s = q.trim().toLowerCase();
     return s ? all.filter((x) => `${x.label} ${x.group} ${x.keywords ?? ""}`.toLowerCase().includes(s)) : all;
-  }, [q]);
+  }, [q, nav]);
 
   useEffect(() => setI(0), [q]);
   useEffect(() => {
@@ -216,6 +241,17 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
           {items.length === 0 && <li className="px-3 py-8 text-center text-sm text-[#64748B]">Nothing matches “{q}”.</li>}
         </ul>
       </div>
+    </div>
+  );
+}
+
+function Gate({ icon: Icon, title, text, href, cta }: { icon: React.ElementType; title: string; text: string; href: string; cta: string }) {
+  return (
+    <div className="mx-auto mt-16 max-w-md rounded-2xl border border-[#263449] bg-[#141F30] p-8 text-center">
+      <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#1A2739] text-[#94A3B8]"><Icon className="h-6 w-6" /></span>
+      <h1 className="mt-4 text-lg font-semibold text-[#F8FAFC]">{title}</h1>
+      <p className="mt-2 text-sm text-[#94A3B8]">{text}</p>
+      <Link href={href} className="mt-6 inline-flex h-10 items-center rounded-lg bg-[#54D045] px-4 text-sm font-semibold text-[#0B1120] hover:bg-[#62dc52]">{cta}</Link>
     </div>
   );
 }

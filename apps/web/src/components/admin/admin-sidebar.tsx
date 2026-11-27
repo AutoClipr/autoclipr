@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeft, ChevronsLeft, Zap } from "lucide-react";
-import { ADMIN_NAV, isActivePath } from "./admin-nav";
+import { isActivePath, type AdminNavGroup } from "./admin-nav";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,8 +11,9 @@ import { cn } from "@/lib/utils";
  * into tooltips). Mobile: slide-over drawer.
  */
 export function AdminSidebar({
-  open, onClose, collapsed, onToggleCollapsed,
+  nav, open, onClose, collapsed, onToggleCollapsed,
 }: {
+  nav: AdminNavGroup[];
   open: boolean;
   onClose: () => void;
   collapsed: boolean;
@@ -45,7 +46,7 @@ export function AdminSidebar({
 
         {/* Groups */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 [scrollbar-width:none]">
-          {ADMIN_NAV.map((group) => (
+          {nav.map((group) => (
             <div key={group.label} className="mb-5">
               <p className={cn("mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B]", collapsed && "lg:sr-only")}>{group.label}</p>
               {collapsed && <div className="mx-auto mb-2 hidden h-px w-6 bg-[#263449] lg:block" aria-hidden />}
