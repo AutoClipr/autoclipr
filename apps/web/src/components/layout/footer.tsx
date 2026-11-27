@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Youtube, Instagram, Linkedin } from "lucide-react";
+import { Facebook, Youtube, Instagram, Linkedin } from "lucide-react";
 import { XLogo } from "@/components/landing/feature-showcase";
 import { LogoIcon } from "@/components/ui/logo-icon";
 import { NewsletterSignup } from "@/components/layout/newsletter-signup";
@@ -75,11 +75,12 @@ function RedditIcon({ className }: { className?: string }) {
 }
 
 const socials = [
-  { href: "https://x.com/autocliprai", icon: XLogo, label: "X (Twitter)" },
-  { href: "https://www.instagram.com/autoclipr.ai/", icon: Instagram, label: "Instagram" },
-  { href: "https://youtube.com/@autoclipr", icon: Youtube, label: "YouTube" },
+  { href: "https://x.com/AutocliprX", icon: XLogo, label: "X (Twitter)" },
+  { href: "https://www.instagram.com/autoclipr_official/", icon: Instagram, label: "Instagram" },
+  { href: "https://www.youtube.com/@AutoCliprOfficial", icon: Youtube, label: "YouTube" },
+  { href: "https://www.facebook.com/profile.php?id=61596766149481", icon: Facebook, label: "Facebook" },
   { href: "https://www.linkedin.com/in/autoclipr-ai/", icon: Linkedin, label: "LinkedIn" },
-  { href: "https://www.reddit.com/user/autoClipr/", icon: RedditIcon, label: "Reddit" },
+  { href: "https://www.reddit.com/user/AutocliprOfficial/", icon: RedditIcon, label: "Reddit" },
 ];
 
 /**
@@ -93,6 +94,8 @@ const SOCIAL_STYLE: Record<string, string> = {
     "text-pink-400 bg-pink-500/10 ring-pink-500/25 hover:bg-gradient-to-br hover:from-fuchsia-500 hover:via-pink-500 hover:to-orange-400 hover:text-white hover:shadow-[0_8px_24px_-4px_rgba(236,72,153,0.6)]",
   YouTube:
     "text-red-500 bg-red-500/10 ring-red-500/25 hover:bg-red-600 hover:text-white hover:shadow-[0_8px_24px_-4px_rgba(220,38,38,0.6)]",
+  Facebook:
+    "text-blue-500 bg-blue-500/10 ring-blue-500/25 hover:bg-blue-600 hover:text-white hover:shadow-[0_8px_24px_-4px_rgba(37,99,235,0.6)]",
   LinkedIn:
     "text-sky-400 bg-sky-500/10 ring-sky-500/25 hover:bg-sky-600 hover:text-white hover:shadow-[0_8px_24px_-4px_rgba(2,132,199,0.6)]",
   Reddit:

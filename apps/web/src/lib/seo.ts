@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { KEYWORD_GROUPS } from "./seo-keywords";
 
 export const SITE_NAME = "AutoClipr";
 export const SITE_TAGLINE = "AI Video Clipping Platform";
@@ -8,11 +9,12 @@ export const SITE_URL =
 
 /** Official profiles, used for Organization `sameAs` structured data. */
 export const SOCIAL_PROFILES = [
-  "https://x.com/autocliprai",
-  "https://www.instagram.com/autoclipr.ai/",
-  "https://youtube.com/@autoclipr",
+  "https://x.com/AutocliprX",
+  "https://www.instagram.com/autoclipr_official/",
+  "https://www.youtube.com/@AutoCliprOfficial",
+  "https://www.facebook.com/profile.php?id=61596766149481",
   "https://www.linkedin.com/in/autoclipr-ai/",
-  "https://www.reddit.com/user/autoClipr/",
+  "https://www.reddit.com/user/AutocliprOfficial/",
 ];
 
 export const OG_IMAGE_PATH = "/opengraph-image";
@@ -21,7 +23,7 @@ export const OG_IMAGE_ALT = `${SITE_NAME} — Turn long videos into viral shorts
 export const DEFAULT_DESCRIPTION =
   "Turn long YouTube videos and podcasts into viral TikTok, Reels, and Shorts with AI. Auto captions, smart hooks, 9:16 reframing, and scheduled publishing for creators.";
 
-export const DEFAULT_KEYWORDS = [
+const BASE_KEYWORDS = [
   // Core product
   "AutoClipr",
   "clips",
@@ -64,6 +66,12 @@ export const DEFAULT_KEYWORDS = [
   "auto clip generator",
   // Brand spellings and alternatives people search for
   "AutoClippr",
+  "Autoclipr.ai",
+  "Autoclips",
+  "AutoClip.ai",
+  "Autoclipper",
+  "Autoclipper.ai",
+  "AIBase",
   "OpusClip",
   "Vizard",
   "vizard.ai",
@@ -74,9 +82,16 @@ export const DEFAULT_KEYWORDS = [
   "OpenArt",
   "OpenArt AI",
   "ImagineArt",
+  "ElevenLabs",
+  "vidIQ",
   "Picsart",
   "Free AI",
 ];
+
+/** Base list plus the grouped extras, without case-insensitive duplicates. */
+export const DEFAULT_KEYWORDS: string[] = [...BASE_KEYWORDS, ...Object.values(KEYWORD_GROUPS).flat()].filter(
+  (k, i, all) => all.findIndex((x) => x.toLowerCase() === k.toLowerCase()) === i,
+);
 
 type PageSeoOptions = {
   title: string;

@@ -44,7 +44,7 @@ export function baseLayout(content: string, previewText = ''): string {
                 <tr>
                   <td>
                     <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">
-                      <span style="color:#10b981;">Auto</span>Clipr<span style="color:#10b981;">.ai</span>
+                      <span style="color:#10b981;">Auto</span>Clipr
                     </span>
                   </td>
                   <td align="right">
