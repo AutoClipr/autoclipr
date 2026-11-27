@@ -1,0 +1,10 @@
+[Unit]
+Description=Encrypted backup of the k3s datastore and server secrets to homelab S3
+After=postgresql.service k3s.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/k3s-datastore-backup.sh
+User=root
+Group=root

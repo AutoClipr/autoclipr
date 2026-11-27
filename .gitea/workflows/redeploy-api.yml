@@ -1,0 +1,51 @@
+name: redeploy-api
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Image tag to deploy (e.g. master or a short SHA)'
+        required: true
+        default: master
+        type: string
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  redeploy:
+    runs-on: [self-hosted, k3s]
+    env:
+      KUBECTL: /data/bin/kubectl
+    steps:
+      - name: Install kubectl
+        run: |
+          set -eu
+          mkdir -p /data/bin
+          if [ ! -x "$KUBECTL" ]; then
+            VER=$(wget -q -O - https://dl.k8s.io/release/stable.txt)
+            wget -q -O "$KUBECTL" "https://dl.k8s.io/release/${VER}/bin/linux/amd64/kubectl"
+            chmod +x "$KUBECTL"
+          fi
+          "$KUBECTL" version --client
+
+      - name: Redeploy api
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -eu
+          echo "Current image:"
+          "$KUBECTL" -n autoclipr get deployment api \
+            -o jsonpath='{.spec.template.spec.containers[?(@.name=="api")].image}{"\n"}'
+
+          # The image string may be unchanged (:master); the annotation forces a
+          # new pod so the currently pushed digest is actually pulled.
+          STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+          "$KUBECTL" -n autoclipr patch deployment api \
+            -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"autoclipr.com/redeploy-at\":\"${STAMP}\"}},\"spec\":{\"containers\":[{\"name\":\"api\",\"image\":\"registry.registry.svc.cluster.local:5000/autoclipr/api:${IMAGE_TAG}\"}]}}}}"
+
+          "$KUBECTL" -n autoclipr rollout status deployment/api --timeout=300s
+          echo "Deployed image:"
+          "$KUBECTL" -n autoclipr get deployment api \
+            -o jsonpath='{.spec.template.spec.containers[?(@.name=="api")].image}{"\n"}'

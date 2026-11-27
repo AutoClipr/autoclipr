@@ -9,6 +9,10 @@ dist/
 build/
 *.exe
 
+# Kubernetes build-job manifests are source, not build output
+!k8s/app/build/
+!k8s/app/build/*.yaml
+
 # Go
 apps/api/bin/
 apps/workers/bin/
@@ -44,3 +48,32 @@ coverage/
 
 # TypeScript incremental build cache — machine-local, rewritten on every tsc run.
 *.tsbuildinfo
+
+# Local-only secrets
+secrets
+
+# Filled-in app secrets (real values; never commit)
+k8s/app/secret.yaml
+
+# Private Claude context (SSH details, etc.)
+CLAUDE.local.md
+
+# Local kubeconfig for the k3s cluster (contains credentials; never commit)
+.kube/
+
+# Local RustFS credentials (real values; never commit)
+k8s/rustfs-credentials.yaml
+
+# Filled secret copies (real values; never commit). Only the *.example.yaml templates are tracked.
+k8s/secrets/*.yaml
+!k8s/secrets/*.example.yaml
+
+# Ignore every dotfile and dot-directory at any depth (secrets, local config, tool state).
+.*
+# Exceptions: dotfiles that belong in the repo.
+!.gitignore
+!.env.example
+!.claude/
+!.devcontainer/
+!.github/
+!.gitea/

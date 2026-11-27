@@ -1,0 +1,84 @@
+# Gitea Actions runner for AutoClipr.
+# Scoped to the Autoclipr/autoclipr repository via the repo-level registration
+# token in Secret act-runner-registration. Jobs run in "host" mode inside the
+# runner container (no Docker socket); workflows use kubectl against the
+# ServiceAccount ci-runner, whose RBAC lives in k8s/platform/ci-rbac.yaml.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: act-runner-data
+  namespace: gitea
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ci-runner
+  namespace: gitea
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: act-runner
+  namespace: gitea
+  labels:
+    app: act-runner
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: act-runner
+  template:
+    metadata:
+      labels:
+        app: act-runner
+    spec:
+      serviceAccountName: ci-runner
+      automountServiceAccountToken: true
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+      - name: act-runner
+        image: gitea/act_runner:latest
+        imagePullPolicy: Always
+        env:
+        - name: HOME
+          value: /data
+        - name: CONFIG_FILE
+          value: /config.yaml
+        - name: GITEA_INSTANCE_URL
+          value: https://git.autoclipr.com/
+        - name: GITEA_RUNNER_NAME
+          value: autoclipr-k3s-runner
+        - name: GITEA_RUNNER_LABELS
+          value: self-hosted:host,k3s:host,kaniko:host
+        volumeMounts:
+        - name: config
+          mountPath: /config.yaml
+          subPath: config.yaml
+          readOnly: true
+        - name: data
+          mountPath: /data
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 1Gi
+      volumes:
+      - name: config
+        secret:
+          secretName: act-runner-config
+      - name: data
+        persistentVolumeClaim:
+          claimName: act-runner-data

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the k3s datastore backup every 6 hours (UTC)
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:00:00 UTC
+Persistent=true
+Unit=k3s-datastore-backup.service
+
+[Install]
+WantedBy=timers.target

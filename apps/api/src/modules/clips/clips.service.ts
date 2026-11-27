@@ -48,7 +48,7 @@ export class ClipsService {
       candidates.add(this.storage.clipThumbPath(clip.storage_path));
     }
 
-    const fromStoredUrl = this.storage.parseObjectPathFromUrl(
+    const fromStoredUrl = this.storage.objectPathFrom(
       clip.thumbnail_url,
       bucket,
     );
@@ -77,20 +77,25 @@ export class ClipsService {
   }
 
   private async enrichClip(clip: Clip): Promise<EnrichedClip> {
-    if (clip.status !== 'completed' || !clip.storage_path) {
-      return { ...clip, download_url: null, thumbnail_url: clip.thumbnail_url };
-    }
-
     const bucket = this.clipsBucket();
+
+    if (clip.status !== 'completed' || !clip.storage_path) {
+      const [thumbnail_url, subtitle_url] = await Promise.all([
+        this.storage.signedUrlFor(clip.thumbnail_url, bucket),
+        this.storage.signedUrlFor(clip.subtitle_url, bucket),
+      ]);
+      return { ...clip, download_url: null, thumbnail_url, subtitle_url };
+    }
 
     // Independent Storage calls — awaiting them in sequence doubled the
     // latency of every clip in a listing for no reason.
-    const [download_url, thumbnail_url] = await Promise.all([
+    const [download_url, thumbnail_url, subtitle_url] = await Promise.all([
       this.storage.createSignedDownloadUrl(bucket, clip.storage_path),
       this.resolveThumbnailUrl(clip),
+      this.storage.signedUrlFor(clip.subtitle_url, bucket),
     ]);
 
-    return { ...clip, download_url, thumbnail_url };
+    return { ...clip, download_url, thumbnail_url, subtitle_url };
   }
 
   /** Plan limits for the worker, from the profile tier — never the request. */
@@ -311,10 +316,10 @@ export class ClipsService {
       paths.add(this.storage.clipThumbPath(clip.storage_path));
     }
 
-    const thumbPath = this.storage.parseObjectPathFromUrl(clip.thumbnail_url, bucket);
+    const thumbPath = this.storage.objectPathFrom(clip.thumbnail_url, bucket);
     if (thumbPath) paths.add(thumbPath);
 
-    const subtitlePath = this.storage.parseObjectPathFromUrl(clip.subtitle_url, bucket);
+    const subtitlePath = this.storage.objectPathFrom(clip.subtitle_url, bucket);
     if (subtitlePath) paths.add(subtitlePath);
 
     return [...paths].filter(Boolean);

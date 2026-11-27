@@ -15,6 +15,27 @@ export class StorageService {
     }
   }
 
+  /**
+   * Signed URLs are built on SUPABASE_URL, which is the in-cluster gateway and
+   * is not reachable from browsers. Swap the origin for SUPABASE_PUBLIC_URL.
+   * The path and token are unchanged. Returns the input when unset or invalid.
+   */
+  private toPublicUrl(signedUrl: string): string {
+    const publicUrl = this.config.get<string>('supabasePublicUrl');
+    if (!publicUrl) return signedUrl;
+    try {
+      const target = new URL(publicUrl);
+      const url = new URL(signedUrl);
+      url.protocol = target.protocol;
+      // Set hostname and port separately: setting `host` to a value without a port keeps the old port.
+      url.hostname = target.hostname;
+      url.port = target.port;
+      return url.toString();
+    } catch {
+      return signedUrl;
+    }
+  }
+
   createUploadPath(userId: string, filename: string): string {
     return `${userId}/${Date.now()}_${filename}`;
   }
@@ -26,7 +47,7 @@ export class StorageService {
     const url = this.config.get<string>('supabaseUrl');
     if (!this.client || !url) {
       return {
-        signedUrl: `${url}/storage/v1/object/${bucket}/${objectPath}`,
+        signedUrl: this.toPublicUrl(`${url}/storage/v1/object/${bucket}/${objectPath}`),
         path: objectPath,
       };
     }
@@ -39,7 +60,7 @@ export class StorageService {
       throw new Error(error?.message ?? 'Failed to create signed upload URL');
     }
 
-    return { signedUrl: data.signedUrl, path: objectPath };
+    return { signedUrl: this.toPublicUrl(data.signedUrl), path: objectPath };
   }
 
   clipsBucket(): string {
@@ -93,6 +114,30 @@ export class StorageService {
     return parts.length ? parts.join('/') : null;
   }
 
+  /**
+   * Bucket-relative object path for a stored value. Accepts a plain path (the
+   * current format) or a legacy Storage URL. External http(s) links return null.
+   */
+  objectPathFrom(value: string | null | undefined, bucket: string): string | null {
+    if (!value) return null;
+    if (value.includes('/storage/v1/object/')) {
+      return this.parseObjectPathFromUrl(value, bucket);
+    }
+    if (/^https?:\/\//i.test(value)) return null;
+    return value;
+  }
+
+  /**
+   * Browser-usable value for a stored object: a short-lived signed URL for a
+   * storage object, or the original link when it points outside Supabase.
+   */
+  async signedUrlFor(value: string | null | undefined, bucket: string): Promise<string | null> {
+    if (!value) return null;
+    const path = this.objectPathFrom(value, bucket);
+    if (path) return this.createSignedDownloadUrl(bucket, path);
+    return /^https?:\/\//i.test(value) && !value.includes('/storage/v1/object/') ? value : null;
+  }
+
   async objectExists(bucket: string, objectPath: string): Promise<boolean> {
     if (!this.client || !objectPath) return false;
 
@@ -120,7 +165,7 @@ export class StorageService {
       .createSignedUrl(objectPath, expiresInSeconds);
 
     if (error || !data?.signedUrl) return null;
-    return data.signedUrl;
+    return this.toPublicUrl(data.signedUrl);
   }
 
   async removeObjects(bucket: string, objectPaths: string[]): Promise<void> {

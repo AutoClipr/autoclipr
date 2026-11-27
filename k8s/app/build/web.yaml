@@ -1,0 +1,117 @@
+# Builds the web image inside the cluster. NEXT_PUBLIC_* values are baked into
+# the image at build time, so they must be present here (not just in the
+# runtime secret autoclipr-web-env).
+#
+# Apply manually, watch the Job, then roll out the Deployment.
+#
+# Pushes to the canonical in-cluster registry DNS name. Clone credentials come
+# from the env, not the URL. See k8s/node/registries.yaml for the node-side mirror.
+# Requires these Secrets in namespace "autoclipr-build" (copies, see namespace.yaml):
+#   gitea-clone-token   keys: username, token (Gitea login; read access to Autoclipr/autoclipr)
+#   registry-pull      type: kubernetes.io/dockerconfigjson (empty auths: registry has no auth)
+#   autoclipr-web-env  key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: build-web
+  namespace: autoclipr-build
+  labels:
+    app.kubernetes.io/name: autoclipr
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: autoclipr
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: build-web
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: clone
+          image: alpine/git:latest
+          env:
+            - name: GIT_BRANCH
+              value: master
+            - name: GIT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-clone-token
+                  key: username
+            - name: GIT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-clone-token
+                  key: token
+          command:
+            - sh
+            - -c
+            - |
+              git config --global credential.helper \
+                '!f() { echo username=$GIT_USERNAME; echo password=$GIT_TOKEN; }; f'
+              git clone --depth 1 --branch "$GIT_BRANCH" \
+                "http://gitea.gitea.svc.cluster.local:3000/Autoclipr/autoclipr.git" \
+                /workspace
+              cd /workspace && git rev-parse HEAD
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+      containers:
+        - name: kaniko
+          image: gcr.io/kaniko-project/executor:latest
+          env:
+            - name: IMAGE_REGISTRY
+              value: registry.registry.svc.cluster.local:5000
+            - name: IMAGE_NAMESPACE
+              value: autoclipr
+            - name: IMAGE_TAG
+              value: master
+            - name: IMAGE_SHA
+              value: master
+            - name: NEXT_PUBLIC_APP_URL
+              value: https://autoclipr.com
+            - name: NEXT_PUBLIC_API_URL
+              value: https://api-dev.autoclipr.com
+            - name: NEXT_PUBLIC_SUPABASE_URL
+              value: https://supabase.autoclipr.com
+            - name: NEXT_PUBLIC_SUPABASE_ANON_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: web-build-env
+                  key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+          args:
+            - --context=dir:///workspace/apps/web
+            - --dockerfile=/workspace/apps/web/Dockerfile
+            - --destination=$(IMAGE_REGISTRY)/$(IMAGE_NAMESPACE)/web:$(IMAGE_TAG)
+            - --destination=$(IMAGE_REGISTRY)/$(IMAGE_NAMESPACE)/web:$(IMAGE_SHA)
+            - --insecure
+            - --skip-tls-verify
+            - --verbosity=info
+            - --cache=false
+            - --build-arg=NEXT_PUBLIC_APP_URL=$(NEXT_PUBLIC_APP_URL)
+            - --build-arg=NEXT_PUBLIC_API_URL=$(NEXT_PUBLIC_API_URL)
+            - --build-arg=NEXT_PUBLIC_SUPABASE_URL=$(NEXT_PUBLIC_SUPABASE_URL)
+            - --build-arg=NEXT_PUBLIC_SUPABASE_ANON_KEY=$(NEXT_PUBLIC_SUPABASE_ANON_KEY)
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+            - name: docker-config
+              mountPath: /kaniko/.docker
+          resources:
+            requests:
+              cpu: "1"
+              memory: 4Gi
+            limits:
+              cpu: "3"
+              memory: 8Gi
+      volumes:
+        - name: workspace
+          emptyDir: {}
+        - name: docker-config
+          secret:
+            secretName: registry-pull
+            items:
+              - key: .dockerconfigjson
+                path: config.json

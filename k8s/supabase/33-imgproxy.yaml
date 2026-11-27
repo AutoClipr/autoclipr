@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: imgproxy
+  namespace: supabase
+  labels:
+    app: imgproxy
+spec:
+  type: ClusterIP
+  selector:
+    app: imgproxy
+  ports:
+  - name: http
+    port: 5001
+    targetPort: 5001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: imgproxy
+  namespace: supabase
+  labels:
+    app: imgproxy
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: imgproxy
+  template:
+    metadata:
+      labels:
+        app: imgproxy
+    spec:
+      containers:
+      - name: imgproxy
+        image: darthsim/imgproxy:v4.0.21
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5001
+        env:
+          - name: IMGPROXY_BIND
+            value: ":5001"
+          - name: IMGPROXY_LOCAL_FILESYSTEM_ROOT
+            value: "/"
+          - name: IMGPROXY_USE_ETAG
+            value: "true"
+          - name: IMGPROXY_AUTO_WEBP
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: IMGPROXY_AUTO_WEBP
+          - name: IMGPROXY_MAX_SRC_RESOLUTION
+            value: "16.8"
+        readinessProbe:
+          exec:
+            command: ["imgproxy", "health"]
+          periodSeconds: 10
+          timeoutSeconds: 10
+          failureThreshold: 6
+        livenessProbe:
+          exec:
+            command: ["imgproxy", "health"]
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 6
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 512Mi

@@ -1,0 +1,97 @@
+name: build-images
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: image-builds
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: [self-hosted, k3s]
+    strategy:
+      max-parallel: 1
+      matrix:
+        service: [api, web, workers]
+    env:
+      KUBECTL: /data/bin/kubectl
+      WORKDIR: /data/work/build
+    steps:
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          rm -rf "$WORKDIR"
+          git -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" \
+            clone --depth 1 --branch master \
+            https://git.autoclipr.com/Autoclipr/autoclipr.git "$WORKDIR"
+
+      - name: Install kubectl
+        run: |
+          set -eu
+          mkdir -p /data/bin
+          if [ ! -x "$KUBECTL" ]; then
+            VER=$(wget -q -O - https://dl.k8s.io/release/stable.txt)
+            wget -q -O "$KUBECTL" "https://dl.k8s.io/release/${VER}/bin/linux/amd64/kubectl"
+            chmod +x "$KUBECTL"
+          fi
+          "$KUBECTL" version --client
+
+      - name: Build ${{ matrix.service }}
+        run: |
+          set -eu
+          cd "$WORKDIR"
+          SVC="${{ matrix.service }}"
+          SHORT=$(printf '%s' "$GITHUB_SHA" | cut -c1-7)
+          NAME="build-${SVC}-${SHORT}"
+
+          # Unique Job name so concurrent runs never collide.
+          awk -v name="$NAME" '
+            !done && /^  name: build-/ { sub(/name: .*/, "name: " name); done=1 }
+            { print }
+          ' "k8s/app/build/${SVC}.yaml" > "/tmp/${NAME}.yaml"
+
+          # Push an immutable commit-sha tag alongside :master.
+          awk -v sha="$SHORT" '
+            /name: IMAGE_SHA/ { inblock=1; print; next }
+            inblock && /value:/ { print "              value: " sha; inblock=0; next }
+            { print }
+          ' "/tmp/${NAME}.yaml" > "/tmp/${NAME}.rendered.yaml"
+
+          # kubectl wait --for=condition=complete blocks until timeout when a Job
+          # fails, so poll both conditions and fail fast. One retry handles
+          # transient network errors (e.g. next/font fetching Google Fonts).
+          run_job() {
+            "$KUBECTL" apply -f "/tmp/${NAME}.rendered.yaml"
+            i=0
+            while [ "$i" -lt 360 ]; do
+              succeeded=$("$KUBECTL" -n autoclipr-build get job "$NAME" -o jsonpath='{.status.succeeded}' 2>/dev/null || true)
+              failed=$("$KUBECTL" -n autoclipr-build get job "$NAME" -o jsonpath='{.status.failed}' 2>/dev/null || true)
+              if [ -n "$succeeded" ] && [ "$succeeded" -ge 1 ]; then
+                "$KUBECTL" -n autoclipr-build logs "job/${NAME}"
+                "$KUBECTL" -n autoclipr-build delete "job/${NAME}" --ignore-not-found
+                return 0
+              fi
+              if [ -n "$failed" ] && [ "$failed" -ge 1 ]; then
+                "$KUBECTL" -n autoclipr-build logs "job/${NAME}" || true
+                "$KUBECTL" -n autoclipr-build delete "job/${NAME}" --ignore-not-found
+                return 1
+              fi
+              i=$((i + 1))
+              sleep 10
+            done
+            echo "Timed out waiting for job/${NAME}"
+            "$KUBECTL" -n autoclipr-build logs "job/${NAME}" || true
+            "$KUBECTL" -n autoclipr-build delete "job/${NAME}" --ignore-not-found
+            return 1
+          }
+
+          if ! run_job; then
+            echo "Build failed on first attempt; retrying once"
+            run_job
+          fi
+          rm -f "/tmp/${NAME}.yaml" "/tmp/${NAME}.rendered.yaml"

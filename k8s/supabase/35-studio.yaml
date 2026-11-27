@@ -1,0 +1,168 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: studio
+  namespace: supabase
+  labels:
+    app: studio
+spec:
+  type: ClusterIP
+  selector:
+    app: studio
+  ports:
+  - name: http
+    port: 3000
+    targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: studio
+  namespace: supabase
+  labels:
+    app: studio
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: studio
+  template:
+    metadata:
+      labels:
+        app: studio
+    spec:
+      containers:
+      - name: studio
+        image: supabase/studio:2026.11.02-sha-a05e7ec
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 3000
+        env:
+          - name: HOSTNAME
+            value: "0.0.0.0"
+          - name: STUDIO_PG_META_URL
+            value: "http://meta:8080"
+          - name: POSTGRES_PORT
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: POSTGRES_PORT
+          - name: POSTGRES_HOST
+            value: "db"
+          - name: POSTGRES_DB
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: POSTGRES_DB
+          - name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: POSTGRES_PASSWORD
+          - name: POSTGRES_USER_READ_WRITE
+            value: "postgres"
+          - name: PG_META_CRYPTO_KEY
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: PG_META_CRYPTO_KEY
+          - name: PGRST_DB_SCHEMAS
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: PGRST_DB_SCHEMAS
+          - name: PGRST_DB_MAX_ROWS
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: PGRST_DB_MAX_ROWS
+          - name: PGRST_DB_EXTRA_SEARCH_PATH
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: PGRST_DB_EXTRA_SEARCH_PATH
+          - name: DEFAULT_ORGANIZATION_NAME
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: STUDIO_DEFAULT_ORGANIZATION
+          - name: DEFAULT_PROJECT_NAME
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: STUDIO_DEFAULT_PROJECT
+          - name: OPENAI_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: OPENAI_API_KEY
+          - name: SUPABASE_URL
+            value: "http://api-gw:8000"
+          - name: SUPABASE_PUBLIC_URL
+            valueFrom:
+              configMapKeyRef:
+                name: supabase-config
+                key: SUPABASE_PUBLIC_URL
+          - name: SUPABASE_ANON_KEY
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: ANON_KEY
+          - name: SUPABASE_SERVICE_KEY
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: SERVICE_ROLE_KEY
+          - name: AUTH_JWT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: JWT_SECRET
+          - name: SUPABASE_PUBLISHABLE_KEY
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: SUPABASE_PUBLISHABLE_KEY
+          - name: SUPABASE_SECRET_KEY
+            valueFrom:
+              secretKeyRef:
+                name: supabase-secrets
+                key: SUPABASE_SECRET_KEY
+          - name: ENABLED_FEATURES_LOGS_ALL
+            value: "false"
+          - name: SNIPPETS_MANAGEMENT_FOLDER
+            value: "/app/snippets"
+          - name: EDGE_FUNCTIONS_MANAGEMENT_FOLDER
+            value: "/app/edge-functions"
+        readinessProbe: &probe_3000
+          httpGet:
+            path: /api/platform/profile
+            port: 3000
+          periodSeconds: 10
+          timeoutSeconds: 10
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /api/platform/profile
+            port: 3000
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 6
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            memory: 1Gi
+        volumeMounts:
+        - name: snippets
+          mountPath: /app/snippets
+        - name: edge-functions
+          mountPath: /app/edge-functions
+      volumes:
+      - name: snippets
+        emptyDir: {}
+      - name: edge-functions
+        emptyDir: {}

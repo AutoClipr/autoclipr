@@ -1,0 +1,21 @@
+# Runner configuration for gitea/act_runner. No credentials are stored here;
+# registration lives in the PVC at /data/.runner.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: act-runner-config
+  namespace: gitea
+type: Opaque
+stringData:
+  config.yaml: |
+    log:
+      level: info
+    runner:
+      file: /data/.runner
+      workdir_parent: data/work
+      labels:
+        - "self-hosted:host"
+        - "k3s:host"
+        - "kaniko:host"
+    cache:
+      enabled: false
