@@ -23,7 +23,7 @@ still to do.
   `imagePullPolicy: Always` and all three use `RollingUpdate` (`workers` was
   changed from `Recreate` in step 7).
 - Registry growth is bounded by a `registry-retention` CronJob (namespace
-  `registry`, every 5 minutes): it keeps `master` + the two newest SHA tags per
+  `registry`, every 6 hours): it keeps `master` + the two newest SHA tags per
   repository (3 tags total), then garbage-collects orphaned blobs. See
   `k8s/platform/registry-retention.yaml` and step 7.
 - Use kubeconfig `.kube/autoclipr-prod.yaml` (gitignored, identical to
@@ -170,8 +170,8 @@ kubectl -n autoclipr rollout status deployment/api --timeout=300s
   - `git grep '^\\s*uses:' .gitea/workflows` finds nothing: all workflow steps are shell (`git clone` with `GITHUB_TOKEN`, `kubectl`, `wget`).
 
 - [x] Keep at most 3 tags per image so the 10Gi registry PVC does not fill up.
-  - Added `k8s/platform/registry-retention.yaml`: a `*/5` CronJob in namespace `registry` that removes all but `master` and the two newest immutable SHA tags per repo (ordered by tag-directory mtime with `ls -1dt`, since BusyBox `find` has no `-printf`), then runs `/bin/registry garbage-collect /etc/docker/registry/config.yml --delete-untagged`. The manifest directories are the source of truth for tags, so deleting a tag directory untags it immediately; `REGISTRY_STORAGE_DELETE_ENABLED=true` already permits GC.
-  - Verified: a one-off run cut each of `api`/`web`/`workers` from 11-12 tags to 3 (`master` + two SHAs) and PVC usage from 6.7G to 888M (9%). All 9 kept tags return HTTP 200 when requested with an OCI/Docker `Accept` header (plain `wget` gets a 404 with `err.message="OCI manifest found, but accept header does not support OCI manifests"` — not a missing image). The first scheduled run exited 0 with nothing left to remove. GC takes ~4s; the 5-minute interval keeps overlap with a kaniko push small, and the build workflow's single retry covers the rare collision.
+  - Added `k8s/platform/registry-retention.yaml`: a `0 */6 * * *` CronJob (00:00, 06:00, 12:00, 18:00 UTC) in namespace `registry` that removes all but `master` and the two newest immutable SHA tags per repo (ordered by tag-directory mtime with `ls -1dt`, since BusyBox `find` has no `-printf`), then runs `/bin/registry garbage-collect /etc/docker/registry/config.yml --delete-untagged`. The manifest directories are the source of truth for tags, so deleting a tag directory untags it immediately; `REGISTRY_STORAGE_DELETE_ENABLED=true` already permits GC.
+  - Verified: a one-off run cut each of `api`/`web`/`workers` from 11-12 tags to 3 (`master` + two SHAs) and PVC usage from 6.7G to 888M (9%). All 9 kept tags return HTTP 200 when requested with an OCI/Docker `Accept` header (plain `wget` gets a 404 with `err.message="OCI manifest found, but accept header does not support OCI manifests"` — not a missing image). GC takes ~4s and exited 0 on its first scheduled run. The 6-hour interval makes a push/GC collision very unlikely; the build workflow's single retry covers the rare case. Tags can temporarily exceed 3 between runs, so this trades a stricter bound for less frequent GC.
 
 ## 8. Acceptance criteria
 
