@@ -212,6 +212,7 @@ import { TOP_CREATOR_SLUGS } from "./top-creators";
 export const SITEMAP_ROUTES = [
   { path: "/",                              changeFrequency: "weekly"  as const, priority: 1    },
   { path: "/pricing",                       changeFrequency: "monthly" as const, priority: 0.85 },
+  { path: "/credits",                       changeFrequency: "monthly" as const, priority: 0.7  },
   { path: "/tools",                         changeFrequency: "weekly"  as const, priority: 0.9  },
   { path: "/tools/format-converter",        changeFrequency: "monthly" as const, priority: 0.8  },
   { path: "/tools/video-slicer",            changeFrequency: "monthly" as const, priority: 0.8  },

@@ -84,7 +84,7 @@ export function AppHeaderActions({ credits, plan = "free" }: { credits: number; 
               >
                 Upgrade
               </button>
-              <Link href="/pricing#faq" className="mt-3 block text-center text-xs text-white/45 hover:text-white/70">
+              <Link href="/credits" className="mt-3 block text-center text-xs text-white/45 hover:text-white/70">
                 Learn how credits work
               </Link>
             </div>
