@@ -18,9 +18,17 @@ jobs:
         service: [api, web, workers]
     env:
       KUBECTL: /data/bin/kubectl
+      WORKDIR: /data/work/build
     steps:
       - name: Checkout
-        uses: builtin:checkout
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          rm -rf "$WORKDIR"
+          git -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" \
+            clone --depth 1 --branch master \
+            https://git.autoclipr.com/Autoclipr/autoclipr.git "$WORKDIR"
 
       - name: Install kubectl
         run: |
@@ -36,6 +44,7 @@ jobs:
       - name: Build ${{ matrix.service }}
         run: |
           set -eu
+          cd "$WORKDIR"
           SVC="${{ matrix.service }}"
           SHORT=$(printf '%s' "$GITHUB_SHA" | cut -c1-7)
           NAME="build-${SVC}-${SHORT}"
