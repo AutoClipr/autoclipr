@@ -50,9 +50,7 @@ coverage/
 *.tsbuildinfo
 
 # Local-only secrets
-.info
-.token
-.gitea
+secrets
 
 # Filled-in app secrets (real values; never commit)
 k8s/app/secret.yaml
@@ -69,10 +67,6 @@ k8s/rustfs-credentials.yaml
 # Filled secret copies (real values; never commit). Only the *.example.yaml templates are tracked.
 k8s/secrets/*.yaml
 !k8s/secrets/*.example.yaml
-
-.google.creds
-
-.openai_key
 
 # Ignore every dotfile and dot-directory at any depth (secrets, local config, tool state).
 .*
