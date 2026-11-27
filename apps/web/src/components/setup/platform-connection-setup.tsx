@@ -192,6 +192,10 @@ export function PlatformConnectionSetup({
   const [connected, setConnected] = useState<string[]>([]);
   const [platformRows, setPlatformRows] = useState<PlatformConnection[]>([]);
   const [tier, setTier] = useState<string | null>(null);
+  // Onboarding is shown once: seeing this screen counts, whether or not anything gets connected.
+  useEffect(() => {
+    if (mode === "trial" && !embedded) markOnboardingComplete();
+  }, [mode, embedded]);
   useEffect(() => {
     (async () => {
       const { data: { session } } = await createClient().auth.getSession();

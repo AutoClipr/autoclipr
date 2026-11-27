@@ -1,4 +1,5 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { ONBOARDING_COOKIE, ONBOARDING_META_KEY, isOnboardedUser } from "@/lib/onboarding-state";
 import { NextResponse, type NextRequest } from "next/server";
 import { publicOrigin } from "@/lib/public-origin";
 
@@ -17,7 +18,6 @@ const protectedPaths = [
   "/setup",
 ];
 
-const ONBOARDING_COOKIE = "autoclipr_onboarding_complete";
 const REF_COOKIE = "autoclipr_ref";
 
 export async function middleware(request: NextRequest) {
@@ -80,13 +80,36 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL(redirectParam, publicOrigin(request)));
     }
     const onboardingDone =
-      request.cookies.get(ONBOARDING_COOKIE)?.value === "1";
+      request.cookies.get(ONBOARDING_COOKIE)?.value === "1" || isOnboardedUser(user);
     const dest = onboardingDone ? "/dashboard" : "/setup/platforms";
     return NextResponse.redirect(new URL(dest, publicOrigin(request)));
   }
 
-  const onboardingDone =
-    request.cookies.get(ONBOARDING_COOKIE)?.value === "1";
+  const cookieOnboarded = request.cookies.get(ONBOARDING_COOKIE)?.value === "1";
+  const accountOnboarded = isOnboardedUser(user);
+  const onboardingDone = cookieOnboarded || accountOnboarded;
+
+  // Users who finished onboarding before it was saved on the account: save it
+  // once, so other devices skip the setup screen too.
+  if (user && cookieOnboarded && !accountOnboarded) {
+    await supabase.auth.updateUser({ data: { [ONBOARDING_META_KEY]: new Date().toISOString() } }).catch(() => null);
+  }
+
+  // Onboarding is shown once. After that, the plain setup URL (used as the
+  // default after every sign-in) goes to the dashboard. Links that pass ?from=
+  // (Manage platforms, OAuth returns) still open the page.
+  if (user && onboardingDone && request.nextUrl.pathname === "/setup/platforms" && !request.nextUrl.searchParams.has("from")) {
+    const res = NextResponse.redirect(new URL("/dashboard", publicOrigin(request)));
+    supabaseResponse.cookies.getAll().forEach((c) => res.cookies.set(c));
+    res.cookies.set(ONBOARDING_COOKIE, "1", { path: "/", maxAge: 31536000, sameSite: "lax" });
+    return res;
+  }
+
+  // Keep the local copy in sync on a new device.
+  if (user && accountOnboarded && !cookieOnboarded) {
+    supabaseResponse.cookies.set(ONBOARDING_COOKIE, "1", { path: "/", maxAge: 31536000, sameSite: "lax" });
+  }
+
   const isDashboardArea = [
     "/dashboard",
     "/analytics",
