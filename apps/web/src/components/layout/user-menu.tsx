@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import { beginNavigationLoading } from "@/lib/api-loading-store";
+import { beginNavigationLoading, beginNavigationLoadingTo, resetNavigationLoading } from "@/lib/api-loading-store";
 import {
   markOnboardingComplete,
   DASHBOARD_CHANNEL_PATH,
@@ -61,7 +61,7 @@ function MenuLink({
 }) {
   return (
     <DropdownMenuItem asChild className={itemClass}>
-      <Link href={href} onClick={() => beginNavigationLoading()}>
+      <Link href={href} onClick={() => beginNavigationLoadingTo(href)}>
         <Icon className={iconClass} />
         {children}
       </Link>
@@ -96,15 +96,17 @@ export function UserMenu({ email, phone, fullName, avatarUrl, plan, credits }: U
     const supabase = createClient();
     const { error } = await supabase.auth.signOut();
     if (error) {
+      resetNavigationLoading();
       toast.error("Couldn't sign you out. Please try again.");
       return;
     }
-    router.push("/");
-    router.refresh();
+    // Full page load: clears every bit of signed-in client state, and the
+    // loader can't get stuck when you're already on "/" (no route change).
+    window.location.assign("/");
   }
 
   function goDashboard() {
-    beginNavigationLoading();
+    beginNavigationLoadingTo("/dashboard");
     markOnboardingComplete();
     router.push("/dashboard");
   }
@@ -172,7 +174,7 @@ export function UserMenu({ email, phone, fullName, avatarUrl, plan, credits }: U
             <DropdownMenuItem asChild className="cursor-pointer rounded-md p-0 focus:bg-transparent data-[highlighted]:bg-transparent">
               <Link
                 href="/pricing"
-                onClick={() => beginNavigationLoading()}
+                onClick={() => beginNavigationLoadingTo("/pricing")}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#8fe383] hover:bg-[#54D045]/10 focus-visible:bg-[#54D045]/10"
               >
                 Get more <ArrowRight className="h-3 w-3" />

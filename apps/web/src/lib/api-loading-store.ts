@@ -30,13 +30,35 @@ export function endApiLoading(): void {
   notify();
 }
 
+/** Safety net: a navigation that never changes the route can't hold the overlay forever. */
+const NAV_TIMEOUT_MS = 10_000;
+let navTimer: ReturnType<typeof setTimeout> | null = null;
+
 export function beginNavigationLoading(): void {
   navPending += 1;
   notify();
+  if (navTimer) clearTimeout(navTimer);
+  navTimer = setTimeout(() => {
+    navTimer = null;
+    resetNavigationLoading();
+  }, NAV_TIMEOUT_MS);
 }
 
 export function resetNavigationLoading(): void {
+  if (navTimer) {
+    clearTimeout(navTimer);
+    navTimer = null;
+  }
   if (navPending === 0) return;
   navPending = 0;
   notify();
+}
+
+/** Start the overlay for a link click, unless the link points at the page we're already on. */
+export function beginNavigationLoadingTo(href: string): void {
+  if (typeof window !== "undefined") {
+    const target = new URL(href, window.location.href);
+    if (target.pathname === window.location.pathname && target.search === window.location.search) return;
+  }
+  beginNavigationLoading();
 }
