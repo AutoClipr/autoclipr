@@ -17,7 +17,7 @@ export function SeoLandingPage({ page }: { page: LandingPage }) {
       <div className="relative isolate">
         <MarketingHero label="AutoClipr for creators" title={page.h1} description={page.subtitle}>
           <Button variant="gradient" size="lg" className="mt-10" asChild>
-            <Link href="/register">
+            <Link href={`/register?redirect=${encodeURIComponent(page.appPath ?? "/create")}`}>
               {page.heroCta}
               <ArrowRight className="h-4 w-4" />
             </Link>

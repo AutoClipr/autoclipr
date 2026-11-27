@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { CalendarClock, Captions, Crop, Scissors, Send, Sparkles, X } from "lucide-react";
 import { AuthForm } from "@/components/auth/auth-form";
+import { createClient } from "@/lib/supabase/client";
+import { beginNavigationLoadingTo } from "@/lib/api-loading-store";
 
 type AuthModalMode = "login" | "register";
 type AuthModalState = { mode: AuthModalMode; redirect?: string } | null;
@@ -32,10 +34,22 @@ export function openAuth(mode: AuthModalMode, redirect?: string) {
 export function AuthModal() {
   const [state, setState] = useState<AuthModalState>(null);
   const pathname = usePathname();
+  const router = useRouter();
 
   useEffect(() => {
     listening = true;
-    const onOpen = (e: Event) => setState((e as CustomEvent).detail);
+    // Already signed in? Skip the popup and go where the button was heading.
+    const open = async (next: NonNullable<AuthModalState>) => {
+      const { data: { session } } = await createClient().auth.getSession();
+      if (session) {
+        const dest = next.redirect?.startsWith("/") ? next.redirect : "/dashboard";
+        beginNavigationLoadingTo(dest);
+        router.push(dest);
+        return;
+      }
+      setState(next);
+    };
+    const onOpen = (e: Event) => void open((e as CustomEvent).detail);
 
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -47,7 +61,7 @@ export function AuthModal() {
       if (!mode) return;
       e.preventDefault();
       e.stopPropagation();
-      setState({ mode, redirect: url.searchParams.get("redirect") ?? undefined });
+      void open({ mode, redirect: url.searchParams.get("redirect") ?? undefined });
     };
 
     window.addEventListener(OPEN_EVENT, onOpen);
@@ -57,7 +71,7 @@ export function AuthModal() {
       window.removeEventListener(OPEN_EVENT, onOpen);
       document.removeEventListener("click", onClick, true);
     };
-  }, []);
+  }, [router]);
 
   // Close once sign-in navigates somewhere else.
   useEffect(() => setState(null), [pathname]);

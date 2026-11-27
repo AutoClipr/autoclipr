@@ -6,6 +6,8 @@ export type LandingPage = {
   h1: string;
   subtitle: string;
   heroCta: string;
+  /** Where the hero button takes a signed-in user (and a new user after sign-up). */
+  appPath?: string;
   benefits: { title: string; body: string }[];
   steps: { title: string; body: string }[];
   faq: { q: string; a: string }[];
@@ -230,6 +232,7 @@ export const LANDING_PAGES: LandingPage[] = [
     subtitle:
       "Plan a week of short-form posts in one sitting. Put your clips on a calendar and AutoClipr publishes them at the right time — even when your laptop is closed.",
     heroCta: "Start scheduling",
+    appPath: "/scheduler",
     benefits: [
       {
         title: "Content calendar",
