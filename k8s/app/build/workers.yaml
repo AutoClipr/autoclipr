@@ -1,8 +1,8 @@
 # Builds the workers image (includes ffmpeg + yt-dlp) inside the cluster.
 # Apply manually, watch the Job, then roll out the Deployment.
 #
-# Pushes to the registry Service ClusterIP (10.43.182.184:5000), the same endpoint as the
-# node mirror in k8s/node/registries.yaml. Clone credentials come from the env, not the URL.
+# Pushes to the canonical in-cluster registry DNS name. Clone credentials come
+# from the env, not the URL. See k8s/node/registries.yaml for the node-side mirror.
 # Requires these Secrets in namespace "autoclipr-build" (copies, see namespace.yaml):
 #   gitea-clone-token   keys: username, token (Gitea login; read access to Autoclipr/autoclipr)
 #   registry-pull      type: kubernetes.io/dockerconfigjson (empty auths: registry has no auth)
@@ -56,10 +56,10 @@ spec:
               mountPath: /workspace
       containers:
         - name: kaniko
-          image: gcr.io/kaniko-project/executor:v1.23.2
+          image: gcr.io/kaniko-project/executor:latest
           env:
             - name: IMAGE_REGISTRY
-              value: 10.43.182.184:5000
+              value: registry.registry.svc.cluster.local:5000
             - name: IMAGE_NAMESPACE
               value: autoclipr
             - name: IMAGE_TAG

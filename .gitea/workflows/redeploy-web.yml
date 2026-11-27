@@ -43,7 +43,7 @@ jobs:
           # new pod so the currently pushed digest is actually pulled.
           STAMP=$(date -u +%Y%m%dT%H%M%SZ)
           "$KUBECTL" -n autoclipr patch deployment web \
-            -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"autoclipr.com/redeploy-at\":\"${STAMP}\"}},\"spec\":{\"containers\":[{\"name\":\"web\",\"image\":\"localhost:5000/autoclipr/web:${IMAGE_TAG}\"}]}}}}"
+            -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"autoclipr.com/redeploy-at\":\"${STAMP}\"}},\"spec\":{\"containers\":[{\"name\":\"web\",\"image\":\"registry.registry.svc.cluster.local:5000/autoclipr/web:${IMAGE_TAG}\"}]}}}}"
 
           "$KUBECTL" -n autoclipr rollout status deployment/web --timeout=300s
           echo "Deployed image:"

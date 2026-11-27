@@ -1,4 +1,10 @@
 mirrors:
+  # Legacy name used by existing Deployments; containerd on the node mirrors it
+  # to the registry Service ClusterIP because cluster DNS is not in host resolv.conf.
   localhost:5000:
+    endpoint:
+      - "http://10.43.182.184:5000"
+  # Canonical in-cluster name used by build Jobs and (after migration) Deployments.
+  registry.registry.svc.cluster.local:5000:
     endpoint:
       - "http://10.43.182.184:5000"

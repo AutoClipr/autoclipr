@@ -24,7 +24,7 @@ spec:
         - name: registry-pull
       containers:
         - name: web
-          image: localhost:5000/autoclipr/web:master
+          image: registry.registry.svc.cluster.local:5000/autoclipr/web:master
           imagePullPolicy: Always
           ports:
             - name: http

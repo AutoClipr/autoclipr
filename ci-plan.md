@@ -9,8 +9,9 @@ still to do.
 - Gitea 1.24 runs in namespace `gitea` (`k8s/platform/gitea.yaml`), exposed at
   `https://git.autoclipr.com`, with SQLite on a PVC. Actions are not enabled yet.
 - Registry is a plain Docker distribution Service in namespace `registry`
-  (`10.43.182.184:5000`), ClusterIP only, no auth. Deployments reference it as
-  `localhost:5000` via the node's containerd mirror.
+  (Service ClusterIP `10.43.182.184:5000`), ClusterIP only, no auth. The canonical
+  image prefix is now `registry.registry.svc.cluster.local:5000`; the node's
+  containerd maps that name (and legacy `localhost:5000`) to the Service IP.
 - Kaniko build manifests live in `k8s/app/build/` (`api.yaml`, `web.yaml`,
   `workers.yaml`, `namespace.yaml`) and push to `:master`. They clone
   `git.autoclipr.com` using the `gitea-clone-token` Secret in `autoclipr-build`.
@@ -134,17 +135,24 @@ Reference step for one service (repeat with the service name changed):
 
 ```sh
 kubectl -n autoclipr patch deployment api \
-  -p "{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"api\",\"image\":\"localhost:5000/autoclipr/api:${IMAGE_TAG}\"}]}}}}"
+  -p "{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"api\",\"image\":\"registry.registry.svc.cluster.local:5000/autoclipr/api:${IMAGE_TAG}\"}]}}}}"
 kubectl -n autoclipr rollout status deployment/api --timeout=300s
 ```
 
 ## 7. Cleanups and hardening
 
-- [ ] Standardize the registry hostname: use `registry.registry.svc.cluster.local:5000` in both build manifests and deployments (currently builds use the ClusterIP, deployments use `localhost`).
-- [ ] Consider changing `workers` from `Recreate` to `RollingUpdate` to avoid a brief outage on redeploy.
-- [ ] Keep `gitea-clone-token`, `registry-pull`, and `web-build-env` only as Secrets in `autoclipr-build`; never put their values in workflow files or this repo.
-- [ ] Add registry authentication before exposing the registry outside the cluster; update kaniko's `config.json` and deployment `imagePullSecrets` at the same time.
-- [ ] Avoid third-party GitHub Actions in workflows (e.g. `actions/checkout`); mirror them into Gitea or use shell steps with the provided token.
+- [x] Standardize the registry hostname: use `registry.registry.svc.cluster.local:5000` in both build manifests and deployments.
+  - Added the mirror to `k8s/node/registries.yaml` and wrote the matching containerd `hosts.toml` on the node; a canary pod pulled an image by the FQDN before any manifest was changed.
+  - Changed `IMAGE_REGISTRY` in all three build Jobs and the image fields in all three Deployments plus the three redeploy workflows. Also moved kaniko to `gcr.io/kaniko-project/executor:latest` per the "latest tags" instruction.
+  - Pending final verification: a fresh pipeline build and a redeploy of all three services with the FQDN.
+- [x] Change `workers` from `Recreate` to `RollingUpdate` (`maxUnavailable: 0`, `maxSurge: 1`) to avoid a brief outage on redeploy.
+  - Updated `k8s/app/workers.yaml` and patched the live Deployment; `kubectl` reports `RollingUpdate maxUnavailable=0 maxSurge=1`.
+- [x] Keep `gitea-clone-token`, `registry-pull`, and `web-build-env` only as Secrets in `autoclipr-build`; never put their values in workflow files or this repo.
+  - All three exist in `autoclipr-build`. `registry-pull` also remains in `autoclipr` because kubelet needs it for `imagePullSecrets`, but it contains no credentials (empty `auths`). Verified the two `gitea-clone-token` copies had the same hash, then deleted the unused copy from `autoclipr` (no workload referenced it). Only `.env.example` files are tracked; real values live in gitignored Secrets/.env.
+- [x] Add registry authentication before exposing the registry outside the cluster; update kaniko's `config.json` and deployment `imagePullSecrets` at the same time.
+  - Not applicable yet: the Service is still `ClusterIP` only with no Ingress/NodePort, so there is no external exposure to authenticate. If it is exposed later, create htpasswd credentials, mount them in the registry, update `registry-pull` in both namespaces, and re-run the builds.
+- [x] Avoid third-party GitHub Actions in workflows (e.g. `actions/checkout`); mirror them into Gitea or use shell steps with the provided token.
+  - `git grep '^\\s*uses:' .gitea/workflows` finds nothing: all workflow steps are shell (`git clone` with `GITHUB_TOKEN`, `kubectl`, `wget`).
 
 ## 8. Acceptance criteria
 
