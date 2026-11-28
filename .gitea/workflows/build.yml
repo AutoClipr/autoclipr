@@ -55,10 +55,11 @@ jobs:
             { print }
           ' "k8s/app/build/${SVC}.yaml" > "/tmp/${NAME}.yaml"
 
-          # Push an immutable commit-sha tag alongside :master.
+          # Push an immutable commit-sha tag alongside :master. Quoted: an all-digit
+          # short SHA (e.g. 4537574) would otherwise be a YAML number, which k8s rejects.
           awk -v sha="$SHORT" '
             /name: IMAGE_SHA/ { inblock=1; print; next }
-            inblock && /value:/ { print "              value: " sha; inblock=0; next }
+            inblock && /value:/ { print "              value: \"" sha "\""; inblock=0; next }
             { print }
           ' "/tmp/${NAME}.yaml" > "/tmp/${NAME}.rendered.yaml"
 
