@@ -201,6 +201,7 @@ export function Footer() {
                   </li>
                 ))}
               </ul>
+              {col.title === "Company" && <ProductHuntBadge />}
             </div>
           ))}
         </div>
@@ -236,5 +237,27 @@ export function Footer() {
         </p>
       </div>
     </footer>
+  );
+}
+
+/** "Find us on Product Hunt" button, styled to match the footer. */
+function ProductHuntBadge() {
+  return (
+    <a
+      href="https://www.producthunt.com/products/autoclipr"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Find us on Product Hunt"
+      className="group mt-6 inline-flex items-center gap-3 whitespace-nowrap rounded-xl border border-white/10 bg-white/[0.04] py-2 pl-2 pr-4 transition-all hover:border-[#DA552F]/40 hover:bg-white/[0.07] hover:shadow-[0_8px_24px_-8px_rgba(218,85,47,0.5)]"
+    >
+      <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0" aria-hidden>
+        <circle cx="20" cy="20" r="20" fill="#DA552F" />
+        <path fill="#fff" d="M22.67 20H17v-6h5.67a3 3 0 0 1 0 6zm0-10H13v20h4v-6h5.67a7 7 0 0 0 0-14z" />
+      </svg>
+      <span className="leading-none">
+        <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-white/45">Find us on</span>
+        <span className="mt-1 block text-[15px] font-bold text-white">Product Hunt</span>
+      </span>
+    </a>
   );
 }
