@@ -16,12 +16,48 @@ metadata:
   namespace: autoclipr
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
 spec:
   ingressClassName: traefik
   tls:
     - hosts:
         - autoclipr.com
       secretName: autoclipr-web-tls
+  rules:
+    - host: autoclipr.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 3000
+---
+# Plain HTTP on autoclipr.com is permanently redirected to HTTPS. cert-manager's
+# HTTP-01 solver ingress uses a longer path rule, so ACME challenges still
+# reach it during renewal.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: autoclipr
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-http
+  namespace: autoclipr
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: autoclipr-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
   rules:
     - host: autoclipr.com
       http:
