@@ -186,9 +186,12 @@ export const rootMetadata: Metadata = {
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
-      { url: "/assets/brand/logo.png", type: "image/png", sizes: "512x512" },
+      { url: "/icons/favicon-32.png", type: "image/png", sizes: "32x32" },
+      { url: "/icons/favicon-48.png", type: "image/png", sizes: "48x48" },
+      { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
     ],
-    apple: [{ url: "/assets/brand/logo.png", type: "image/png", sizes: "512x512" }],
+    // iOS home-screen / saved-site tile. Full-bleed square; iOS rounds the corners.
+    apple: [{ url: "/icons/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
     shortcut: ["/favicon.ico"],
   },
   verification: {

@@ -26,7 +26,7 @@ export function HomePageJsonLd() {
     "@type": "Organization",
     name: SITE_NAME,
     url: SITE_URL,
-    logo: `${SITE_URL}/icon-192`,
+    logo: `${SITE_URL}/icons/icon-512.png`,
     description: DEFAULT_DESCRIPTION,
     sameAs: SOCIAL_PROFILES,
   };
@@ -164,7 +164,7 @@ export function BlogPostJsonLd({ post, url }: { post: BlogPost; url: string }) {
       "@type": "Organization",
       name: SITE_NAME,
       url: SITE_URL,
-      logo: { "@type": "ImageObject", url: `${SITE_URL}/icon-192` },
+      logo: { "@type": "ImageObject", url: `${SITE_URL}/icons/icon-512.png` },
     },
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
     keywords: post.keywords.join(", "),

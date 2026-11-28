@@ -19,8 +19,6 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      // Google often requests /favicon.ico directly — serve the current brand icon.
-      { source: "/favicon.ico", destination: "/icon", permanent: false },
       // Billing page was renamed; keep old links (emails, bookmarks) working.
       { source: "/billing", destination: "/subscription", permanent: true },
       // Blog post slug was refreshed for 2026; keep old links and rankings.
