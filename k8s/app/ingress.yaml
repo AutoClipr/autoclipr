@@ -77,12 +77,36 @@ metadata:
   namespace: autoclipr
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
 spec:
   ingressClassName: traefik
   tls:
     - hosts:
         - api-dev.autoclipr.com
       secretName: autoclipr-api-tls
+  rules:
+    - host: api-dev.autoclipr.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8080
+---
+# Same HTTP -> HTTPS redirect for the API host. Reuses the middleware above.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-http
+  namespace: autoclipr
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: autoclipr-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
   rules:
     - host: api-dev.autoclipr.com
       http:
