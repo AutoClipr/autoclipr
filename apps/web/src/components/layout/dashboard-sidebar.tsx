@@ -175,7 +175,7 @@ export function DashboardSidebar({
             href="/create"
             aria-label="Create new clips"
             className={cn(
-              "group relative mb-4 mt-1 block overflow-hidden rounded-2xl lg:mt-9 border border-[#54D045]/25 bg-gradient-to-br from-[#54D045]/[0.12] to-[#54D045]/[0.03] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#54D045]/45 hover:shadow-[0_10px_30px_-14px_rgba(84,208,69,0.55)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#54D045]/60",
+              "group relative mb-4 mt-1 block shrink-0 overflow-hidden rounded-2xl lg:mt-9 border border-[#54D045]/25 bg-gradient-to-br from-[#54D045]/[0.12] to-[#54D045]/[0.03] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#54D045]/45 hover:shadow-[0_10px_30px_-14px_rgba(84,208,69,0.55)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#54D045]/60",
               collapsed ? "p-3 lg:flex lg:justify-center lg:p-2.5" : "p-3",
             )}
           >
