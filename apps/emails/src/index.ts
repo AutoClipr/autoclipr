@@ -18,5 +18,6 @@ export type { ContactConfirmationVars } from './templates/contact-confirmation';
 export type { AccountDeletedVars } from './templates/account-deleted';
 export type { PlatformConnectedVars } from './templates/platform-connected';
 export type { AdminInvitationVars } from './templates/admin-invitation';
+export type { PasswordResetVars } from './templates/password-reset';
 export type { VideoRetentionWarningVars } from './templates/video-retention-warning';
 export type { WeekendOfferVars } from './templates/weekend-offer';

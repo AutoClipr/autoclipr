@@ -45,7 +45,14 @@ describe('VideosService', () => {
       clipThumbPath: jest.fn(),
       parseObjectPathFromUrl: jest.fn(),
       removeObjects: jest.fn(),
+      // Thumbnails are stored as paths and signed on read; pass them through in tests.
+      signedUrlFor: jest.fn(async (v: string | null | undefined) => v),
     } as unknown as jest.Mocked<StorageService>;
+    // objectPathFrom (paths or legacy URLs) is exercised in StorageService's own spec;
+    // here it follows the parseObjectPathFromUrl mock each test configures.
+    (storage as unknown as { objectPathFrom: jest.Mock }).objectPathFrom = jest.fn((v: string | null | undefined, b: string) =>
+      v ? storage.parseObjectPathFromUrl(v, b) : null,
+    );
 
     jobsService = {
       enqueueAndDispatch: jest.fn(),
@@ -1014,7 +1021,7 @@ describe('VideosService', () => {
       const video = { id: 'v1' };
       videosRepo.getById.mockResolvedValue(video as never);
       const result = await service.get('u1', 'v1');
-      expect(result).toBe(video);
+      expect(result).toEqual(video);
     });
   });
 

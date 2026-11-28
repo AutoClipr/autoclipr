@@ -85,7 +85,12 @@ describe('ClipsService', () => {
       objectExists: jest.fn().mockResolvedValue(false),
       createSignedDownloadUrl: jest.fn().mockResolvedValue(null),
       removeObjects: jest.fn().mockResolvedValue(undefined),
+      signedUrlFor: jest.fn(async (v: string | null | undefined) => v ?? null),
     } as unknown as jest.Mocked<StorageService>;
+    // Paths or legacy URLs; follows the parseObjectPathFromUrl mock each test sets.
+    (storage as unknown as { objectPathFrom: jest.Mock }).objectPathFrom = jest.fn((v: string | null | undefined, b: string) =>
+      v ? storage.parseObjectPathFromUrl(v, b) : null,
+    );
 
     config = { get: jest.fn().mockReturnValue('clips') };
 

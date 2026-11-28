@@ -11,6 +11,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AuthController } from '../src/modules/auth/auth.controller';
 import { AuthService } from '../src/modules/auth/auth.service';
+import { PasswordResetService } from '../src/modules/auth/password-reset.service';
 import { JwtAuthGuard } from '../src/common/guards/jwt-auth.guard';
 
 /**
@@ -41,7 +42,10 @@ describe('AuthController (e2e)', () => {
 
     const moduleRef = await Test.createTestingModule({
       controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: authService }],
+      providers: [
+        { provide: AuthService, useValue: authService },
+        { provide: PasswordResetService, useValue: { requestReset: jest.fn(), checkToken: jest.fn(), resetPassword: jest.fn() } },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useClass(MockJwtAuthGuard)

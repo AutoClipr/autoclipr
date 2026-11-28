@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api";
 import { PhoneInput } from "@/components/auth/phone-input";
+import { ForgotPasswordForm } from "@/components/auth/password-reset-forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -124,6 +125,8 @@ export function AuthForm({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  /** Shows the forgot-password step inside this same card. */
+  const [forgot, setForgot] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [countryDial, setCountryDial] = useState(DEFAULT_PHONE_DIAL);
   const [phoneLocal, setPhoneLocal] = useState("");
@@ -428,15 +431,25 @@ export function AuthForm({
     );
   }
 
+  const cardClass = cn(
+    "relative w-full",
+    isModal
+      ? "mx-auto max-w-sm"
+      : "max-w-md overflow-hidden rounded-3xl lg:max-w-[34rem] 2xl:max-w-xl border border-white/10 bg-white/[0.03] shadow-2xl shadow-black/50 backdrop-blur-xl",
+  );
+
+  if (forgot) {
+    return (
+      <div className={cardClass}>
+        <div className={isModal ? "" : "p-7 sm:p-10 2xl:p-12"}>
+          <ForgotPasswordForm embedded showLogo={isModal} initialEmail={email} onBack={() => setForgot(false)} />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={cn(
-        "relative w-full",
-        isModal
-          ? "mx-auto max-w-sm"
-          : "max-w-md overflow-hidden rounded-3xl lg:max-w-[34rem] 2xl:max-w-xl border border-white/10 bg-white/[0.03] shadow-2xl shadow-black/50 backdrop-blur-xl",
-      )}
-    >
+    <div className={cardClass}>
       <div className={isModal ? "" : "p-7 sm:p-10 2xl:p-12"}>
         <div className="mb-7 text-center">
           {isModal && (
@@ -549,7 +562,14 @@ export function AuthForm({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="password">Password</Label>
+                {mode === "login" && (
+                  <button type="button" onClick={() => setForgot(true)} className="text-xs font-medium text-[#54D045] hover:text-[#7be36d] hover:underline focus-visible:underline focus-visible:outline-none">
+                    Forgot password?
+                  </button>
+                )}
+              </div>
               <Input
                 id="password"
                 type="password"

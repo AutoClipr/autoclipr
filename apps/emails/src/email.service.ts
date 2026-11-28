@@ -18,6 +18,7 @@ import { contactConfirmationTemplate, type ContactConfirmationVars } from './tem
 import { accountDeletedTemplate, type AccountDeletedVars } from './templates/account-deleted';
 import { platformConnectedTemplate, type PlatformConnectedVars } from './templates/platform-connected';
 import { adminInvitationTemplate, type AdminInvitationVars } from './templates/admin-invitation';
+import { passwordResetTemplate } from './templates/password-reset';
 import { affiliateApplicationTemplate, affiliateInquiryTemplate } from './templates/affiliate-application';
 import { videoRetentionWarningTemplate, type VideoRetentionWarningVars } from './templates/video-retention-warning';
 import { weekendOfferTemplate, type WeekendOfferVars } from './templates/weekend-offer';
@@ -71,7 +72,7 @@ export class EmailService {
     }
     // Dev fallback — log the email content
     this.logger.debug(`[EMAIL DRY-RUN] To: ${params.to} | Subject: ${params.subject}`);
-    this.logger.debug(`[EMAIL DRY-RUN] Text: ${params.text.slice(0, 200)}`);
+    if (!params.sensitive) this.logger.debug(`[EMAIL DRY-RUN] Text: ${params.text.slice(0, 200)}`);
   }
 
   /** Swallows errors so email failures never crash the caller */
@@ -356,6 +357,12 @@ export class EmailService {
       supportEmail: this.config.supportEmail,
     });
     await this.sendSafe({ to, subject, html, text, from: this.fromField() });
+  }
+
+  /** Password reset link (single use, 15 minutes). Sent even if marketing emails are off. */
+  async sendPasswordReset(to: string, resetUrl: string): Promise<void> {
+    const { subject, html, text } = passwordResetTemplate({ resetUrl, supportEmail: this.config.supportEmail });
+    await this.sendSafe({ to, subject, html, text, from: this.fromField(), sensitive: true });
   }
 
   /** Admin team invitation with a single-use, 24-hour accept link. */

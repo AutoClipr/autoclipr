@@ -7,6 +7,8 @@ export interface SendParams {
   text: string;
   from: string;
   attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
+  /** Contains a secret (e.g. a reset link): never write the body to logs. */
+  sensitive?: boolean;
 }
 
 export async function sendViaResend(params: SendParams, apiKey: string): Promise<void> {
