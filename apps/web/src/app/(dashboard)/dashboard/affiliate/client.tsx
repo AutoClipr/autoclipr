@@ -200,13 +200,13 @@ export function AffiliateDashboard({
           <p className="relative mt-1 text-sm font-semibold">
             recurring{current ? ` · ${current.name} tier` : ""}
           </p>
-          <p className="relative mt-3 text-xs leading-relaxed text-[#54D045]/75">
+          <p className="relative mt-3 text-xs leading-relaxed text-white/75">
             Earned on qualifying payments while your referrals stay subscribed, under the program terms.
           </p>
           <div className="relative mt-auto pt-4">
             {next && left != null ? (
               <>
-                <div className="flex justify-between text-xs font-medium text-[#54D045]/85">
+                <div className="flex justify-between text-xs font-medium text-white/85">
                   <span>{stats.total_conversions} paid conversions</span>
                   <span>{next.min_conversions} for {next.rate}%</span>
                 </div>
@@ -216,12 +216,12 @@ export function AffiliateDashboard({
                     style={{ width: `${Math.max(2, Math.min(100, (stats.total_conversions / next.min_conversions) * 100))}%` }}
                   />
                 </div>
-                <p className="mt-1.5 text-xs">
+                <p className="mt-1.5 text-xs text-white">
                   {left} more to reach <span className="font-bold">{next.name}</span>
                 </p>
               </>
             ) : (
-              <p className="text-xs font-semibold">You&apos;re on the top tier.</p>
+              <p className="text-xs font-semibold text-white">You&apos;re on the top tier.</p>
             )}
           </div>
         </section>
