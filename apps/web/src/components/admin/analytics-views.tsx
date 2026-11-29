@@ -18,7 +18,12 @@ const SERIES = [
 ] as const;
 type SeriesKey = (typeof SERIES)[number]["key"];
 
-const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-11-25" or legacy "11-25" → "25 Nov" (UTC day; never "Invalid Date"). */
+const shortDate = (d: string) => {
+  const m = /^(?:\d{4}-)?(\d{2})-(\d{2})/.exec(String(d));
+  return m ? `${Number(m[2])} ${MONTHS[Number(m[1]) - 1] ?? ""}`.trim() : String(d);
+};
 
 export function ActivityTrend({ data }: { data: Record<SeriesKey, DayPoint[]> }) {
   const [on, setOn] = useState<Record<SeriesKey, boolean>>({ signups: true, videos: true, clips: true });

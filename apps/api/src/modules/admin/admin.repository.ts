@@ -481,7 +481,7 @@ export class AdminRepository {
       const result: { date: string; value: number }[] = [];
       for (let i = days - 1; i >= 0; i--) {
         const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
-        result.push({ date: d.slice(5), value: map.get(d) ?? 0 }); // MM-DD
+        result.push({ date: d, value: map.get(d) ?? 0 }); // YYYY-MM-DD (UTC); sorts correctly across years
       }
       return result;
     }
