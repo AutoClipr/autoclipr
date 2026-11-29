@@ -698,7 +698,7 @@ function ActivityTabs({ data, onCopy }: { data: AffiliateData; onCopy: () => voi
 
   return (
     <section className={CARD}>
-      <div className="flex gap-1 overflow-x-auto border-b border-[#253244] px-3 pt-2" role="tablist">
+      <div className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-[#253244] px-3 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">
         {tabs.map((t) => (
           <button
             key={t.id}
