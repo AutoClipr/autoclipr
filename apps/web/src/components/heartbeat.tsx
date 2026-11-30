@@ -11,8 +11,18 @@ const COUNTRY_SENT_KEY = "autoclipr_country_sent";
 async function countryOnce(): Promise<string | null> {
   try {
     if (sessionStorage.getItem(COUNTRY_SENT_KEY)) return null;
-    const data = await fetch("/api/geo").then((r) => r.json());
-    return data?.countryName !== "Unknown" && /^[A-Z]{2}$/.test(data?.country ?? "") ? data.country : null;
+    const iso2 = (c: unknown) => (typeof c === "string" && /^[A-Z]{2}$/.test(c) ? c : null);
+    const data = await fetch("/api/geo")
+      .then((r) => r.json())
+      .catch(() => null);
+    const fromServer = data?.countryName !== "Unknown" ? iso2(data?.country) : null;
+    if (fromServer) return fromServer;
+    // The server couldn't tell (localhost, proxy hides the client IP, or the
+    // geo service rate-limited it). Ask from the browser, which has the real IP.
+    const direct = await fetch("https://api.country.is/", { signal: AbortSignal.timeout(5000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    return iso2(direct?.country);
   } catch {
     return null;
   }
