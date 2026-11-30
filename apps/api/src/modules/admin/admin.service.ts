@@ -22,6 +22,14 @@ export class AdminService {
     return this.repo.getAnalytics(days);
   }
 
+  /** Paginated user directory: newest first, 1-based pages, optional search. */
+  async listUsers(page = 1, pageSize = 8, q?: string) {
+    const size = Math.min(Math.max(Math.floor(pageSize) || 8, 1), 100);
+    const current = Math.max(Math.floor(page) || 1, 1);
+    const { items, total } = await this.repo.listUsers({ page: current, pageSize: size, q: q?.slice(0, 100) });
+    return { items, total, page: current, pageSize: size, pages: Math.max(1, Math.ceil(total / size)) };
+  }
+
   async getTopCreators(limit = 50) {
     return this.repo.getTopCreators(limit);
   }

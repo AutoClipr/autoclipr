@@ -9,6 +9,7 @@ function makeService(overrides: Partial<Record<keyof AdminService, jest.Mock>> =
     getTopCreators: jest.fn().mockResolvedValue([]),
     getClipsByUser: jest.fn().mockResolvedValue([]),
     getErrors: jest.fn().mockResolvedValue({ entries: [], summary: {} }),
+    listUsers: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     ...overrides,
   } as unknown as AdminService;
 }
@@ -111,6 +112,17 @@ describe('AdminController', () => {
       const controller = new AdminController(service);
       await controller.errors(undefined);
       expect(service.getErrors).toHaveBeenCalledWith(50);
+    });
+  });
+
+  describe('users', () => {
+    it('parses paging params and wraps the result', async () => {
+      const service = makeService();
+      const controller = new AdminController(service);
+      await expect(controller.users('2', '8', 'kk')).resolves.toEqual({ success: true, data: { items: [], total: 0 }, meta: undefined });
+      expect(service.listUsers).toHaveBeenCalledWith(2, 8, 'kk');
+      await controller.users();
+      expect(service.listUsers).toHaveBeenLastCalledWith(1, 8, undefined);
     });
   });
 });

@@ -107,6 +107,42 @@ describe('AdminRepository', () => {
     });
   });
 
+  describe('listUsers', () => {
+    beforeEach(() => {
+      client.auth = { admin: { getUserById: jest.fn(async () => ({ data: { user: { app_metadata: { provider: 'email' } } } })) } };
+    });
+
+    it('returns one page with the total and sign-up methods', async () => {
+      const qb = mockQueryBuilder({ data: [{ id: 'a' }], count: 21 });
+      client.from.mockReturnValueOnce(qb);
+      await expect(repo.listUsers({ page: 3, pageSize: 8 })).resolves.toEqual({
+        items: [{ id: 'a', signup_method: 'email', providers: ['email'] }],
+        total: 21,
+      });
+      expect(qb.range).toHaveBeenCalledWith(16, 23);
+      expect(qb.or).not.toHaveBeenCalled();
+    });
+
+    it('searches email and name, stripping filter syntax', async () => {
+      const qb = mockQueryBuilder({ data: [], count: null });
+      client.from.mockReturnValueOnce(qb);
+      await expect(repo.listUsers({ page: 1, pageSize: 8, q: ' jo%h,n(x) ' })).resolves.toEqual({ items: [], total: 0 });
+      expect(qb.or).toHaveBeenCalledWith('email.ilike.%jo h n x%,full_name.ilike.%jo h n x%');
+    });
+
+    it('ignores a blank search and handles null data', async () => {
+      const qb = mockQueryBuilder({ data: null, count: 0 });
+      client.from.mockReturnValueOnce(qb);
+      await expect(repo.listUsers({ page: 1, pageSize: 8, q: ' ,% ' })).resolves.toEqual({ items: [], total: 0 });
+      expect(qb.or).not.toHaveBeenCalled();
+    });
+
+    it('throws on query errors', async () => {
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: null, error: { message: 'boom' } }));
+      await expect(repo.listUsers({ page: 1, pageSize: 8 })).rejects.toThrow('boom');
+    });
+  });
+
   describe('getRevenueSummary', () => {
     it('parses varied amount formats and aggregates totals/monthly/byMonth/byPlan', async () => {
       const recentIso = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString();

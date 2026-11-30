@@ -147,8 +147,8 @@ export function UsersBody({ data }: { data: Stats }) {
         </Panel>
       </div>
 
-      <Panel title="Recent sign-ups" subtitle="Newest accounts">
-        <RecentSignups rows={u.recent} />
+      <Panel title="All users" subtitle="Every account, newest first · 8 per page">
+        <UserDirectory fallback={u.recent} />
       </Panel>
     </div>
   );
@@ -188,32 +188,81 @@ function Growth({ rows }: { rows: Stats["users"]["growth"] }) {
   );
 }
 
-function RecentSignups({ rows }: { rows: Stats["users"]["recent"] }) {
+type UserRow = Stats["users"]["recent"][number];
+type UserPage = { items: UserRow[]; total: number; page: number; pageSize: number; pages: number };
+const PAGE_SIZE = 8;
+
+/** All users, newest first: server-side pages of 8 and search across every account. */
+function UserDirectory({ fallback }: { fallback: UserRow[] }) {
+  const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return s ? rows.filter((r) => `${cleanName(r.full_name) ?? ""} ${r.email} ${r.subscription_tier} ${methodLabel(r.signup_method)}`.toLowerCase().includes(s)) : rows;
-  }, [rows, q]);
+  const [query, setQuery] = useState("");
+  const [data, setData] = useState<UserPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Debounce typing, and go back to page 1 for a new search.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQuery(q.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    void (async () => {
+      try {
+        const token = await getAccessToken();
+        if (!token) throw new Error("Your session expired. Please sign in again.");
+        const qs = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+        if (query) qs.set("q", query);
+        const res = await apiFetch<UserPage>(`/api/v1/admin/users?${qs}`, { token, skipGlobalLoader: true });
+        if (!res.success || !res.data) throw new Error(res.error?.message ?? "Couldn't load users.");
+        if (!cancelled) setData(res.data);
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Couldn't load users.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [page, query]);
+
+  // Before the first page arrives, show the newest accounts we already have.
+  const items = data?.items ?? (query ? [] : fallback.slice(0, PAGE_SIZE));
+  const total = data?.total ?? 0;
+  const pages = data?.pages ?? 1;
+  const from = total ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const to = Math.min(page * PAGE_SIZE, total);
 
   return (
     <div>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="flex h-10 flex-1 items-center gap-2 rounded-lg border border-[#263449] bg-[#0F192A] px-3">
           <Search className="h-4 w-4 text-[#64748B]" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email, plan or sign-up method" aria-label="Search recent sign-ups"
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search all users by name or email" aria-label="Search users"
             className="h-full flex-1 bg-transparent text-sm text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none" />
+          {loading && <Loader2 className="h-4 w-4 animate-spin text-[#64748B]" aria-label="Loading" />}
         </div>
-        <button type="button" disabled={!list.length}
-          onClick={() => downloadCsv(`autoclipr-recent-signups-${new Date().toISOString().slice(0, 10)}.csv`, [["Name", "Email", "Signed up with", "Also linked", "Plan", "Credits", "Joined (UTC)"], ...list.map((r) => [cleanName(r.full_name) ?? "", r.email, methodLabel(r.signup_method), (r.providers ?? []).filter((p) => p !== r.signup_method).map(methodLabel).join(" "), r.subscription_tier, r.credits, r.created_at])])}
+        <button type="button" disabled={!items.length}
+          onClick={() => downloadCsv(`autoclipr-users-page-${page}-${new Date().toISOString().slice(0, 10)}.csv`, [["Name", "Email", "Signed up with", "Also linked", "Plan", "Credits", "Joined (UTC)"], ...items.map((r) => [cleanName(r.full_name) ?? "", r.email, methodLabel(r.signup_method), (r.providers ?? []).filter((p) => p !== r.signup_method).map(methodLabel).join(" "), r.subscription_tier, r.credits, r.created_at])])}
           className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#263449] bg-[#141F30] px-3 text-xs font-medium text-[#F8FAFC] hover:border-[#35445a] disabled:opacity-50">
-          <Download className="h-4 w-4" /> Export CSV
+          <Download className="h-4 w-4" /> Export page
         </button>
       </div>
 
-      {list.length === 0 ? (
-        <EmptyState icon={Users} title={q ? "No matching users" : "No sign-ups yet"} />
+      {error && !items.length ? (
+        <EmptyState icon={AlertTriangle} title="Couldn't load users" text={error} />
+      ) : items.length === 0 ? (
+        <EmptyState icon={Users} title={query ? `No users match “${query}”` : "No users yet"} />
       ) : (
-        <div className="-mx-5 overflow-x-auto">
+        <div className={cn("-mx-5 overflow-x-auto transition-opacity", loading && data && "opacity-60")}>
           <table className="w-full min-w-[760px] text-sm">
             <thead>
               <tr className="border-b border-[#263449] text-left text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
@@ -221,7 +270,7 @@ function RecentSignups({ rows }: { rows: Stats["users"]["recent"] }) {
               </tr>
             </thead>
             <tbody>
-              {list.map((r) => {
+              {items.map((r) => {
                 const name = cleanName(r.full_name);
                 return (
                   <tr key={r.id} className="border-b border-[#263449]/60 last:border-0 hover:bg-white/[0.02]">
@@ -252,7 +301,40 @@ function RecentSignups({ rows }: { rows: Stats["users"]["recent"] }) {
           </table>
         </div>
       )}
+
+      {data && total > 0 && (
+        <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-[#263449] pt-4 sm:flex-row">
+          <p className="text-xs text-[#64748B]">
+            <span className="tabular-nums text-[#CBD5E1]">{fmtNum(from)}–{fmtNum(to)}</span> of <span className="tabular-nums text-[#CBD5E1]">{fmtNum(total)}</span> users{query ? ` matching “${query}”` : ""}
+          </p>
+          <Pager page={page} pages={pages} disabled={loading} onPage={setPage} />
+        </div>
+      )}
     </div>
+  );
+}
+
+/** Prev · 1 … 4 5 6 … 141 · Next */
+function Pager({ page, pages, disabled, onPage }: { page: number; pages: number; disabled?: boolean; onPage: (p: number) => void }) {
+  const nums = new Set([1, pages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= pages));
+  const list = [...nums].sort((a, b) => a - b);
+  const btn = "flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 text-xs font-medium tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-40";
+  return (
+    <nav aria-label="Pagination" className="flex items-center gap-1">
+      <button type="button" disabled={disabled || page <= 1} onClick={() => onPage(page - 1)}
+        className={cn(btn, "border-[#263449] text-[#CBD5E1] hover:bg-white/[0.04]")} aria-label="Previous page">Prev</button>
+      {list.map((n, i) => (
+        <span key={n} className="flex items-center gap-1">
+          {i > 0 && n - list[i - 1] > 1 && <span className="px-1 text-xs text-[#64748B]">…</span>}
+          <button type="button" disabled={disabled} onClick={() => onPage(n)} aria-current={n === page ? "page" : undefined}
+            className={cn(btn, n === page ? "border-[#54D045]/50 bg-[#54D045]/10 text-[#8fe383]" : "border-[#263449] text-[#94A3B8] hover:bg-white/[0.04] hover:text-[#F8FAFC]")}>
+            {fmtNum(n)}
+          </button>
+        </span>
+      ))}
+      <button type="button" disabled={disabled || page >= pages} onClick={() => onPage(page + 1)}
+        className={cn(btn, "border-[#263449] text-[#CBD5E1] hover:bg-white/[0.04]")} aria-label="Next page">Next</button>
+    </nav>
   );
 }
 

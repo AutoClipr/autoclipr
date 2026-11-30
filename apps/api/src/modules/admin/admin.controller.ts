@@ -28,6 +28,14 @@ export class AdminController {
     return ApiResponse.ok({ ...rest, trends: otherTrends, revenue: null });
   }
 
+  /** User directory for the Users page: ?page=1&pageSize=8&q=search */
+  @Get('users')
+  @RequirePermissions('users.view')
+  async users(@Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('q') q?: string) {
+    const data = await this.service.listUsers(page ? parseInt(page, 10) : 1, pageSize ? parseInt(pageSize, 10) : 8, q);
+    return ApiResponse.ok(data);
+  }
+
   @Get('audit-logs')
   @RequirePermissions('audit.view')
   async auditLogs(@Query('limit') limit?: string, @Query('days') days?: string) {

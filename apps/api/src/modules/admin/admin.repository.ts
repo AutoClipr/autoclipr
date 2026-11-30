@@ -81,7 +81,29 @@ export class AdminRepository {
       .select('id, email, full_name, subscription_tier, credits, created_at')
       .order('created_at', { ascending: false })
       .limit(limit);
-    const rows = (data ?? []) as { id: string }[];
+    return this.withSignupMethods((data ?? []) as { id: string }[]);
+  }
+
+  /**
+   * One page of users, newest first, optionally filtered by email or name
+   * (case-insensitive). Returns the page plus the total matching count.
+   */
+  async listUsers(opts: { page: number; pageSize: number; q?: string }) {
+    const from = (opts.page - 1) * opts.pageSize;
+    let query = this.db
+      .from('profiles')
+      .select('id, email, full_name, subscription_tier, credits, created_at', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, from + opts.pageSize - 1);
+    // Strip characters that have meaning in PostgREST filters / LIKE patterns.
+    const q = (opts.q ?? '').replace(/[%_,()*\\]/g, ' ').trim();
+    if (q) query = query.or(`email.ilike.%${q}%,full_name.ilike.%${q}%`);
+    const { data, count, error } = await query;
+    if (error) throw new Error(error.message);
+    return { items: await this.withSignupMethods((data ?? []) as { id: string }[]), total: count ?? 0 };
+  }
+
+  private withSignupMethods<T extends { id: string }>(rows: T[]) {
     return Promise.all(
       rows.map(async (row) => {
         try {
@@ -94,6 +116,7 @@ export class AdminRepository {
       }),
     );
   }
+
 
 
   // ─── Revenue ─────────────────────────────────────────────────────────────

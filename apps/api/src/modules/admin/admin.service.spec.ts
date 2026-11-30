@@ -11,6 +11,7 @@ function makeRepo(overrides: Partial<Record<keyof AdminRepository, jest.Mock>> =
     getUserCounts: jest.fn().mockResolvedValue({ total: 0, paid: 0, today: 0 }),
     getUserGrowthByMonth: jest.fn().mockResolvedValue([]),
     getRecentUsers: jest.fn().mockResolvedValue([]),
+    listUsers: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     getRevenueSummary: jest.fn().mockResolvedValue({ totalPaise: 0, monthlyPaise: 0, byMonth: {}, byPlan: {}, transactionCount: 0 }),
     getRecentTransactions: jest.fn().mockResolvedValue([]),
     getSubscriptionStats: jest.fn().mockResolvedValue({ active: 0, cancelled: 0, byPlan: {} }),
@@ -34,6 +35,24 @@ function makeRepo(overrides: Partial<Record<keyof AdminRepository, jest.Mock>> =
 }
 
 describe('AdminService', () => {
+  describe('listUsers', () => {
+    it('clamps paging, trims search and computes page count', async () => {
+      const repo = makeRepo({ listUsers: jest.fn().mockResolvedValue({ items: [{ id: 'u' }], total: 17 }) });
+      const service = new AdminService(repo);
+      await expect(service.listUsers(2, 8, 'kk')).resolves.toEqual({ items: [{ id: 'u' }], total: 17, page: 2, pageSize: 8, pages: 3 });
+      expect(repo.listUsers).toHaveBeenCalledWith({ page: 2, pageSize: 8, q: 'kk' });
+      await service.listUsers(0, 1000, 'x'.repeat(300));
+      expect((repo.listUsers as jest.Mock).mock.calls[1][0]).toEqual({ page: 1, pageSize: 100, q: 'x'.repeat(100) });
+      await service.listUsers(NaN, NaN);
+      expect((repo.listUsers as jest.Mock).mock.calls[2][0]).toEqual({ page: 1, pageSize: 8, q: undefined });
+    });
+
+    it('reports at least one page when empty, and uses defaults', async () => {
+      const service = new AdminService(makeRepo());
+      await expect(service.listUsers()).resolves.toMatchObject({ total: 0, page: 1, pageSize: 8, pages: 1 });
+    });
+  });
+
   describe('thin delegating methods', () => {
     it('getAuditLogs forwards limit/days and returns repo result', async () => {
       const repo = makeRepo({ getAuditLogs: jest.fn().mockResolvedValue({ entries: [{ id: '1' }], total: 1 }) });
