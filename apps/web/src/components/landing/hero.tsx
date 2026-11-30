@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { Facebook, Instagram, Link2, Youtube, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LazyVideo, posterFor } from "@/components/ui/lazy-video";
 import { FeatureShowcase, TikTokLogo } from "@/components/landing/feature-showcase";
 import { motion, Stagger, MotionItem } from "@/components/ui/motion";
 
@@ -95,12 +95,9 @@ export function Hero() {
             <div className="relative overflow-hidden rounded-[calc(1rem-2px)] p-6 sm:p-8">
               {/* Blurred video background, like the showcase slides */}
               <div className="pointer-events-none absolute inset-0" aria-hidden>
-                <video
+                <LazyVideo
                   src="/showcase/podcast.mp4"
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
+                  poster="/showcase/podcast.webp"
                   className="h-full w-full scale-125 object-cover opacity-45 blur-3xl"
                 />
                 <div className="absolute inset-0 bg-black/40" />
@@ -131,13 +128,9 @@ export function Hero() {
                       transition={{ delay: 0.6 + i * 0.12, duration: 0.5, ease: EASE }}
                       whileHover={{ y: -8, scale: 1.03, transition: { duration: 0.25 } }}
                     >
-                      <video
+                      <LazyVideo
                         src={clip.src}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        aria-hidden
+                        poster={posterFor(clip.src)}
                         className="absolute inset-0 h-full w-full object-cover"
                       />
 
@@ -257,19 +250,22 @@ function RotatingPhrase() {
           }}
         />
 
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.span
-            key={PHRASES[i]}
-            layout="position"
-            className="relative whitespace-nowrap text-[0.92em] font-semibold text-white/95"
-            initial={{ opacity: 0, filter: "blur(10px)" }}
-            animate={{ opacity: 1, filter: "blur(0px)" }}
-            exit={{ opacity: 0, filter: "blur(10px)" }}
-            transition={{ duration: 0.45, ease: EASE }}
+        {/* Every phrase stays in the DOM; only the active one is in flow and visible.
+            Swapping text nodes in and out made each phrase a new "largest paint",
+            so LCP kept growing for visitors who didn't scroll. */}
+        {PHRASES.map((phrase, idx) => (
+          <span
+            key={phrase}
+            aria-hidden={idx !== i}
+            className={
+              idx === i
+                ? "relative whitespace-nowrap text-[0.92em] font-semibold text-white/95 opacity-100 blur-0 transition-[opacity,filter] duration-[450ms]"
+                : "pointer-events-none absolute left-[0.42em] whitespace-nowrap text-[0.92em] font-semibold text-white/95 opacity-0 blur-[10px] transition-[opacity,filter] duration-[450ms]"
+            }
           >
-            {PHRASES[i]}
-          </motion.span>
-        </AnimatePresence>
+            {phrase}
+          </span>
+        ))}
       </motion.span>
     </>
   );

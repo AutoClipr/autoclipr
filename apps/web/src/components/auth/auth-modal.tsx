@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { CalendarClock, Captions, Crop, Scissors, Send, Sparkles, X } from "lucide-react";
 import { AuthForm } from "@/components/auth/auth-form";
+import { LazyVideo, posterFor } from "@/components/ui/lazy-video";
 import { createClient } from "@/lib/supabase/client";
 import { beginNavigationLoadingTo } from "@/lib/api-loading-store";
 
@@ -159,14 +160,11 @@ function ClipShowcase() {
 
   return (
     <div className="relative hidden min-h-[40rem] overflow-hidden rounded-2xl bg-black lg:block">
-      <video
+      <LazyVideo
         key={slide.video}
         src={slide.video}
-        autoPlay
-        muted
-        loop
-        playsInline
-        aria-hidden
+        poster={posterFor(slide.video)}
+        rootMargin="0px"
         className="absolute inset-0 h-full w-full object-cover"
       />
       <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 via-35% to-transparent to-60%" aria-hidden />

@@ -27,6 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 import { LogoIcon } from "@/components/ui/logo-icon";
 import { hasSchedulerAccess } from "@/lib/scheduler";
+import { LazyVideo } from "@/components/ui/lazy-video";
 
 export const SIDEBAR_COOKIE = "autoclipr_sidebar_collapsed";
 
@@ -181,17 +182,10 @@ export function DashboardSidebar({
           >
             {/* Sample clip behind the card; still image when motion is reduced or collapsed. */}
             <span aria-hidden className={cn("pointer-events-none absolute inset-0", collapsed && "lg:hidden")}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/showcase/talking-head.jpg" alt="" className="absolute inset-0 h-full w-full object-cover object-[70%_30%]" />
-              <video
+              <LazyVideo
                 src="/showcase/talking-head.mp4"
-                poster="/showcase/talking-head.jpg"
-                autoPlay
-                muted
-                loop
-                playsInline
-                preload="metadata"
-                className="absolute inset-0 h-full w-full object-cover object-[70%_30%] motion-reduce:hidden"
+                poster="/showcase/talking-head.webp"
+                className="absolute inset-0 h-full w-full object-cover object-[70%_30%]"
               />
               <span className="absolute inset-0 bg-gradient-to-r from-[#080D18]/95 via-[#080D18]/70 to-[#080D18]/10" />
               <span className="absolute inset-0 bg-gradient-to-t from-[#080D18]/80 via-transparent to-transparent" />

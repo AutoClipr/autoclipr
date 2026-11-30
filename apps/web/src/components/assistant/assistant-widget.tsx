@@ -45,9 +45,9 @@ type Message = {
  * never broken by an absent image.
  */
 const SUPPORT_FACES = [
-  { src: "/assets/brand/support/1.png", initials: "A" },
-  { src: "/assets/brand/support/2.webp", initials: "B" },
-  { src: "/assets/brand/support/3.png", initials: "C" },
+  { src: "/assets/brand/support/avatar-1.webp", initials: "A" },
+  { src: "/assets/brand/support/avatar-2.webp", initials: "B" },
+  { src: "/assets/brand/support/avatar-3.webp", initials: "C" },
 ];
 
 
@@ -558,6 +558,10 @@ function Face({ src, initials }: { src: string; initials: string }) {
       ref={ref}
       src={src}
       alt=""
+      width={32}
+      height={32}
+      loading="lazy"
+      decoding="async"
       onError={() => setBroken(true)}
       // object-top, not centre: these sources are landscape and portrait
       // rather than square, and centring a portrait crop lands on the chest

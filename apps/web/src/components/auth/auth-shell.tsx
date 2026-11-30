@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Captions, Check, Sparkles, Youtube } from "lucide-react";
 import { motion } from "framer-motion";
 import { LogoIcon } from "@/components/ui/logo-icon";
+import { LazyVideo } from "@/components/ui/lazy-video";
 import { AmbientBg, TikTokLogo } from "@/components/landing/feature-showcase";
 
 const STROKE = { WebkitTextStroke: "1px black", paintOrder: "stroke fill" } as const;
@@ -79,13 +80,9 @@ function Showcase() {
       <div className="relative h-[26rem] w-[14.625rem] 2xl:h-[30rem] 2xl:w-[16.875rem]">
         <div className="absolute inset-0 -z-0 scale-125 rounded-full bg-emerald-500/25 blur-3xl" aria-hidden />
         <div className="relative h-full overflow-hidden rounded-3xl border border-white/15 bg-black shadow-2xl shadow-black/60">
-          <video
+          <LazyVideo
             src="/assets/mockups/youtube.mp4"
-            autoPlay
-            muted
-            loop
-            playsInline
-            aria-hidden
+            poster="/assets/mockups/youtube.webp"
             className="absolute inset-0 h-full w-full object-cover"
           />
           <p

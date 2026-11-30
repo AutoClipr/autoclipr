@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Instagram, Link2, Youtube } from "lucide-react";
 import { Reveal, motion } from "@/components/ui/motion";
 import { AmbientBg, TikTokLogo } from "@/components/landing/feature-showcase";
+import { LazyVideo, posterFor } from "@/components/ui/lazy-video";
 
 const TRUST = ["Free Starter plan", "No credit card needed", "Cancel anytime"];
 
@@ -183,13 +184,9 @@ export function CTA() {
                   }}
                 >
                   <div className="relative h-full overflow-hidden rounded-2xl border border-white/15 bg-black shadow-2xl shadow-black/60">
-                    <video
+                    <LazyVideo
                       src={clip.src}
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                      aria-hidden
+                      poster={posterFor(clip.src)}
                       className="absolute inset-0 h-full w-full object-cover"
                     />
                     <span

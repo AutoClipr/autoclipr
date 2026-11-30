@@ -51,6 +51,14 @@ export async function apiFetch<T>(
       success: false,
       error: { code: `HTTP_${res.status}`, message: fallbackMessage },
     };
+  } catch {
+    // API unreachable (down, offline, DNS). Report it like any other failure
+    // instead of throwing, so one failed request (e.g. the navbar's profile
+    // lookup during server render) can't crash the whole page.
+    return {
+      success: false,
+      error: { code: "NETWORK_ERROR", message: "Couldn't reach AutoClipr. Check your connection and try again." },
+    };
   } finally {
     if (trackLoader) endApiLoading();
   }

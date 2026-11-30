@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties } from "react";
+import { LazyVideo } from "@/components/ui/lazy-video";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -46,6 +47,9 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
 ];
 
 type TabId = "clipping" | "captions" | "reframe" | "monitor" | "publish";
+
+/** False inside the dimmed neighbour slides, so their clips stay on the poster. */
+const SlideActive = createContext(true);
 
 export function FeatureShowcase() {
   const [active, setActive] = useState<TabId>("clipping");
@@ -111,13 +115,15 @@ export function FeatureShowcase() {
                 )}
               >
                 {/* Remount on activation so each demo's animation restarts. */}
-                <div key={on ? `${tab.id}-on` : tab.id} className={cn("absolute inset-0", !on && "pointer-events-none")}>
-                  {tab.id === "clipping" && <ClippingDemo />}
-                  {tab.id === "captions" && <CaptionsDemo />}
-                  {tab.id === "reframe" && <ReframeDemo />}
-                  {tab.id === "monitor" && <MonitorDemo />}
-                  {tab.id === "publish" && <PublishDemo />}
-                </div>
+                <SlideActive.Provider value={on}>
+                  <div key={on ? `${tab.id}-on` : tab.id} className={cn("absolute inset-0", !on && "pointer-events-none")}>
+                    {tab.id === "clipping" && <ClippingDemo />}
+                    {tab.id === "captions" && <CaptionsDemo />}
+                    {tab.id === "reframe" && <ReframeDemo />}
+                    {tab.id === "monitor" && <MonitorDemo />}
+                    {tab.id === "publish" && <PublishDemo />}
+                  </div>
+                </SlideActive.Provider>
               </div>
             );
           })}
@@ -203,30 +209,15 @@ export function CroppedLoop({
   className?: string;
   style?: CSSProperties;
 }) {
-  const ref = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    const v = ref.current;
-    if (!v || !offset) return;
-    const seek = () => {
-      v.currentTime = offset;
-    };
-    if (v.readyState >= 1) seek();
-    else v.addEventListener("loadedmetadata", seek, { once: true });
-  }, [offset]);
-
+  // Dimmed neighbour slides show the poster only; just the active slide loads video.
+  const active = useContext(SlideActive);
   return (
     <div className={cn("relative overflow-hidden bg-black", className)} style={style}>
-      <video
-        ref={ref}
+      <LazyVideo
         src={`/showcase/${name}.mp4`}
-        poster={`/showcase/${name}.jpg`}
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="metadata"
-        aria-hidden
+        poster={`/showcase/${name}.webp`}
+        offset={offset}
+        active={active}
         className="absolute max-w-none object-fill"
         style={{
           width: `${100 / region.w}%`,
