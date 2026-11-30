@@ -38,35 +38,63 @@ export class AdminRepository {
     return { total: r1.count ?? 0, paid: r2.count ?? 0, today: r3.count ?? 0 };
   }
 
-  async getUserGrowthByMonth() {
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+  /**
+   * Sign-ups per calendar month (UTC) for the last 6 months, current month
+   * included. Months with no sign-ups are returned as 0 so the chart's
+   * timeline stays continuous. `paid` = of those sign-ups, how many are on a
+   * paid plan now.
+   */
+  async getUserGrowthByMonth(now = new Date()) {
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
 
     const { data } = await this.db
       .from('profiles')
       .select('created_at, subscription_tier')
-      .gte('created_at', sixMonthsAgo.toISOString())
+      .gte('created_at', start.toISOString())
       .order('created_at');
 
-    const months: Record<string, { month: string; total: number; paid: number }> = {};
-    for (const u of data ?? []) {
-      const m = new Date(u.created_at as string).toLocaleString('default', { month: 'short', year: '2-digit' });
-      if (!months[m]) months[m] = { month: m, total: 0, paid: 0 };
-      months[m].total++;
-      const tier = u.subscription_tier as string | null;
-      if (tier && !['free', 'starter'].includes(tier)) months[m].paid++;
+    const months = new Map<string, { key: string; month: string; total: number; paid: number }>();
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1));
+      const key = d.toISOString().slice(0, 7);
+      months.set(key, { key, month: `${MONTHS[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`, total: 0, paid: 0 });
     }
-    return Object.values(months);
+    for (const u of data ?? []) {
+      const bucket = months.get(String(u.created_at).slice(0, 7));
+      if (!bucket) continue;
+      bucket.total++;
+      const tier = u.subscription_tier as string | null;
+      if (tier && !['free', 'starter'].includes(tier)) bucket.paid++;
+    }
+    return [...months.values()];
   }
 
+  /**
+   * Newest accounts, with how each one signed up. The method lives on the
+   * Supabase auth user (app_metadata.provider = the first sign-in method:
+   * "email", "google", "phone"; `providers` = every method linked since).
+   */
   async getRecentUsers(limit = 10) {
     const { data } = await this.db
       .from('profiles')
       .select('id, email, full_name, subscription_tier, credits, created_at')
       .order('created_at', { ascending: false })
       .limit(limit);
-    return data ?? [];
+    const rows = (data ?? []) as { id: string }[];
+    return Promise.all(
+      rows.map(async (row) => {
+        try {
+          const { data: auth } = await this.db.auth.admin.getUserById(row.id);
+          const meta = (auth?.user?.app_metadata ?? {}) as { provider?: string; providers?: string[] };
+          return { ...row, signup_method: meta.provider ?? null, providers: meta.providers ?? (meta.provider ? [meta.provider] : []) };
+        } catch {
+          return { ...row, signup_method: null, providers: [] as string[] };
+        }
+      }),
+    );
   }
+
 
   // ─── Revenue ─────────────────────────────────────────────────────────────
 

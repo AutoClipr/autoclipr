@@ -44,36 +44,61 @@ describe('AdminRepository', () => {
   });
 
   describe('getUserGrowthByMonth', () => {
-    it('buckets users by month and flags paid tiers', async () => {
+    const now = new Date('2026-03-10T12:00:00Z');
+
+    it('returns six continuous UTC months, zero-filled, flagging paid tiers', async () => {
       client.from.mockReturnValueOnce(
         mockQueryBuilder({
           data: [
             { created_at: '2026-01-05T00:00:00Z', subscription_tier: 'creator' },
             { created_at: '2026-01-20T00:00:00Z', subscription_tier: 'free' },
-            { created_at: '2026-02-01T00:00:00Z', subscription_tier: 'starter' },
-            { created_at: '2026-02-15T00:00:00Z', subscription_tier: null },
+            { created_at: '2026-03-01T00:00:00Z', subscription_tier: 'starter' },
+            { created_at: '2026-03-02T00:00:00Z', subscription_tier: null },
+            { created_at: '2025-01-01T00:00:00Z', subscription_tier: 'pro' }, // outside the window
           ],
         }),
       );
 
-      const result = await repo.getUserGrowthByMonth();
-      expect(result).toEqual([
-        { month: 'Jan 26', total: 2, paid: 1 },
-        { month: 'Feb 26', total: 2, paid: 0 },
-      ]);
+      const result = await repo.getUserGrowthByMonth(now);
+      expect(result.map((m) => m.month)).toEqual(['Oct 25', 'Nov 25', 'Dec 25', 'Jan 26', 'Feb 26', 'Mar 26']);
+      expect(result[3]).toEqual({ key: '2026-01', month: 'Jan 26', total: 2, paid: 1 });
+      expect(result[4]).toEqual({ key: '2026-02', month: 'Feb 26', total: 0, paid: 0 });
+      expect(result[5]).toEqual({ key: '2026-03', month: 'Mar 26', total: 2, paid: 0 });
     });
 
-    it('returns an empty array when there is no data', async () => {
+    it('returns six empty months when there is no data', async () => {
       client.from.mockReturnValueOnce(mockQueryBuilder({ data: null }));
-      await expect(repo.getUserGrowthByMonth()).resolves.toEqual([]);
+      const result = await repo.getUserGrowthByMonth(now);
+      expect(result).toHaveLength(6);
+      expect(result.every((m) => m.total === 0 && m.paid === 0)).toBe(true);
+    });
+
+    it('defaults to the current month', async () => {
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: [] }));
+      const result = await repo.getUserGrowthByMonth();
+      expect(result[5].key).toBe(new Date().toISOString().slice(0, 7));
     });
   });
 
   describe('getRecentUsers', () => {
-    it('returns rows from the query', async () => {
-      const rows = [{ id: '1', email: 'a@b.com' }];
-      client.from.mockReturnValueOnce(mockQueryBuilder({ data: rows }));
-      await expect(repo.getRecentUsers(5)).resolves.toEqual(rows);
+    it('adds each user\'s sign-up method from Supabase Auth', async () => {
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: [{ id: 'g' }, { id: 'e' }, { id: 'x' }, { id: 'n' }] }));
+      client.auth = {
+        admin: {
+          getUserById: jest.fn(async (id: string) => {
+            if (id === 'g') return { data: { user: { app_metadata: { provider: 'google', providers: ['google', 'email'] } } } };
+            if (id === 'e') return { data: { user: { app_metadata: { provider: 'email' } } } };
+            if (id === 'n') return { data: { user: {} } };
+            throw new Error('auth down');
+          }),
+        },
+      };
+      await expect(repo.getRecentUsers(5)).resolves.toEqual([
+        { id: 'g', signup_method: 'google', providers: ['google', 'email'] },
+        { id: 'e', signup_method: 'email', providers: ['email'] },
+        { id: 'x', signup_method: null, providers: [] },
+        { id: 'n', signup_method: null, providers: [] },
+      ]);
     });
 
     it('returns an empty array when data is null', async () => {

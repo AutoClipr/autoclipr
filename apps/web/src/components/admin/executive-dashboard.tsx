@@ -24,7 +24,7 @@ export type Stats = {
   period: { days: number; from: string; to: string; timezone: string };
   definitions: Record<string, string>;
   trends: { newUsers: Trend; videos: Trend; clips: Trend; creditsUsed: Trend; revenueRupees: Trend };
-  users: { total: number; paid: number; free: number; conversionRate: string; newToday: number; online: number; recent: { id: string; email: string; full_name: string | null; subscription_tier: string; credits: number; created_at: string }[] };
+  users: { total: number; paid: number; free: number; conversionRate: string; newToday: number; online: number; growth: { key?: string; month: string; total: number; paid: number }[]; recent: { id: string; email: string; full_name: string | null; subscription_tier: string; credits: number; created_at: string; signup_method?: string | null; providers?: string[] }[] };
   revenue: { mrrRupees: number; arrRupees: number; totalRupees: number; transactionCount: number; arpuRupees: number; byMonth: { month: string; revenue: number }[]; byPlan: Record<string, number>; recent: { id: string; invoice_number: string; plan_id: string; amount: string; billing_period: string; payment_date: string }[] };
   subscriptions: { active: number; cancelled: number; byPlan: Record<string, number>; churnRate: number | null; refundRate: number | null; failedPayments: number };
   videos: { storageFormatted: string; total: number };
@@ -293,7 +293,8 @@ export function DashboardBody({ data }: { data: Stats }) {
 }
 
 /** Names sometimes arrive mis-encoded (e.g. "â€”"); show the email instead. */
-const cleanName = (n: string | null) => (n && !/â€|Ã/.test(n) ? n : null);
+/** Hides empty or mis-encoded names (e.g. an em dash stored as "â€”"). */
+export const cleanName = (n: string | null) => (n && !/â€|Ã/.test(n) && n.trim() !== "—" ? n : null);
 
 export function Mini({ label, value, help, tone }: { label: string; value: string; help?: string; tone?: "bad" }) {
   return (
@@ -366,7 +367,7 @@ function TrendPanel({ data }: { data: Stats }) {
   );
 }
 
-function PlanSplit({ data }: { data: Stats }) {
+export function PlanSplit({ data }: { data: Stats }) {
   const entries = Object.entries(data.subscriptions.byPlan).sort((a, b) => b[1] - a[1]);
   const total = entries.reduce((s, [, v]) => s + v, 0);
   return (
