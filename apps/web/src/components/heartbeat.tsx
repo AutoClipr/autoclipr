@@ -12,7 +12,6 @@ async function countryOnce(): Promise<string | null> {
   try {
     if (sessionStorage.getItem(COUNTRY_SENT_KEY)) return null;
     const data = await fetch("/api/geo").then((r) => r.json());
-    sessionStorage.setItem(COUNTRY_SENT_KEY, "1");
     return data?.countryName !== "Unknown" && /^[A-Z]{2}$/.test(data?.country ?? "") ? data.country : null;
   } catch {
     return null;
@@ -50,6 +49,16 @@ export function Heartbeat() {
           headers: { Authorization: `Bearer ${token}`, ...(country ? { "Content-Type": "application/json" } : {}) },
           ...(country ? { body: JSON.stringify({ country }) } : {}),
         });
+
+        // Mark the country as sent only once the API accepted it, so a failed
+        // ping (API not yet deployed, offline) retries on the next tick.
+        if (country && res.ok) {
+          try {
+            sessionStorage.setItem(COUNTRY_SENT_KEY, "1");
+          } catch {
+            /* storage blocked: harmless, the API ignores repeats */
+          }
+        }
 
         // A rejection with a token this fresh means the session is genuinely
         // gone. Stop rather than retrying every minute until the tab closes.
