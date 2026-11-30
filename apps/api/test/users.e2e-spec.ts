@@ -150,8 +150,26 @@ describe('UsersController (e2e)', () => {
         .set('Authorization', 'Bearer valid-token')
         .expect(201);
 
-      expect(usersService.heartbeat).toHaveBeenCalledWith('user-1');
+      expect(usersService.heartbeat).toHaveBeenCalledWith('user-1', undefined);
       expect(response.body).toEqual({ success: true, data: { ok: true } });
+    });
+
+    it('passes a valid country through', async () => {
+      usersService.heartbeat.mockResolvedValue(undefined);
+      await request(app.getHttpServer())
+        .post('/api/v1/users/me/heartbeat')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ country: 'IN' })
+        .expect(201);
+      expect(usersService.heartbeat).toHaveBeenCalledWith('user-1', 'IN');
+    });
+
+    it('rejects a malformed country', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/users/me/heartbeat')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ country: 'india' })
+        .expect(400);
     });
   });
 

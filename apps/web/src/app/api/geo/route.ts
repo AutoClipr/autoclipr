@@ -41,7 +41,27 @@ function getIp(request: Request): string {
   return "";
 }
 
+/** Hosting platforms that geolocate for free: Vercel, Cloudflare. */
+function headerCountry(request: Request): string | null {
+  const c = (request.headers.get("x-vercel-ip-country") ?? request.headers.get("cf-ipcountry") ?? "").toUpperCase();
+  return /^[A-Z]{2}$/.test(c) && c !== "XX" && c !== "T1" ? c : null;
+}
+
 export async function GET(request: Request) {
+  const fromHeader = headerCountry(request);
+  if (fromHeader) {
+    let countryName = fromHeader;
+    try {
+      countryName = new Intl.DisplayNames(["en"], { type: "region" }).of(fromHeader) ?? fromHeader;
+    } catch {
+      /* keep the code */
+    }
+    return NextResponse.json({
+      country: fromHeader,
+      countryName,
+      currency: CURRENCY_MAP[fromHeader] ?? { code: "USD", symbol: "$", name: "US Dollar" },
+    });
+  }
   try {
     const ip = getIp(request);
 

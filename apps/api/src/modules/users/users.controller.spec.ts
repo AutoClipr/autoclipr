@@ -90,8 +90,14 @@ describe('UsersController', () => {
 
       const result = await controller.heartbeat(user);
 
-      expect(usersService.heartbeat).toHaveBeenCalledWith('user-1');
+      expect(usersService.heartbeat).toHaveBeenCalledWith('user-1', undefined);
       expect(result).toEqual({ success: true, data: { ok: true }, meta: undefined });
+    });
+
+    it('passes a country through when sent', async () => {
+      usersService.heartbeat.mockResolvedValue(undefined);
+      await controller.heartbeat(user, { country: 'IN' });
+      expect(usersService.heartbeat).toHaveBeenCalledWith('user-1', 'IN');
     });
   });
 

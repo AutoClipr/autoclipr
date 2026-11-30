@@ -24,6 +24,7 @@ const CHAIN_METHODS = [
   'eq',
   'neq',
   'or',
+  'is',
   'in',
   'order',
   'limit',

@@ -42,6 +42,7 @@ describe('UsersService', () => {
       listCreditTransactions: jest.fn(),
       getSubscription: jest.fn(),
       heartbeat: jest.fn(),
+      setCountryIfUnknown: jest.fn(),
       markWelcomeSent: jest.fn(),
       listPlans: jest.fn(),
     } as unknown as jest.Mocked<UsersRepository>;
@@ -434,6 +435,12 @@ describe('UsersService', () => {
       await service.heartbeat('user-1');
 
       expect(usersRepo.heartbeat).toHaveBeenCalledWith('user-1');
+      expect(usersRepo.setCountryIfUnknown).not.toHaveBeenCalled();
+    });
+
+    it('records the country once when provided', async () => {
+      await service.heartbeat('user-1', 'IN');
+      expect(usersRepo.setCountryIfUnknown).toHaveBeenCalledWith('user-1', 'IN');
     });
   });
 });

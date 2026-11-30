@@ -7,6 +7,7 @@ import { UsersService } from './users.service';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { InitAvatarUploadDto } from './dto/init-avatar-upload.dto';
+import { HeartbeatDto } from './dto/heartbeat.dto';
 
 @ApiTags('Users')
 @ApiBearerAuth('JWT')
@@ -34,8 +35,8 @@ export class UsersController {
   }
 
   @Post('me/heartbeat')
-  async heartbeat(@CurrentUser() user: AuthUser) {
-    await this.usersService.heartbeat(user.sub);
+  async heartbeat(@CurrentUser() user: AuthUser, @Body() dto: HeartbeatDto = {}) {
+    await this.usersService.heartbeat(user.sub, dto?.country);
     return ApiResponse.ok({ ok: true });
   }
 

@@ -24,7 +24,7 @@ export type Stats = {
   period: { days: number; from: string; to: string; timezone: string };
   definitions: Record<string, string>;
   trends: { newUsers: Trend; videos: Trend; clips: Trend; creditsUsed: Trend; revenueRupees: Trend };
-  users: { total: number; paid: number; free: number; conversionRate: string; newToday: number; online: number; growth: { key?: string; month: string; total: number; paid: number }[]; recent: { id: string; email: string; full_name: string | null; subscription_tier: string; credits: number; created_at: string; signup_method?: string | null; providers?: string[] }[] };
+  users: { total: number; paid: number; free: number; conversionRate: string; newToday: number; online: number; growth: { key?: string; month: string; total: number; paid: number }[]; recent: { id: string; email: string; full_name: string | null; subscription_tier: string; credits: number; created_at: string; signup_method?: string | null; providers?: string[]; country?: string | null }[] };
   revenue: { mrrRupees: number; arrRupees: number; totalRupees: number; transactionCount: number; arpuRupees: number; byMonth: { month: string; revenue: number }[]; byPlan: Record<string, number>; recent: { id: string; invoice_number: string; plan_id: string; amount: string; billing_period: string; payment_date: string }[] };
   subscriptions: { active: number; cancelled: number; byPlan: Record<string, number>; churnRate: number | null; refundRate: number | null; failedPayments: number };
   videos: { storageFormatted: string; total: number };

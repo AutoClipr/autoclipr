@@ -213,6 +213,16 @@ export class UsersRepository {
       .eq('id', userId);
   }
 
+  /** First-seen country: only written while the profile has none. */
+  async setCountryIfUnknown(userId: string, country: string): Promise<void> {
+    await this.supabase
+      .getClient()
+      .from('profiles')
+      .update({ country, country_set_at: new Date().toISOString() })
+      .eq('id', userId)
+      .is('country', null);
+  }
+
   async markWelcomeSent(userId: string): Promise<void> {
     await this.supabase
       .getClient()

@@ -5,9 +5,24 @@ import { getAccessToken } from "@/lib/auth-token";
 
 const API = `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080"}/api/v1`;
 const INTERVAL_MS = 60_000;
+const COUNTRY_SENT_KEY = "autoclipr_country_sent";
+
+/** Visitor's country (ISO-2) once per browser session; null if already sent or unknown. */
+async function countryOnce(): Promise<string | null> {
+  try {
+    if (sessionStorage.getItem(COUNTRY_SENT_KEY)) return null;
+    const data = await fetch("/api/geo").then((r) => r.json());
+    sessionStorage.setItem(COUNTRY_SENT_KEY, "1");
+    return data?.countryName !== "Unknown" && /^[A-Z]{2}$/.test(data?.country ?? "") ? data.country : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Marks the user as online for the admin "online now" figure.
+ * Marks the user as online for the admin "online now" figure, and on the
+ * first ping of a session reports their country (IP-based, approximate) so
+ * the admin user list can show it.
  *
  * Reads the token per ping rather than taking one as a prop. The token used to
  * be captured server-side when the shell rendered and reused forever, so once
@@ -28,9 +43,12 @@ export function Heartbeat() {
       if (!token || stopped) return;
 
       try {
+        // The first ping of a session also carries the country (saved once per account).
+        const country = await countryOnce();
         const res = await fetch(`${API}/users/me/heartbeat`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${token}`, ...(country ? { "Content-Type": "application/json" } : {}) },
+          ...(country ? { body: JSON.stringify({ country }) } : {}),
         });
 
         // A rejection with a token this fresh means the session is genuinely

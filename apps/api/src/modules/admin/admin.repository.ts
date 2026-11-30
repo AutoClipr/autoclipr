@@ -78,7 +78,7 @@ export class AdminRepository {
   async getRecentUsers(limit = 10) {
     const { data } = await this.db
       .from('profiles')
-      .select('id, email, full_name, subscription_tier, credits, created_at')
+      .select('id, email, full_name, subscription_tier, credits, created_at, country')
       .order('created_at', { ascending: false })
       .limit(limit);
     return this.withSignupMethods((data ?? []) as { id: string }[]);
@@ -92,7 +92,7 @@ export class AdminRepository {
     const from = (opts.page - 1) * opts.pageSize;
     let query = this.db
       .from('profiles')
-      .select('id, email, full_name, subscription_tier, credits, created_at', { count: 'exact' })
+      .select('id, email, full_name, subscription_tier, credits, created_at, country', { count: 'exact' })
       .order('created_at', { ascending: false })
       .range(from, from + opts.pageSize - 1);
     // Strip characters that have meaning in PostgREST filters / LIKE patterns.

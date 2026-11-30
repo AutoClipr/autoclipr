@@ -135,8 +135,9 @@ export class UsersService {
     };
   }
 
-  async heartbeat(userId: string): Promise<void> {
+  async heartbeat(userId: string, country?: string): Promise<void> {
     await this.usersRepo.heartbeat(userId);
+    if (country) await this.usersRepo.setCountryIfUnknown(userId, country);
   }
 
   private assertAvatarUrlAllowed(url: string) {

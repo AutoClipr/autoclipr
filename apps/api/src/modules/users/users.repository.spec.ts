@@ -432,6 +432,19 @@ describe('UsersRepository', () => {
     });
   });
 
+  describe('setCountryIfUnknown', () => {
+    it('writes the country only where none is stored', async () => {
+      const builder = createQueryBuilderMock({ data: null, error: null });
+      supabaseMock.__client.from.mockReturnValue(builder);
+
+      await repo.setCountryIfUnknown('user-1', 'IN');
+
+      expect(builder.update).toHaveBeenCalledWith(expect.objectContaining({ country: 'IN', country_set_at: expect.any(String) }));
+      expect(builder.eq).toHaveBeenCalledWith('id', 'user-1');
+      expect(builder.is).toHaveBeenCalledWith('country', null);
+    });
+  });
+
   describe('markWelcomeSent', () => {
     it('sets welcome_sent to true', async () => {
       const builder = createQueryBuilderMock({ data: null, error: null });

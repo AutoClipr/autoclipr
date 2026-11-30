@@ -42,6 +42,29 @@ function SignupMethod({ method, providers = [] }: { method?: string | null; prov
   );
 }
 
+/** "IN" → 🇮🇳 India. Unknown until the user is next seen signed in. */
+const flag = (cc: string) => String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+let regionNames: Intl.DisplayNames | null = null;
+const countryName = (cc: string) => {
+  try {
+    regionNames ??= new Intl.DisplayNames(["en"], { type: "region" });
+    return regionNames.of(cc.toUpperCase()) ?? cc;
+  } catch {
+    return cc;
+  }
+};
+function CountryCell({ code }: { code?: string | null }) {
+  if (!code || !/^[A-Za-z]{2}$/.test(code)) {
+    return <span className="text-xs text-[#64748B]" title="Recorded the next time they sign in">—</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-[#CBD5E1]" title={`${countryName(code)} (from IP when first seen)`}>
+      <span className="text-base leading-none" aria-hidden>{flag(code)}</span>
+      <span className="max-w-[9rem] truncate">{countryName(code)}</span>
+    </span>
+  );
+}
+
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (m < 1) return "just now";
@@ -251,7 +274,7 @@ function UserDirectory({ fallback }: { fallback: UserRow[] }) {
           {loading && <Loader2 className="h-4 w-4 animate-spin text-[#64748B]" aria-label="Loading" />}
         </div>
         <button type="button" disabled={!items.length}
-          onClick={() => downloadCsv(`autoclipr-users-page-${page}-${new Date().toISOString().slice(0, 10)}.csv`, [["Name", "Email", "Signed up with", "Also linked", "Plan", "Credits", "Joined (UTC)"], ...items.map((r) => [cleanName(r.full_name) ?? "", r.email, methodLabel(r.signup_method), (r.providers ?? []).filter((p) => p !== r.signup_method).map(methodLabel).join(" "), r.subscription_tier, r.credits, r.created_at])])}
+          onClick={() => downloadCsv(`autoclipr-users-page-${page}-${new Date().toISOString().slice(0, 10)}.csv`, [["Name", "Email", "Country", "Signed up with", "Also linked", "Plan", "Credits", "Joined (UTC)"], ...items.map((r) => [cleanName(r.full_name) ?? "", r.email, r.country ? countryName(r.country) : "", methodLabel(r.signup_method), (r.providers ?? []).filter((p) => p !== r.signup_method).map(methodLabel).join(" "), r.subscription_tier, r.credits, r.created_at])])}
           className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#263449] bg-[#141F30] px-3 text-xs font-medium text-[#F8FAFC] hover:border-[#35445a] disabled:opacity-50">
           <Download className="h-4 w-4" /> Export page
         </button>
@@ -263,10 +286,10 @@ function UserDirectory({ fallback }: { fallback: UserRow[] }) {
         <EmptyState icon={Users} title={query ? `No users match “${query}”` : "No users yet"} />
       ) : (
         <div className={cn("-mx-5 overflow-x-auto transition-opacity", loading && data && "opacity-60")}>
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="w-full min-w-[880px] text-sm">
             <thead>
               <tr className="border-b border-[#263449] text-left text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                <th className="px-5 pb-3">User</th><th className="pb-3 pr-4">Signed up with</th><th className="pb-3 pr-4">Plan</th><th className="pb-3 pr-4 text-right">Credits</th><th className="pb-3 pr-5 text-right">Joined</th>
+                <th className="px-5 pb-3">User</th><th className="pb-3 pr-4">Country</th><th className="pb-3 pr-4">Signed up with</th><th className="pb-3 pr-4">Plan</th><th className="pb-3 pr-4 text-right">Credits</th><th className="pb-3 pr-5 text-right">Joined</th>
               </tr>
             </thead>
             <tbody>
@@ -285,6 +308,7 @@ function UserDirectory({ fallback }: { fallback: UserRow[] }) {
                         </div>
                       </div>
                     </td>
+                    <td className="py-3 pr-4"><CountryCell code={r.country} /></td>
                     <td className="py-3 pr-4"><SignupMethod method={r.signup_method} providers={r.providers} /></td>
                     <td className="py-3 pr-4">
                       <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize",
