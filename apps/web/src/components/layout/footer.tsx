@@ -171,7 +171,7 @@ export function Footer() {
               Turn long videos into viral shorts with AI. Monitor channels, detect uploads, auto-clip.
             </p>
 
-            <div className="mt-6 flex gap-2.5">
+            <div className="mt-6 flex flex-wrap gap-2">
               {socials.map(({ href, icon: Icon, label }) => (
                 <a
                   key={label}
@@ -180,11 +180,11 @@ export function Footer() {
                   rel="noopener noreferrer"
                   aria-label={label}
                   className={cn(
-                    "flex h-11 w-11 items-center justify-center rounded-2xl ring-1 backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:rotate-[-6deg] hover:ring-transparent",
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-1 backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:rotate-[-6deg] hover:ring-transparent",
                     SOCIAL_STYLE[label],
                   )}
                 >
-                  <Icon className="h-[18px] w-[18px]" />
+                  <Icon className="h-4 w-4" />
                 </a>
               ))}
             </div>
