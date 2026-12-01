@@ -58,7 +58,7 @@ export class PlatformsService {
    */
   private async avatarFor(
     userId: string,
-    row: { platform: PlatformId; auth_status: string; has_tokens: boolean; metadata: Record<string, unknown> },
+    row: { platform: PlatformId; auth_status: string; has_tokens: boolean; token_expires_at?: string | null; metadata: Record<string, unknown> },
   ): Promise<string | null> {
     const meta = row.metadata ?? {};
     const stored = typeof meta.avatar_url === 'string' ? meta.avatar_url : null;
@@ -66,11 +66,19 @@ export class PlatformsService {
     const fresh = stored && Date.now() - fetchedAt < AVATAR_MAX_AGE_MS;
     const lastTry = typeof meta.avatar_tried_at === 'string' ? Date.parse(meta.avatar_tried_at) : NaN;
     const triedRecently = Date.now() - lastTry < AVATAR_RETRY_MS;
-    if (fresh || triedRecently || row.auth_status !== 'authorized' || !row.has_tokens) return stored;
+    if (fresh || row.auth_status !== 'authorized' || !row.has_tokens) return stored;
     if (row.platform !== 'youtube' && row.platform !== 'instagram') return stored;
+    // A failed try is skipped for an hour, unless it failed only because the
+    // YouTube token had expired (we can renew it now).
+    const expired = row.token_expires_at ? Date.parse(row.token_expires_at) < Date.now() + 60_000 : false;
+    if (triedRecently && !(row.platform === 'youtube' && expired)) return stored;
     try {
       const conn = await this.platformsRepo.getByPlatform(userId, row.platform);
-      const avatar = conn?.access_token ? await this.fetchAvatar(row.platform, conn.access_token) : null;
+      let token = conn?.access_token ?? null;
+      if (row.platform === 'youtube' && expired && conn?.refresh_token) {
+        token = await this.refreshGoogleToken(userId, conn.refresh_token);
+      }
+      const avatar = token ? await this.fetchAvatar(row.platform, token) : null;
       const now = new Date().toISOString();
       await this.platformsRepo.mergeMetadata(
         userId,
@@ -82,6 +90,27 @@ export class PlatformsService {
     } catch {
       return stored;
     }
+  }
+
+  /** Renews a YouTube access token and stores it; null when Google refuses. */
+  private async refreshGoogleToken(userId: string, refreshToken: string): Promise<string | null> {
+    const res = await fetchWithTimeout('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: this.config.get<string>('googleClientId') ?? '',
+        client_secret: this.config.get<string>('googleClientSecret') ?? '',
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token',
+      }),
+      timeoutMs: 4000,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { access_token?: string; expires_in?: number };
+    if (!data.access_token) return null;
+    const expiresAt = data.expires_in != null ? new Date(Date.now() + data.expires_in * 1000).toISOString() : null;
+    await this.platformsRepo.updateAccessToken(userId, 'youtube', data.access_token, expiresAt);
+    return data.access_token;
   }
 
   private async fetchAvatar(platform: 'youtube' | 'instagram', accessToken: string): Promise<string | null> {

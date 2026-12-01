@@ -17,6 +17,7 @@ function makeRepo() {
     upsert: jest.fn(),
     saveOAuthTokens: jest.fn(),
     mergeMetadata: jest.fn(),
+    updateAccessToken: jest.fn(),
     delete: jest.fn(),
     deleteByAccount: jest.fn(),
   } as unknown as jest.Mocked<PlatformsRepository>;
@@ -170,6 +171,35 @@ describe('PlatformsService', () => {
         ]);
         const rows = await makeService().list('u1');
         expect(rows.map((r) => r.avatar_url)).toEqual([null, null, null]);
+        expect(repo.getByPlatform).not.toHaveBeenCalled();
+      });
+
+      it('renews an expired YouTube token before fetching, even right after a failed try', async () => {
+        repo.listByUser.mockResolvedValue([
+          row({ platform: 'youtube', token_expires_at: '2020-01-01T00:00:00Z', metadata: { avatar_tried_at: new Date().toISOString() } }),
+        ]);
+        repo.getByPlatform.mockResolvedValue({ access_token: 'old', refresh_token: 'rt' } as never);
+        fetchMock
+          .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'new', expires_in: 3600 }) })
+          .mockResolvedValueOnce({ ok: true, json: async () => ({ items: [{ snippet: { thumbnails: { medium: { url: 'https://yt/m.jpg' } } } }] }) });
+        const [r] = await makeService().list('u1');
+        expect(repo.updateAccessToken).toHaveBeenCalledWith('u1', 'youtube', 'new', expect.any(String));
+        expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer new');
+        expect(r.avatar_url).toBe('https://yt/m.jpg');
+      });
+
+      it('gives up quietly when Google refuses the refresh', async () => {
+        repo.listByUser.mockResolvedValue([row({ platform: 'youtube', token_expires_at: '2020-01-01T00:00:00Z' })]);
+        repo.getByPlatform.mockResolvedValue({ access_token: 'old', refresh_token: 'rt' } as never);
+        fetchMock.mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+        const [r] = await makeService().list('u1');
+        expect(r.avatar_url).toBeNull();
+        expect(repo.updateAccessToken).not.toHaveBeenCalled();
+      });
+
+      it('skips a recent failed try when the token is still valid', async () => {
+        repo.listByUser.mockResolvedValue([row({ platform: 'youtube', token_expires_at: '2999-01-01T00:00:00Z', metadata: { avatar_tried_at: new Date().toISOString() } })]);
+        await makeService().list('u1');
         expect(repo.getByPlatform).not.toHaveBeenCalled();
       });
 

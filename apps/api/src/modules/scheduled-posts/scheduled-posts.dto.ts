@@ -14,6 +14,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { InstagramContentDto, YoutubeContentDto } from '../platforms/dto/platform.dto';
 
 /** Platforms the worker can actually publish to today. */
 export const SCHEDULER_PLATFORMS = ['youtube', 'instagram'] as const;
@@ -22,6 +23,18 @@ export type SchedulerPlatform = (typeof SCHEDULER_PLATFORMS)[number];
 export const UPLOAD_EXTENSIONS = ['mp4', 'mov', 'webm', 'm4v'] as const;
 /** 500 MB — Instagram's own Reels limit is 1 GB, YouTube's far higher. */
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+
+export class TargetContentDto {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => YoutubeContentDto)
+  youtube?: YoutubeContentDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => InstagramContentDto)
+  instagram?: InstagramContentDto;
+}
 
 export class ScheduledTargetDto {
   @IsIn(SCHEDULER_PLATFORMS)
@@ -32,6 +45,12 @@ export class ScheduledTargetDto {
   @IsString()
   @MaxLength(2200)
   caption_override?: string;
+
+  /** This platform's own fields; only the entry matching `platform` is kept. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TargetContentDto)
+  content?: TargetContentDto;
 }
 
 export class CreateScheduledPostDto {

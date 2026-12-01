@@ -261,6 +261,19 @@ describe('ScheduledPostsService', () => {
       expect(targets.insert).toHaveBeenCalledWith([expect.objectContaining({ caption_override: 'yt' })]);
     });
 
+    it("stores only the target platform's own content", async () => {
+      await service.update(USER, 'p1', {
+        clip_id: 'c1',
+        targets: [{ platform: 'youtube', content: { youtube: { title: 'T' }, instagram: { caption: 'stray' } } }],
+        scheduled_at: inAnHour(),
+      });
+      expect(targets.insert).toHaveBeenLastCalledWith([
+        expect.objectContaining({ platform: 'youtube', content: { youtube: { title: 'T' } } }),
+      ]);
+      await service.update(USER, 'p1', { clip_id: 'c1', targets: [{ platform: 'youtube', content: { instagram: { caption: 'x' } } }], scheduled_at: inAnHour() });
+      expect(targets.insert).toHaveBeenLastCalledWith([expect.objectContaining({ content: null })]);
+    });
+
     it('throws when the update fails', async () => {
       const updateBuilder = createQueryBuilderMock({ data: null, error: { message: 'update failed' } });
       posts.update = jest.fn(() => updateBuilder);

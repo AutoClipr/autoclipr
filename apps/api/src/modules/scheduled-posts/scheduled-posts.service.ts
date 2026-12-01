@@ -32,7 +32,7 @@ export const SCHEDULER_UPGRADE_MESSAGE =
   'Content scheduling is available on the Creator, Pro and Business plans. Upgrade to schedule posts.';
 
 const POST_COLUMNS =
-  'id, user_id, clip_id, media_storage_path, media_thumbnail_url, media_duration_seconds, title, caption, description, hashtags, scheduled_at, timezone, status, published_at, cancelled_at, created_at, updated_at, scheduled_post_targets(id, platform, caption_override, status, platform_post_id, platform_post_url, error_message, retry_count, published_at)';
+  'id, user_id, clip_id, media_storage_path, media_thumbnail_url, media_duration_seconds, title, caption, description, hashtags, scheduled_at, timezone, status, published_at, cancelled_at, created_at, updated_at, scheduled_post_targets(id, platform, caption_override, content, status, platform_post_id, platform_post_url, error_message, retry_count, published_at)';
 
 type Target = { id: string; platform: string; status: string };
 type Post = { id: string; status: string; scheduled_post_targets?: Target[] } & Record<string, unknown>;
@@ -348,6 +348,7 @@ export class ScheduledPostsService {
         user_id: userId,
         platform: t.platform,
         caption_override: t.caption_override?.trim() || null,
+        content: t.content?.[t.platform] ? { [t.platform]: t.content[t.platform] } : null,
         scheduled_at: post.scheduled_at,
         status: post.status,
       }));

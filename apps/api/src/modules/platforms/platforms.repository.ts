@@ -151,6 +151,17 @@ export class PlatformsRepository {
     if (error) throw new Error(error.message);
   }
 
+  /** Stores a refreshed access token (the refresh token is unchanged). */
+  async updateAccessToken(userId: string, platform: PlatformId, accessToken: string, expiresAt: string | null): Promise<void> {
+    const { error } = await this.supabase
+      .getClient()
+      .from('platform_connections')
+      .update({ access_token: accessToken, token_expires_at: expiresAt })
+      .eq('user_id', userId)
+      .eq('platform', platform);
+    if (error) throw new Error(error.message);
+  }
+
   /** Merges keys into a connection's metadata (e.g. a refreshed avatar). */
   async mergeMetadata(userId: string, platform: PlatformId, current: Record<string, unknown>, patch: Record<string, unknown>): Promise<void> {
     const { error } = await this.supabase

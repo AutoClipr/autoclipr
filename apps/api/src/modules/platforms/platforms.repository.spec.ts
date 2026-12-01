@@ -283,6 +283,16 @@ describe('PlatformsRepository', () => {
     });
   });
 
+  describe('updateAccessToken', () => {
+    it('stores the new token and expiry, and throws on error', async () => {
+      setup({ data: null, error: null });
+      await repo.updateAccessToken('u1', 'youtube', 'tok', 'exp');
+      expect(builder.update).toHaveBeenCalledWith({ access_token: 'tok', token_expires_at: 'exp' });
+      setup({ data: null, error: { message: 'boom' } });
+      await expect(repo.updateAccessToken('u1', 'youtube', 'tok', null)).rejects.toThrow('boom');
+    });
+  });
+
   describe('mergeMetadata', () => {
     it('updates metadata with the patch merged in', async () => {
       setup({ data: null, error: null });

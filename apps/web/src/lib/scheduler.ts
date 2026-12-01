@@ -6,6 +6,8 @@ export type ScheduledTarget = {
   id: string;
   platform: SchedulerPlatform;
   caption_override: string | null;
+  /** This platform's own fields (composer posts); null on older posts. */
+  content?: Record<string, unknown> | null;
   status: string;
   platform_post_id: string | null;
   platform_post_url: string | null;

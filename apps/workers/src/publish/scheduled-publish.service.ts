@@ -6,7 +6,7 @@ import { EmailService } from '@autoclipr/emails';
 import { DatabaseService } from '../database/database.service';
 import { TempFilesService } from '../pipeline/temp-files.service';
 import { CLIP_QUEUE } from '../jobs.constants';
-import { PublishService } from './publish.service';
+import { PublishService, contentFor, type PublishContent } from './publish.service';
 
 export const SCHEDULER_TICK_JOB = 'scheduled_posts_tick';
 export const PUBLISH_SCHEDULED_JOB = 'publish_scheduled_target';
@@ -149,7 +149,7 @@ export class ScheduledPublishService implements OnModuleInit {
       `UPDATE scheduled_post_targets
           SET status = 'publishing', publishing_started_at = NOW(), updated_at = NOW()
         WHERE id = $1 AND status IN ('queued', 'retrying')
-        RETURNING id, scheduled_post_id, user_id, platform, caption_override`,
+        RETURNING id, scheduled_post_id, user_id, platform, caption_override, content`,
       [targetId],
     );
     const target = claimed.rows[0];
@@ -178,11 +178,13 @@ export class ScheduledPublishService implements OnModuleInit {
       const localPath = path.join(workDir, 'media.mp4');
       await this.publish.downloadClip(post.media_storage_path, localPath);
 
+      const fallbackTitle = (post.title || caption.split('\n')[0] || 'New video').slice(0, 100);
+      // Composer posts carry each platform's own fields; older posts share one caption.
+      const own = target.content?.[target.platform] ? contentFor(target.platform, target.content as PublishContent, fallbackTitle) : null;
       const result = await this.publish.publishToPlatform({
         platform: target.platform,
         userId: target.user_id,
-        title: (post.title || caption.split('\n')[0] || 'New video').slice(0, 100),
-        caption: post.description ? `${caption}\n\n${post.description}` : caption,
+        ...(own ?? { title: fallbackTitle, caption: post.description ? `${caption}\n\n${post.description}` : caption }),
         localClipPath: localPath,
       });
 
