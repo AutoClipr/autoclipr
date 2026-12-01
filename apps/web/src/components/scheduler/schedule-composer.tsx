@@ -494,7 +494,7 @@ export function ScheduleComposer({
             <SuccessView done={done} timeZone={timeZone} media={pseudoClip} platforms={selected as Pid[]} conn={conn}
               onAnother={resetForAnother} onClose={onClose} />
           ) : step === 2 ? (
-            <ContentStep clip={pseudoClip} selected={selected as Pid[]} tab={tab} setTab={setTab} content={content} setContent={setContent} initial={initialContent} />
+            <ContentStep clip={pseudoClip} selected={selected as Pid[]} tab={tab} setTab={setTab} content={content} setContent={setContent} initial={initialContent} conn={conn} />
           ) : (
           <div className="px-4 py-5 sm:px-6">
           <div className="mb-4">

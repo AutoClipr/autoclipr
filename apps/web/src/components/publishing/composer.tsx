@@ -110,8 +110,10 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 /* ── Step 2: composer ───────────────────────────────────────────────── */
 
-export function ContentStep({ clip, selected, tab, setTab, content, setContent, initial }: {
+export function ContentStep({ clip, selected, tab, setTab, content, setContent, initial, conn }: {
   clip: Clip; selected: Pid[]; tab: Pid; setTab: (p: Pid) => void; content: Content; setContent: React.Dispatch<React.SetStateAction<Content>>; initial: Content;
+  /** Connected account per platform, for the preview's name and picture. */
+  conn?: (p: string) => PlatformConnection | undefined;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   const active = selected.includes(tab) ? tab : selected[0];
@@ -172,7 +174,7 @@ export function ContentStep({ clip, selected, tab, setTab, content, setContent, 
       {/* Live preview */}
       <aside className="hidden bg-[#0B111A] p-6 lg:block">
         <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Live preview</p>
-        <PhonePreview clip={clip} platform={active} content={content} videoRef={videoRef} />
+        <PhonePreview clip={clip} platform={active} content={content} videoRef={videoRef} account={conn?.(active)?.account_name} avatar={conn?.(active)?.avatar_url} />
       </aside>
     </div>
   );

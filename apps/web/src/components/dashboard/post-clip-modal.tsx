@@ -238,7 +238,7 @@ export function PostClipModal({ clip, open, onClose, onPosted }: PostClipModalPr
               if (s.length && !s.includes(tab)) setTab(s[0]);
             }} />
           ) : step === 1 ? (
-            <ContentStep clip={clip} selected={selected} tab={tab} setTab={setTab} content={content} setContent={setContent} initial={initial} />
+            <ContentStep clip={clip} selected={selected} tab={tab} setTab={setTab} content={content} setContent={setContent} initial={initial} conn={conn} />
           ) : step === 2 ? (
             <PreviewStep clip={clip} selected={selected} content={content} conn={conn} />
           ) : (

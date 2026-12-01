@@ -174,7 +174,7 @@ export function SchedulerView() {
             onClick={() => setComposer({ upload: true })}
             className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#253244] bg-[#101824] px-4 text-sm font-medium text-[#F8FAFC] hover:border-[#35445a]"
           >
-            <Upload className="h-4 w-4" /> Upload local video
+            <Upload className="h-4 w-4" /> Upload video
           </button>
           <button
             type="button"
