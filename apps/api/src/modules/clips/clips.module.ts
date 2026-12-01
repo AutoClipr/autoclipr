@@ -8,13 +8,16 @@ import { PublicationsRepository } from './publications.repository';
 import { ClipsService } from './clips.service';
 import { ClipsController } from './clips.controller';
 import { StorageService } from '../storage/storage.service';
+import { AssistantModule } from '../assistant/assistant.module';
+import { ClipCopyService } from './clip-copy.service';
 
 @Module({
-  imports: [JobsModule, UsersModule, PlatformsModule],
+  imports: [JobsModule, UsersModule, PlatformsModule, AssistantModule],
   providers: [
     ClipsRepository,
     PublicationsRepository,
     ClipsService,
+    ClipCopyService,
     VideosRepository,
     StorageService,
   ],

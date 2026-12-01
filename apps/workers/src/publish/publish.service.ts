@@ -12,6 +12,36 @@ import { InstagramPublisherService } from './instagram-publisher.service';
 
 type PlatformId = 'youtube' | 'instagram' | 'facebook' | 'tiktok';
 
+/** Per-platform text from the publish composer (see PublishClipDto in the API). */
+export type PublishContent = {
+  youtube?: { title?: string; description?: string; hashtags?: string[]; privacy?: 'public' | 'unlisted' | 'private'; made_for_kids?: boolean };
+  instagram?: { caption?: string; hashtags?: string[]; cover_offset_ms?: number };
+};
+
+const withTags = (text: string | undefined, tags: string[] | undefined): string | undefined => {
+  const t = (tags ?? []).map((x) => `#${x.replace(/^#+/, '')}`).join(' ');
+  const out = [text?.trim(), t].filter(Boolean).join('\n\n');
+  return out || undefined;
+};
+
+/** Title/caption/settings for one platform; with no composer content, the old title-only behaviour. */
+export function contentFor(platform: PlatformId, content: PublishContent, fallbackTitle: string) {
+  if (platform === 'youtube' && content.youtube) {
+    const y = content.youtube;
+    return {
+      title: y.title?.trim() || fallbackTitle,
+      caption: withTags(y.description, y.hashtags),
+      privacy: y.privacy,
+      madeForKids: y.made_for_kids,
+    };
+  }
+  if (platform === 'instagram' && content.instagram) {
+    const i = content.instagram;
+    return { title: fallbackTitle, caption: withTags(i.caption, i.hashtags), coverOffsetMs: i.cover_offset_ms };
+  }
+  return { title: fallbackTitle };
+}
+
 @Injectable()
 export class PublishService {
   private readonly logger = new Logger(PublishService.name);
@@ -34,6 +64,7 @@ export class PublishService {
     const clipId = data.clip_id as string;
     const platforms = (data.platforms as PlatformId[]) ?? [];
     const titleOverride = data.title as string | undefined;
+    const content = (data.content ?? {}) as PublishContent;
 
     this.monitoring.logAction('start', 'PublishService.run', {
       clipId,
@@ -71,10 +102,10 @@ export class PublishService {
           });
 
           const result = await this.publishToPlatform({
+            ...contentFor(platform, content, titleOverride || (clip.title as string)),
             platform,
             userId: clip.user_id as string,
             clipId,
-            title: (titleOverride || (clip.title as string)),
             localClipPath,
           });
 
@@ -153,6 +184,11 @@ export class PublishService {
     title: string;
     /** YouTube description / Instagram caption; defaults to the title. */
     caption?: string;
+    /** YouTube visibility and audience; defaults public / not made for kids. */
+    privacy?: 'public' | 'unlisted' | 'private';
+    madeForKids?: boolean;
+    /** Instagram cover frame, ms into the clip. */
+    coverOffsetMs?: number;
     localClipPath: string;
   }): Promise<{ postId: string | null; postUrl: string | null }> {
     const connRes = await this.db.client.query(
@@ -175,6 +211,8 @@ export class PublishService {
           refreshToken: conn.refresh_token as string | null,
           title: opts.title,
           description: opts.caption,
+          privacy: opts.privacy,
+          madeForKids: opts.madeForKids,
           localClipPath: opts.localClipPath,
           onTokenRefresh: async (tokens) => {
             await this.db.client.query(
@@ -202,6 +240,7 @@ export class PublishService {
           igUserId: conn.account_id as string,
           // Instagram has no title: the caption is the post text.
           title: opts.caption ?? opts.title,
+          coverOffsetMs: opts.coverOffsetMs,
           localClipPath: opts.localClipPath,
           onTokenRefresh: async (newToken, expiresAt) => {
             await this.db.client.query(

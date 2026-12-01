@@ -1,6 +1,7 @@
 import { planFor } from '../../common/plans';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -16,6 +17,9 @@ import { ClipsRepository, type Clip } from './clips.repository';
 import { PublicationsRepository, type ClipPublication } from './publications.repository';
 import { GenerateClipsDto } from './dto/generate-clips.dto';
 import type { PublishClipDto } from '../platforms/dto/platform.dto';
+
+/** Platforms with a working publisher in apps/workers. */
+const PUBLISHABLE = new Set<string>(['youtube', 'instagram']);
 
 export type EnrichedClip = Clip & {
   download_url?: string | null;
@@ -233,6 +237,27 @@ export class ClipsService {
       );
     }
 
+    // Only YouTube and Instagram have working publishers; fail fast instead of
+    // queueing a job that can only fail.
+    const unsupported = dto.platforms.filter((p) => !PUBLISHABLE.has(p));
+    if (unsupported.length) {
+      throw new BadRequestException(`Publishing to ${unsupported.join(', ')} isn't available yet.`);
+    }
+
+    // No double posts: a platform already queued or uploading can't be queued again.
+    const existing = await this.publicationsRepo.listByClip(clipId, userId);
+    const inFlight = dto.platforms.filter((p) =>
+      existing.some((e) => e.platform === p && (e.status === 'pending' || e.status === 'processing')),
+    );
+    if (inFlight.length) {
+      throw new ConflictException(`Already publishing to ${inFlight.join(', ')}. Wait for it to finish.`);
+    }
+
+    // Keep only the content for platforms being published now.
+    const content = Object.fromEntries(
+      Object.entries(dto.content ?? {}).filter(([p, v]) => v && dto.platforms.includes(p as PlatformId)),
+    );
+
     const job = await this.jobsService.enqueueAndDispatch({
       user_id: userId,
       clip_id: clipId,
@@ -241,6 +266,7 @@ export class ClipsService {
         clip_id: clipId,
         platforms: dto.platforms,
         ...(dto.title ? { title: dto.title.trim() } : {}),
+        ...(Object.keys(content).length ? { content } : {}),
       },
     });
 

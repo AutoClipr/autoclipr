@@ -3,12 +3,14 @@ import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { ClipsController } from '../src/modules/clips/clips.controller';
 import { ClipsService } from '../src/modules/clips/clips.service';
+import { ClipCopyService } from '../src/modules/clips/clip-copy.service';
 import { JwtAuthGuard } from '../src/common/guards/jwt-auth.guard';
 import { TestJwtAuthGuard, TEST_BEARER_TOKEN, TEST_USER } from './test-jwt-auth-guard';
 
 describe('ClipsController (e2e)', () => {
   let app: INestApplication;
   let service: jest.Mocked<ClipsService>;
+  const copy = { suggest: jest.fn().mockResolvedValue({ text: 'A title' }) };
 
   beforeAll(async () => {
     service = {
@@ -25,7 +27,10 @@ describe('ClipsController (e2e)', () => {
 
     const moduleRef: TestingModule = await Test.createTestingModule({
       controllers: [ClipsController],
-      providers: [{ provide: ClipsService, useValue: service }],
+      providers: [
+        { provide: ClipsService, useValue: service },
+        { provide: ClipCopyService, useValue: copy },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useClass(TestJwtAuthGuard)
@@ -189,6 +194,37 @@ describe('ClipsController (e2e)', () => {
         expect.objectContaining({ platforms: ['youtube'] }),
       );
       expect(res.body.data).toEqual({ job: { id: 'job1' }, publications: [] });
+    });
+  });
+
+  describe('POST /clips/:id/publish content', () => {
+    it('accepts per-platform content and rejects invalid fields', async () => {
+      service.publish.mockResolvedValue({ job: { id: 'job1' }, publications: [] } as never);
+      await request(app.getHttpServer())
+        .post('/clips/c1/publish')
+        .set('Authorization', auth())
+        .send({ platforms: ['youtube', 'instagram'], content: { youtube: { title: 'T', privacy: 'unlisted', hashtags: ['ai'] }, instagram: { caption: 'C', cover_offset_ms: 500 } } })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post('/clips/c1/publish')
+        .set('Authorization', auth())
+        .send({ platforms: ['youtube'], content: { youtube: { title: 'x'.repeat(101) } } })
+        .expect(400);
+      await request(app.getHttpServer())
+        .post('/clips/c1/publish')
+        .set('Authorization', auth())
+        .send({ platforms: ['instagram'], content: { instagram: { caption: 'C', hashtags: ['bad tag'] } } })
+        .expect(400);
+    });
+  });
+
+  describe('POST /clips/:id/copy-suggestions', () => {
+    it('requires auth, validates the body and returns the suggestion', async () => {
+      await request(app.getHttpServer()).post('/clips/c1/copy-suggestions').send({ platform: 'youtube', action: 'title' }).expect(401);
+      await request(app.getHttpServer()).post('/clips/c1/copy-suggestions').set('Authorization', auth()).send({ platform: 'tiktok', action: 'title' }).expect(400);
+      const res = await request(app.getHttpServer()).post('/clips/c1/copy-suggestions').set('Authorization', auth()).send({ platform: 'youtube', action: 'title' }).expect(201);
+      expect(res.body.data).toEqual({ text: 'A title' });
+      expect(copy.suggest).toHaveBeenCalledWith(TEST_USER.sub, 'c1', { platform: 'youtube', action: 'title' });
     });
   });
 

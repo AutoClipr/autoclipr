@@ -1,6 +1,7 @@
+import 'reflect-metadata';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
-import { ConnectPlatformDto, PublishClipDto, SUPPORTED_PLATFORMS } from './platform.dto';
+import { ConnectPlatformDto, PublishClipDto, SUPPORTED_PLATFORMS, SuggestCopyDto } from './platform.dto';
 
 describe('SUPPORTED_PLATFORMS', () => {
   it('lists exactly the four supported platform ids', () => {
@@ -82,5 +83,31 @@ describe('PublishClipDto', () => {
     const dto = plainToInstance(PublishClipDto, { platforms: ['youtube'], title: 42 });
     const errors = await validate(dto);
     expect(errors.some((e) => e.property === 'title')).toBe(true);
+  });
+});
+
+describe('PublishClipDto content', () => {
+  const check = (content: unknown) => validate(plainToInstance(PublishClipDto, { platforms: ['youtube'], content }));
+
+  it('accepts valid per-platform content', async () => {
+    expect(await check({
+      youtube: { title: 'Hi', description: 'd', hashtags: ['AI_clips', 'हिंदी'], privacy: 'unlisted', made_for_kids: false },
+      instagram: { caption: 'c', hashtags: ['reels'], cover_offset_ms: 1500 },
+    })).toHaveLength(0);
+  });
+
+  it('rejects over-long titles, bad hashtags, bad privacy and bad cover offsets', async () => {
+    expect((await check({ youtube: { title: 'x'.repeat(101) } })).length).toBeGreaterThan(0);
+    expect((await check({ youtube: { title: 'ok', hashtags: ['has space'] } })).length).toBeGreaterThan(0);
+    expect((await check({ youtube: { title: 'ok', privacy: 'secret' } })).length).toBeGreaterThan(0);
+    expect((await check({ instagram: { caption: 'ok', cover_offset_ms: -1 } })).length).toBeGreaterThan(0);
+    expect((await check({ instagram: { caption: 'x'.repeat(2201) } })).length).toBeGreaterThan(0);
+  });
+});
+
+describe('SuggestCopyDto', () => {
+  it('validates platform and action', async () => {
+    expect(await validate(plainToInstance(SuggestCopyDto, { platform: 'instagram', action: 'hashtags' }))).toHaveLength(0);
+    expect((await validate(plainToInstance(SuggestCopyDto, { platform: 'facebook', action: 'poem' }))).length).toBe(2);
   });
 });

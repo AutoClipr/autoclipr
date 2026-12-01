@@ -57,7 +57,7 @@ describe('ClipsService', () => {
 
     publicationsRepo = {
       listByClipIds: jest.fn().mockResolvedValue([]),
-      listByClip: jest.fn(),
+      listByClip: jest.fn().mockResolvedValue([]),
       upsertPending: jest.fn(),
     } as unknown as jest.Mocked<PublicationsRepository>;
 
@@ -510,12 +510,12 @@ describe('ClipsService', () => {
       clipsRepo.getById.mockResolvedValue(makeClip({ status: 'completed' }));
       platformsRepo.listByUser.mockResolvedValue([
         { platform: 'youtube', auth_status: 'authorized', has_tokens: true } as never,
-        { platform: 'tiktok', auth_status: 'connected', has_tokens: false } as never,
+        { platform: 'instagram', auth_status: 'authorized', has_tokens: true } as never,
       ]);
       jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
       publicationsRepo.upsertPending.mockResolvedValue({ id: 'pub1' } as never);
 
-      const result = await service.publish('u1', 'c1', { platforms: ['youtube', 'tiktok'] });
+      const result = await service.publish('u1', 'c1', { platforms: ['youtube', 'instagram'] });
 
       expect(jobsService.enqueueAndDispatch).toHaveBeenCalledWith(
         expect.objectContaining({ job_type: JobType.PUBLISH_CLIP, clip_id: 'c1' }),
@@ -525,15 +525,45 @@ describe('ClipsService', () => {
       expect(result.job).toEqual({ id: 'job1' });
     });
 
+    it('rejects platforms without a working publisher', async () => {
+      clipsRepo.getById.mockResolvedValue(makeClip({ status: 'completed' }));
+      platformsRepo.listByUser.mockResolvedValue([{ platform: 'facebook', auth_status: 'connected', has_tokens: false } as never]);
+      await expect(service.publish('u1', 'c1', { platforms: ['facebook'] })).rejects.toThrow("Publishing to facebook isn't available yet.");
+      expect(jobsService.enqueueAndDispatch).not.toHaveBeenCalled();
+    });
+
+    it('refuses to queue a platform that is already publishing', async () => {
+      clipsRepo.getById.mockResolvedValue(makeClip({ status: 'completed' }));
+      platformsRepo.listByUser.mockResolvedValue([{ platform: 'instagram', auth_status: 'authorized', has_tokens: true } as never]);
+      publicationsRepo.listByClip.mockResolvedValue([{ platform: 'instagram', status: 'processing' } as never, { platform: 'youtube', status: 'pending' } as never]);
+      await expect(service.publish('u1', 'c1', { platforms: ['instagram'] })).rejects.toThrow('Already publishing to instagram');
+      publicationsRepo.listByClip.mockResolvedValue([{ platform: 'instagram', status: 'failed' } as never]);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+      publicationsRepo.upsertPending.mockResolvedValue({ id: 'pub1' } as never);
+      await expect(service.publish('u1', 'c1', { platforms: ['instagram'] })).resolves.toMatchObject({ job: { id: 'job1' } });
+    });
+
+    it('passes per-platform content only for the platforms being published', async () => {
+      clipsRepo.getById.mockResolvedValue(makeClip({ status: 'completed' }));
+      platformsRepo.listByUser.mockResolvedValue([{ platform: 'instagram', auth_status: 'authorized', has_tokens: true } as never]);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+      publicationsRepo.upsertPending.mockResolvedValue({ id: 'pub1' } as never);
+      await service.publish('u1', 'c1', {
+        platforms: ['instagram'],
+        content: { instagram: { caption: 'hi', hashtags: ['a'] }, youtube: { title: 'skip me' } },
+      });
+      expect(jobsService.enqueueAndDispatch.mock.calls[0][0].payload.content).toEqual({ instagram: { caption: 'hi', hashtags: ['a'] } });
+    });
+
     it('includes a trimmed title in the payload when dto.title is provided', async () => {
       clipsRepo.getById.mockResolvedValue(makeClip({ status: 'completed' }));
       platformsRepo.listByUser.mockResolvedValue([
-        { platform: 'tiktok', auth_status: 'connected', has_tokens: false } as never,
+        { platform: 'instagram', auth_status: 'authorized', has_tokens: true } as never,
       ]);
       jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
       publicationsRepo.upsertPending.mockResolvedValue({ id: 'pub1' } as never);
 
-      await service.publish('u1', 'c1', { platforms: ['tiktok'], title: '  hello  ' });
+      await service.publish('u1', 'c1', { platforms: ['instagram'], title: '  hello  ' });
 
       const jobCall = jobsService.enqueueAndDispatch.mock.calls[0][0];
       expect(jobCall.payload.title).toBe('hello');
@@ -542,12 +572,12 @@ describe('ClipsService', () => {
     it('omits the title key from the payload when dto.title is absent', async () => {
       clipsRepo.getById.mockResolvedValue(makeClip({ status: 'completed' }));
       platformsRepo.listByUser.mockResolvedValue([
-        { platform: 'tiktok', auth_status: 'connected', has_tokens: false } as never,
+        { platform: 'instagram', auth_status: 'authorized', has_tokens: true } as never,
       ]);
       jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
       publicationsRepo.upsertPending.mockResolvedValue({ id: 'pub1' } as never);
 
-      await service.publish('u1', 'c1', { platforms: ['tiktok'] });
+      await service.publish('u1', 'c1', { platforms: ['instagram'] });
 
       const jobCall = jobsService.enqueueAndDispatch.mock.calls[0][0];
       expect(jobCall.payload).not.toHaveProperty('title');

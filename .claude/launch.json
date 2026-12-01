@@ -20,6 +20,15 @@
       "port": 8080
     },
     {
+      "name": "worker",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:worker"
+      ],
+      "port": 3001
+    },
+    {
       "name": "api-8081",
       "runtimeExecutable": "env",
       "runtimeArgs": [

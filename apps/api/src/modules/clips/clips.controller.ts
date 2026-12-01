@@ -19,14 +19,18 @@ import { ClipsService } from './clips.service';
 import { GenerateClipsDto } from './dto/generate-clips.dto';
 import { BulkDownloadDto } from './dto/bulk-download.dto';
 import { BulkDeleteDto } from './dto/bulk-delete.dto';
-import { PublishClipDto } from '../platforms/dto/platform.dto';
+import { PublishClipDto, SuggestCopyDto } from '../platforms/dto/platform.dto';
+import { ClipCopyService } from './clip-copy.service';
 
 @ApiTags('Clips')
 @ApiBearerAuth('JWT')
 @Controller('clips')
 @UseGuards(JwtAuthGuard)
 export class ClipsController {
-  constructor(private readonly clipsService: ClipsService) {}
+  constructor(
+    private readonly clipsService: ClipsService,
+    private readonly copyService: ClipCopyService,
+  ) {}
 
   @Throttle({
     default: {
@@ -82,6 +86,13 @@ export class ClipsController {
   ) {
     const result = await this.clipsService.publish(user.sub, id, dto);
     return ApiResponse.ok(result);
+  }
+
+  /** AI-written title, caption or hashtags for the publish composer. */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post(':id/copy-suggestions')
+  async copySuggestions(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: SuggestCopyDto) {
+    return ApiResponse.ok(await this.copyService.suggest(user.sub, id, dto));
   }
 
   /** Real totals for the My Clips header. */

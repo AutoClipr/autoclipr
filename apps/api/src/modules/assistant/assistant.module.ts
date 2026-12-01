@@ -8,6 +8,6 @@ import { LlmProvider } from './llm-provider';
   imports: [UsersModule],
   providers: [AssistantService, LlmProvider],
   controllers: [AssistantController],
-  exports: [AssistantService],
+  exports: [AssistantService, LlmProvider],
 })
 export class AssistantModule {}

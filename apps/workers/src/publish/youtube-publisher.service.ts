@@ -8,6 +8,8 @@ type UploadShortOptions = {
   title: string;
   /** Full description; defaults to the title. */
   description?: string;
+  privacy?: 'public' | 'unlisted' | 'private';
+  madeForKids?: boolean;
   localClipPath: string;
   onTokenRefresh: (tokens: {
     access_token: string;
@@ -33,8 +35,8 @@ export class YoutubePublisherService {
         categoryId: '22',
       },
       status: {
-        privacyStatus: 'public',
-        selfDeclaredMadeForKids: false,
+        privacyStatus: opts.privacy ?? 'public',
+        selfDeclaredMadeForKids: opts.madeForKids ?? false,
       },
     };
 

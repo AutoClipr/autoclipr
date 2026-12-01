@@ -4,6 +4,7 @@ import { ClipsService } from './clips.service';
 describe('ClipsController', () => {
   let controller: ClipsController;
   let service: jest.Mocked<ClipsService>;
+  let copy: { suggest: jest.Mock };
   const user = { sub: 'u1', email: 'u1@test.dev' };
 
   beforeEach(() => {
@@ -19,7 +20,13 @@ describe('ClipsController', () => {
       export: jest.fn(),
     } as unknown as jest.Mocked<ClipsService>;
 
-    controller = new ClipsController(service);
+    copy = { suggest: jest.fn().mockResolvedValue({ text: 'hi' }) };
+    controller = new ClipsController(service, copy as never);
+  });
+
+  it('copySuggestions delegates to the copy service', async () => {
+    await expect(controller.copySuggestions(user, 'c1', { platform: 'youtube', action: 'title' })).resolves.toEqual({ success: true, data: { text: 'hi' }, meta: undefined });
+    expect(copy.suggest).toHaveBeenCalledWith('u1', 'c1', { platform: 'youtube', action: 'title' });
   });
 
   it('generate delegates to the service', async () => {

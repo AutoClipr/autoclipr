@@ -10,6 +10,8 @@ type UploadReelOptions = {
   accessToken: string;
   igUserId: string;
   title: string;
+  /** Cover frame, ms into the clip (Graph API `thumb_offset`). */
+  coverOffsetMs?: number;
   localClipPath: string;
   /** Called when a refreshed long-lived token is issued so we can persist it. */
   onTokenRefresh: (newToken: string, expiresAt: string | null) => Promise<void>;
@@ -42,6 +44,7 @@ export class InstagramPublisherService {
       opts.accessToken,
       publicVideoUrl,
       opts.title,
+      opts.coverOffsetMs,
     );
 
     // 3. Wait for Meta to finish processing the video (poll up to 5 min)
@@ -90,6 +93,7 @@ export class InstagramPublisherService {
     accessToken: string,
     videoUrl: string,
     caption: string,
+    coverOffsetMs?: number,
   ): Promise<string> {
     const url = `https://graph.instagram.com/v21.0/${igUserId}/media`;
     const body = new URLSearchParams({
@@ -99,6 +103,7 @@ export class InstagramPublisherService {
       share_to_feed: 'true',
       access_token: accessToken,
     });
+    if (coverOffsetMs != null && coverOffsetMs > 0) body.set('thumb_offset', String(Math.round(coverOffsetMs)));
 
     const res = await fetch(url, { method: 'POST', body });
     const data = (await res.json()) as { id?: string; error?: { message?: string; code?: number } };
