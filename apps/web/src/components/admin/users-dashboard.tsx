@@ -28,7 +28,7 @@ function GoogleG({ className }: { className?: string }) {
 }
 
 /** How the account was created; tooltip lists sign-in methods linked since. */
-function SignupMethod({ method, providers = [] }: { method?: string | null; providers?: string[] }) {
+export function SignupMethod({ method, providers = [] }: { method?: string | null; providers?: string[] }) {
   const extra = providers.filter((p) => p !== method).map(methodLabel);
   const title = extra.length ? `Signed up with ${methodLabel(method)} · also linked: ${extra.join(", ")}` : `Signed up with ${methodLabel(method)}`;
   const icon = method === "google" ? <GoogleG className="h-3.5 w-3.5" /> : method === "email" ? <Mail className="h-3.5 w-3.5 text-[#38BDF8]" /> : method === "phone" ? <Phone className="h-3.5 w-3.5 text-[#F59E0B]" /> : null;
@@ -53,7 +53,7 @@ const countryName = (cc: string) => {
     return cc;
   }
 };
-function CountryCell({ code }: { code?: string | null }) {
+export function CountryCell({ code }: { code?: string | null }) {
   if (!code || !/^[A-Za-z]{2}$/.test(code)) {
     return <span className="text-xs text-[#64748B]" title="Recorded the next time they sign in">—</span>;
   }
@@ -339,7 +339,7 @@ function UserDirectory({ fallback }: { fallback: UserRow[] }) {
 }
 
 /** Prev · 1 … 4 5 6 … 141 · Next */
-function Pager({ page, pages, disabled, onPage }: { page: number; pages: number; disabled?: boolean; onPage: (p: number) => void }) {
+export function Pager({ page, pages, disabled, onPage }: { page: number; pages: number; disabled?: boolean; onPage: (p: number) => void }) {
   const nums = new Set([1, pages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= pages));
   const list = [...nums].sort((a, b) => a - b);
   const btn = "flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 text-xs font-medium tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-40";

@@ -35,6 +35,24 @@ function makeRepo(overrides: Partial<Record<keyof AdminRepository, jest.Mock>> =
 }
 
 describe('AdminService', () => {
+  describe('listTransactions / getCustomerBilling', () => {
+    it('clamps paging and passes through', async () => {
+      const repo = makeRepo({
+        listTransactions: jest.fn().mockResolvedValue({ items: [], total: 11 }),
+        getCustomerBilling: jest.fn().mockResolvedValue({ user: { id: 'u' } }),
+      });
+      const service = new AdminService(repo);
+      await expect(service.listTransactions(2, 5, 'inv')).resolves.toEqual({ items: [], total: 11, page: 2, pageSize: 5, pages: 3 });
+      await service.listTransactions(NaN, 999, 'q'.repeat(200));
+      expect((repo.listTransactions as jest.Mock).mock.calls[1][0]).toEqual({ page: 1, pageSize: 100, q: 'q'.repeat(100) });
+      await service.listTransactions();
+      expect((repo.listTransactions as jest.Mock).mock.calls[2][0]).toEqual({ page: 1, pageSize: 5, q: undefined });
+      await service.listTransactions(1, NaN);
+      expect((repo.listTransactions as jest.Mock).mock.calls[3][0].pageSize).toBe(5);
+      await expect(service.getCustomerBilling('u')).resolves.toEqual({ user: { id: 'u' } });
+    });
+  });
+
   describe('listUsers', () => {
     it('clamps paging, trims search and computes page count', async () => {
       const repo = makeRepo({ listUsers: jest.fn().mockResolvedValue({ items: [{ id: 'u' }], total: 17 }) });

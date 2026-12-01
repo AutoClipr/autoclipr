@@ -166,12 +166,68 @@ describe('AdminRepository', () => {
       expect(result.transactionCount).toBe(5);
       expect(result.byPlan).toEqual({ creator: 199900, business: 2500, starter: 0, unknown: 0 });
       expect(Object.values(result.byMonth).reduce((a, b) => a + b, 0)).toBe(199900 + 2500);
+      Object.keys(result.byMonth).forEach((k) => expect(k).toMatch(/^\d{4}-\d{2}$/));
     });
 
     it('handles an empty transaction set', async () => {
       client.from.mockReturnValueOnce(mockQueryBuilder({ data: null }));
       const result = await repo.getRevenueSummary();
       expect(result).toEqual({ totalPaise: 0, monthlyPaise: 0, byMonth: {}, byPlan: {}, transactionCount: 0 });
+    });
+  });
+
+  describe('listTransactions', () => {
+    it('returns a page with payer details and searches safely', async () => {
+      const qb = mockQueryBuilder({ data: [{ id: 't1', user_id: 'u1' }, { id: 't2', user_id: null }, { id: 't3', user_id: 'gone' }], count: 12 });
+      client.from.mockReturnValueOnce(qb).mockReturnValueOnce(mockQueryBuilder({ data: [{ id: 'u1', email: 'a@x.com', full_name: null }] }));
+      await expect(repo.listTransactions({ page: 2, pageSize: 5, q: 'cre%(a' })).resolves.toEqual({
+        items: [
+          { id: 't1', user_id: 'u1', email: 'a@x.com', full_name: null },
+          { id: 't2', user_id: null, email: null, full_name: null },
+          { id: 't3', user_id: 'gone', email: null, full_name: null },
+        ],
+        total: 12,
+      });
+      expect(qb.range).toHaveBeenCalledWith(5, 9);
+      expect(qb.or).toHaveBeenCalledWith('invoice_number.ilike.%cre  a%,plan_id.ilike.%cre  a%,billing_period.ilike.%cre  a%');
+    });
+
+    it('handles empty pages without a profile lookup, and null profile data', async () => {
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: null, count: null }));
+      await expect(repo.listTransactions({ page: 1, pageSize: 5 })).resolves.toEqual({ items: [], total: 0 });
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: [{ id: 't', user_id: 'u' }], count: 1 })).mockReturnValueOnce(mockQueryBuilder({ data: null }));
+      await expect(repo.listTransactions({ page: 1, pageSize: 5 })).resolves.toEqual({ items: [{ id: 't', user_id: 'u', email: null, full_name: null }], total: 1 });
+    });
+
+    it('throws on query errors', async () => {
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: null, error: { message: 'bad' } }));
+      await expect(repo.listTransactions({ page: 1, pageSize: 5 })).rejects.toThrow('bad');
+    });
+  });
+
+  describe('getCustomerBilling', () => {
+    beforeEach(() => {
+      client.auth = { admin: { getUserById: jest.fn(async () => ({ data: { user: { app_metadata: { provider: 'google' } } } })) } };
+    });
+
+    it('returns profile, subscription, history and total paid', async () => {
+      client.from
+        .mockReturnValueOnce(mockQueryBuilder({ data: { id: 'u' } }))
+        .mockReturnValueOnce(mockQueryBuilder({ data: { plan_id: 'creator', status: 'active' } }))
+        .mockReturnValueOnce(mockQueryBuilder({ data: [{ id: 'a', status: 'paid', amount: '₹399.00' }, { id: 'b', status: 'failed', amount: '₹399.00' }] }));
+      await expect(repo.getCustomerBilling('u')).resolves.toEqual({
+        user: { id: 'u', signup_method: 'google', providers: ['google'] },
+        subscription: { plan_id: 'creator', status: 'active' },
+        transactions: [{ id: 'a', status: 'paid', amount: '₹399.00' }, { id: 'b', status: 'failed', amount: '₹399.00' }],
+        totalPaidRupees: 399,
+      });
+    });
+
+    it('returns null for an unknown user and tolerates missing rows', async () => {
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: null })).mockReturnValueOnce(mockQueryBuilder({ data: null })).mockReturnValueOnce(mockQueryBuilder({ data: null }));
+      await expect(repo.getCustomerBilling('x')).resolves.toBeNull();
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: { id: 'u' } })).mockReturnValueOnce(mockQueryBuilder({ data: null })).mockReturnValueOnce(mockQueryBuilder({ data: null }));
+      await expect(repo.getCustomerBilling('u')).resolves.toMatchObject({ subscription: null, transactions: [], totalPaidRupees: 0 });
     });
   });
 

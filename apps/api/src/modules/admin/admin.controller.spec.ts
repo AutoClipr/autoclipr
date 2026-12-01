@@ -10,6 +10,8 @@ function makeService(overrides: Partial<Record<keyof AdminService, jest.Mock>> =
     getClipsByUser: jest.fn().mockResolvedValue([]),
     getErrors: jest.fn().mockResolvedValue({ entries: [], summary: {} }),
     listUsers: jest.fn().mockResolvedValue({ items: [], total: 0 }),
+    listTransactions: jest.fn().mockResolvedValue({ items: [], total: 0 }),
+    getCustomerBilling: jest.fn().mockResolvedValue({ user: { id: 'u' } }),
     ...overrides,
   } as unknown as AdminService;
 }
@@ -32,6 +34,23 @@ describe('AdminController', () => {
       const result = await controller.stats({ permissions: ['users.view'] } as never, '7');
       expect(service.getExecutiveDashboard).toHaveBeenCalledWith(7);
       expect(result.data).toEqual({ users: 1, revenue: null, trends: { clips: 2 } });
+    });
+  });
+
+  describe('transactions / customerBilling', () => {
+    it('parses paging and returns customer billing', async () => {
+      const service = makeService();
+      const controller = new AdminController(service);
+      await controller.transactions('3', '5', 'inv');
+      expect(service.listTransactions).toHaveBeenCalledWith(3, 5, 'inv');
+      await controller.transactions();
+      expect(service.listTransactions).toHaveBeenLastCalledWith(1, 5, undefined);
+      await expect(controller.customerBilling('u')).resolves.toEqual({ success: true, data: { user: { id: 'u' } }, meta: undefined });
+    });
+
+    it('404s for an unknown customer', async () => {
+      const controller = new AdminController(makeService({ getCustomerBilling: jest.fn().mockResolvedValue(null) }));
+      await expect(controller.customerBilling('x')).rejects.toThrow('User not found');
     });
   });
 

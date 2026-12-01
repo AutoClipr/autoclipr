@@ -9,14 +9,17 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContaine
 import { apiFetch } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth-token";
 import { cn } from "@/lib/utils";
-import { type Stats, Mini, PLAN_COLOR, Transactions } from "./executive-dashboard";
+import { type Stats, Mini, PLAN_COLOR } from "./executive-dashboard";
+import { TransactionsPanel } from "./transactions-panel";
 import { Delta, EmptyState, KpiCard, Panel, SectionLabel, Skeleton, downloadCsv, fmtInr, fmtNum } from "./ui";
 
 const RANGES = [7, 30, 90] as const;
 const TIP = { background: "#1A2739", border: "1px solid #263449", borderRadius: 10, fontSize: 12, color: "#F8FAFC" };
 const inr = (v: number) => `₹${v.toLocaleString("en-IN")}`;
 const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
-const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
+/** "2026-11" → "Nov 26"; anything else (older API labels) is shown as-is. */
+const monthLabel = (m: string) =>
+  /^\d{4}-\d{2}$/.test(m) ? new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" }) : m;
 
 export function RevenueDashboard() {
   const router = useRouter();
@@ -173,8 +176,8 @@ export function RevenueBody({ data }: { data: Stats }) {
         </Panel>
       </div>
 
-      <Panel title="Transactions" subtitle="Most recent paid transactions">
-        <Transactions rows={r.recent} />
+      <Panel title="Transactions" subtitle="All paid transactions, newest first · 5 per page · click one for the customer">
+        <TransactionsPanel />
       </Panel>
     </div>
   );

@@ -138,7 +138,8 @@ export class AdminRepository {
     const byMonth: Record<string, number> = {};
     transactions.forEach((t) => {
       if (!t.payment_date) return;
-      const m = new Date(t.payment_date as string).toLocaleString('default', { month: 'short', year: '2-digit' });
+      // YYYY-MM (UTC): sortable, and the web formats it for display.
+      const m = new Date(t.payment_date as string).toISOString().slice(0, 7);
       byMonth[m] = (byMonth[m] ?? 0) + parseAmountPaise(t.amount as string | null);
     });
 
@@ -158,6 +159,51 @@ export class AdminRepository {
       .order('payment_date', { ascending: false })
       .limit(limit);
     return data ?? [];
+  }
+
+  /** Paid transactions, newest first, with the payer's email/name. Search matches invoice, plan or period. */
+  async listTransactions(opts: { page: number; pageSize: number; q?: string }) {
+    const from = (opts.page - 1) * opts.pageSize;
+    let query = this.db
+      .from('billing_transactions')
+      .select('id, invoice_number, plan_id, amount, billing_period, payment_date, user_id', { count: 'exact' })
+      .eq('status', 'paid')
+      .order('payment_date', { ascending: false })
+      .range(from, from + opts.pageSize - 1);
+    const q = (opts.q ?? '').replace(/[%_,()*\\]/g, ' ').trim();
+    if (q) query = query.or(`invoice_number.ilike.%${q}%,plan_id.ilike.%${q}%,billing_period.ilike.%${q}%`);
+    const { data, count, error } = await query;
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as { user_id: string | null }[];
+    const ids = [...new Set(rows.map((r) => r.user_id).filter((v): v is string => !!v))];
+    const people: Record<string, { email: string | null; full_name: string | null }> = {};
+    if (ids.length) {
+      const { data: profiles } = await this.db.from('profiles').select('id, email, full_name').in('id', ids);
+      (profiles ?? []).forEach((p) => {
+        people[p.id as string] = { email: (p.email as string | null) ?? null, full_name: (p.full_name as string | null) ?? null };
+      });
+    }
+    const items = rows.map((r) => ({ ...r, email: (r.user_id && people[r.user_id]?.email) || null, full_name: (r.user_id && people[r.user_id]?.full_name) || null }));
+    return { items, total: count ?? 0 };
+  }
+
+  /** One customer for the transaction popup: profile, current subscription, every transaction. */
+  async getCustomerBilling(userId: string) {
+    const [profile, sub, tx] = await Promise.all([
+      this.db.from('profiles').select('id, email, full_name, subscription_tier, credits, created_at, country').eq('id', userId).maybeSingle(),
+      this.db.from('user_subscriptions').select('plan_id, status, current_period_end, cancelled_at, created_at').eq('user_id', userId).maybeSingle(),
+      this.db
+        .from('billing_transactions')
+        .select('id, invoice_number, plan_id, amount, billing_period, payment_date, status')
+        .eq('user_id', userId)
+        .order('payment_date', { ascending: false })
+        .limit(200),
+    ]);
+    if (!profile.data) return null;
+    const [withMethod] = await this.withSignupMethods([profile.data as { id: string }]);
+    const transactions = tx.data ?? [];
+    const paidPaise = transactions.filter((t) => t.status === 'paid').reduce((s, t) => s + parseAmountPaise(t.amount as string | null), 0);
+    return { user: withMethod, subscription: sub.data ?? null, transactions, totalPaidRupees: Math.round(paidPaise / 100) };
   }
 
   // ─── Subscriptions ───────────────────────────────────────────────────────

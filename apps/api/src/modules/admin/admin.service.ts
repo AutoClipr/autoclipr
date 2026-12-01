@@ -30,6 +30,18 @@ export class AdminService {
     return { items, total, page: current, pageSize: size, pages: Math.max(1, Math.ceil(total / size)) };
   }
 
+  /** Paginated paid transactions for the Revenue page. */
+  async listTransactions(page = 1, pageSize = 5, q?: string) {
+    const size = Math.min(Math.max(Math.floor(pageSize) || 5, 1), 100);
+    const current = Math.max(Math.floor(page) || 1, 1);
+    const { items, total } = await this.repo.listTransactions({ page: current, pageSize: size, q: q?.slice(0, 100) });
+    return { items, total, page: current, pageSize: size, pages: Math.max(1, Math.ceil(total / size)) };
+  }
+
+  async getCustomerBilling(userId: string) {
+    return this.repo.getCustomerBilling(userId);
+  }
+
   async getTopCreators(limit = 50) {
     return this.repo.getTopCreators(limit);
   }

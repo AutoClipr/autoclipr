@@ -1,4 +1,4 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ApiResponse } from '../../common/api-response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -33,6 +33,23 @@ export class AdminController {
   @RequirePermissions('users.view')
   async users(@Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('q') q?: string) {
     const data = await this.service.listUsers(page ? parseInt(page, 10) : 1, pageSize ? parseInt(pageSize, 10) : 8, q);
+    return ApiResponse.ok(data);
+  }
+
+  /** Paid transactions for the Revenue page: ?page=1&pageSize=5&q=search */
+  @Get('transactions')
+  @RequirePermissions('revenue.view')
+  async transactions(@Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('q') q?: string) {
+    const data = await this.service.listTransactions(page ? parseInt(page, 10) : 1, pageSize ? parseInt(pageSize, 10) : 5, q);
+    return ApiResponse.ok(data);
+  }
+
+  /** One customer's profile, subscription and transaction history. */
+  @Get('customers/:id/billing')
+  @RequirePermissions('revenue.view')
+  async customerBilling(@Param('id', new ParseUUIDPipe()) id: string) {
+    const data = await this.service.getCustomerBilling(id);
+    if (!data) throw new NotFoundException('User not found');
     return ApiResponse.ok(data);
   }
 
