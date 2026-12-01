@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Film, Instagram, Loader2, Pencil, RotateCcw, Search, Upload, X, Youtube } from "lucide-react";
 import { getAccessToken } from "@/lib/auth-token";
 import { apiFetch, type Clip, type PlatformConnection } from "@/lib/api";
+import { ConnectedAccountLogo, PLATFORM_GLYPHS } from "@/components/platform-logo";
 import { cn } from "@/lib/utils";
 import {
   SCHEDULER_PLATFORMS,
@@ -35,10 +36,15 @@ type Media =
   | { kind: "clip"; clipId: string; title: string; thumbnail: string | null; duration: number | null }
   | { kind: "upload"; path: string; name: string; duration: number | null; previewUrl: string };
 
+/** Small inline brand glyph in the platform's colour. */
 export function PlatformIcon({ platform, className }: { platform: string; className?: string }) {
-  if (platform === "youtube") return <Youtube className={cn("text-red-400", className)} />;
-  if (platform === "instagram") return <Instagram className={cn("text-pink-400", className)} />;
-  return <Film className={className} />;
+  if (!PLATFORM_GLYPHS[platform]) return <Film className={className} />;
+  const color = platform === "youtube" ? "fill-[#FF0033]" : platform === "instagram" ? "fill-[#E1306C]" : platform === "facebook" ? "fill-[#1877F2]" : "fill-white";
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={cn("shrink-0", color, className)}>
+      {PLATFORM_GLYPHS[platform]}
+    </svg>
+  );
 }
 
 /** Reads duration and size of a local video before uploading it. */
@@ -181,7 +187,7 @@ export function ScheduleComposer({
       SCHEDULER_PLATFORMS.map((p) => {
         const conn = connections?.find((c) => c.platform === p.id);
         const ready = !!conn && conn.auth_status === "authorized" && conn.has_tokens !== false;
-        return { ...p, ready, reconnect: !!conn && !ready, name: conn?.account_name };
+        return { ...p, ready, reconnect: !!conn && !ready, name: conn?.account_name, avatar: conn?.avatar_url ?? null };
       }),
     [connections],
   );
@@ -542,7 +548,7 @@ export function ScheduleComposer({
                           !p.ready && "cursor-not-allowed opacity-50",
                         )}
                       >
-                        <PlatformIcon platform={p.id} className="h-5 w-5" />
+                        <ConnectedAccountLogo platform={p.id} avatarUrl={p.avatar} size="md" />
                         <div className="min-w-0 flex-1">
                           <p className="font-medium text-white">{p.label}</p>
                           <p className="truncate text-xs text-[#94A3B8]">{p.name || (p.ready ? "Connected" : "No account linked")}</p>

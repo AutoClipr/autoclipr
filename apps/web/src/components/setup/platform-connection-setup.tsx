@@ -1,5 +1,7 @@
 "use client";
 
+import { AccountAvatar } from "@/components/platform-logo";
+
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -448,6 +450,7 @@ export function PlatformConnectionSetup({
               platform={platform}
               state={loaded || !platform.available ? stateFor(platform) : "loading"}
               accountName={platformRows.find((r) => r.platform === platform.id)?.account_name ?? null}
+              avatarUrl={platformRows.find((r) => r.platform === platform.id)?.avatar_url ?? null}
               disabled={regionLoading || !loaded || (connecting !== null && connecting !== platform.id)}
               onConnect={() => {
                 setFailed(null);
@@ -685,6 +688,7 @@ function PlatformCard({
   platform,
   state,
   accountName,
+  avatarUrl,
   disabled,
   onConnect,
   onDisconnect,
@@ -693,6 +697,7 @@ function PlatformCard({
   platform: Platform;
   state: CardState;
   accountName: string | null;
+  avatarUrl?: string | null;
   disabled: boolean;
   onConnect: () => void;
   onDisconnect: () => void;
@@ -739,7 +744,11 @@ function PlatformCard({
       <div className="mt-4 min-h-[36px] flex-1">
         {live && accountName && (
           <div className="flex items-center gap-2 rounded-lg border border-[#253244] bg-[#0B1220] px-3 py-2 text-xs">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#54D045]" />
+            {avatarUrl ? (
+              <AccountAvatar src={avatarUrl} className="h-5 w-5" fallback={<span className="h-1.5 w-1.5 rounded-full bg-[#54D045]" />} />
+            ) : (
+              <span className="h-1.5 w-1.5 rounded-full bg-[#54D045]" />
+            )}
             <span className="truncate text-[#F8FAFC]">{accountName}</span>
           </div>
         )}
