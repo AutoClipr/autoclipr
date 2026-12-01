@@ -121,9 +121,14 @@ export class PlatformsRepository {
       token_expires_at?: string | null;
       account_name?: string | null;
       account_id?: string | null;
+      avatar_url?: string | null;
     },
   ): Promise<void> {
     const existing = await this.getByPlatform(userId, platform);
+    const metadata = {
+      ...(existing?.metadata ?? {}),
+      ...(tokens.avatar_url ? { avatar_url: tokens.avatar_url, avatar_fetched_at: new Date().toISOString() } : {}),
+    };
 
     const { error } = await this.supabase
       .getClient()
@@ -138,11 +143,22 @@ export class PlatformsRepository {
           refresh_token: tokens.refresh_token ?? existing?.refresh_token ?? null,
           token_expires_at: tokens.token_expires_at ?? null,
           auth_status: 'authorized',
-          metadata: existing?.metadata ?? {},
+          metadata,
         },
         { onConflict: 'user_id,platform' },
       );
 
+    if (error) throw new Error(error.message);
+  }
+
+  /** Merges keys into a connection's metadata (e.g. a refreshed avatar). */
+  async mergeMetadata(userId: string, platform: PlatformId, current: Record<string, unknown>, patch: Record<string, unknown>): Promise<void> {
+    const { error } = await this.supabase
+      .getClient()
+      .from('platform_connections')
+      .update({ metadata: { ...current, ...patch } })
+      .eq('user_id', userId)
+      .eq('platform', platform);
     if (error) throw new Error(error.message);
   }
 

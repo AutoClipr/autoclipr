@@ -283,7 +283,30 @@ describe('PlatformsRepository', () => {
     });
   });
 
+  describe('mergeMetadata', () => {
+    it('updates metadata with the patch merged in', async () => {
+      setup({ data: null, error: null });
+      await repo.mergeMetadata('u1', 'instagram', { a: 1 }, { avatar_url: 'x' });
+      expect(builder.update).toHaveBeenCalledWith({ metadata: { a: 1, avatar_url: 'x' } });
+      expect(builder.eq).toHaveBeenCalledWith('platform', 'instagram');
+    });
+
+    it('throws on error', async () => {
+      setup({ data: null, error: { message: 'boom' } });
+      await expect(repo.mergeMetadata('u1', 'youtube', {}, {})).rejects.toThrow('boom');
+    });
+  });
+
   describe('saveOAuthTokens', () => {
+    it('stores a new avatar in metadata alongside existing keys', async () => {
+      setup({ data: { metadata: { keep: true } }, error: null });
+      await repo.saveOAuthTokens('u1', 'instagram', { access_token: 'at', avatar_url: 'https://p' });
+      expect(builder.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: expect.objectContaining({ keep: true, avatar_url: 'https://p', avatar_fetched_at: expect.any(String) }) }),
+        { onConflict: 'user_id,platform' },
+      );
+    });
+
     it('upserts with authorized status and provided tokens', async () => {
       setup({ data: { id: '1' }, error: null });
 

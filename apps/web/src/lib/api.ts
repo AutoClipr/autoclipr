@@ -144,6 +144,8 @@ export interface PlatformConnection {
   can_post?: boolean;
   has_tokens?: boolean;
   oauth_available?: boolean;
+  /** Connected account's profile picture, when the platform provides one. */
+  avatar_url?: string | null;
 }
 
 export interface VideoPipeline {

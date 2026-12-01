@@ -16,6 +16,7 @@ function makeRepo() {
     getByPlatform: jest.fn(),
     upsert: jest.fn(),
     saveOAuthTokens: jest.fn(),
+    mergeMetadata: jest.fn(),
     delete: jest.fn(),
     deleteByAccount: jest.fn(),
   } as unknown as jest.Mocked<PlatformsRepository>;
@@ -121,6 +122,64 @@ describe('PlatformsService', () => {
           oauth_available: false,
         }),
       ]);
+    });
+
+    describe('avatars', () => {
+      const row = (over: Record<string, unknown> = {}) =>
+        ({ platform: 'instagram', auth_status: 'authorized', has_tokens: true, metadata: {}, ...over }) as never;
+
+      it('returns a fresh stored avatar without calling the platform', async () => {
+        repo.listByUser.mockResolvedValue([row({ metadata: { avatar_url: 'https://a/x.jpg', avatar_fetched_at: new Date().toISOString() } })]);
+        const [r] = await makeService().list('u1');
+        expect(r.avatar_url).toBe('https://a/x.jpg');
+        expect(fetchMock).not.toHaveBeenCalled();
+      });
+
+      it('fetches and stores a missing Instagram avatar', async () => {
+        repo.listByUser.mockResolvedValue([row()]);
+        repo.getByPlatform.mockResolvedValue({ access_token: 'tok' } as never);
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ profile_picture_url: 'https://ig/p.jpg' }) });
+        const [r] = await makeService().list('u1');
+        expect(r.avatar_url).toBe('https://ig/p.jpg');
+        expect(String(fetchMock.mock.calls[0][0])).toContain('fields=profile_picture_url');
+        expect(repo.mergeMetadata).toHaveBeenCalledWith('u1', 'instagram', {}, expect.objectContaining({ avatar_url: 'https://ig/p.jpg' }));
+      });
+
+      it('fetches a YouTube channel thumbnail', async () => {
+        repo.listByUser.mockResolvedValue([row({ platform: 'youtube' })]);
+        repo.getByPlatform.mockResolvedValue({ access_token: 'tok' } as never);
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ items: [{ snippet: { thumbnails: { default: { url: 'https://yt/d.jpg' } } } }] }) });
+        const [r] = await makeService().list('u1');
+        expect(r.avatar_url).toBe('https://yt/d.jpg');
+      });
+
+      it('keeps the old avatar and records the attempt when the fetch fails', async () => {
+        repo.listByUser.mockResolvedValue([row({ metadata: { avatar_url: 'https://old', avatar_fetched_at: '2020-01-01T00:00:00Z' } })]);
+        repo.getByPlatform.mockResolvedValue({ access_token: 'tok' } as never);
+        fetchMock.mockResolvedValue({ ok: false });
+        const [r] = await makeService().list('u1');
+        expect(r.avatar_url).toBe('https://old');
+        expect(repo.mergeMetadata).toHaveBeenCalledWith('u1', 'instagram', expect.anything(), { avatar_tried_at: expect.any(String) });
+      });
+
+      it('skips recently tried, unauthorised and unsupported connections', async () => {
+        repo.listByUser.mockResolvedValue([
+          row({ metadata: { avatar_tried_at: new Date().toISOString() } }),
+          row({ auth_status: 'connected' }),
+          row({ platform: 'facebook' }),
+        ]);
+        const rows = await makeService().list('u1');
+        expect(rows.map((r) => r.avatar_url)).toEqual([null, null, null]);
+        expect(repo.getByPlatform).not.toHaveBeenCalled();
+      });
+
+      it('survives a thrown fetch or repository error', async () => {
+        repo.listByUser.mockResolvedValue([row({ platform: 'youtube' }), row()]);
+        repo.getByPlatform.mockResolvedValueOnce({ access_token: 't' } as never).mockRejectedValueOnce(new Error('db'));
+        fetchMock.mockRejectedValue(new Error('net'));
+        const rows = await makeService().list('u1');
+        expect(rows.map((r) => r.avatar_url)).toEqual([null, null]);
+      });
     });
 
     it('falls back to raw platform value when label is unknown', async () => {
@@ -565,6 +624,7 @@ describe('PlatformsService', () => {
       expect(repo.saveOAuthTokens).toHaveBeenCalledWith('u1', 'youtube', {
         account_name: 'My Channel',
         account_id: 'chan1',
+        avatar_url: null,
         access_token: 'yt-access',
         refresh_token: 'yt-refresh',
         token_expires_at: expect.any(String),
@@ -779,6 +839,7 @@ describe('PlatformsService', () => {
       expect(repo.saveOAuthTokens).toHaveBeenCalledWith('u1', 'instagram', {
         account_name: '@creator',
         account_id: 'ig1',
+        avatar_url: null,
         access_token: 'long-tok',
         refresh_token: null,
         token_expires_at: expect.any(String),

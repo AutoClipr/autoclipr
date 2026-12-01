@@ -50,12 +50,20 @@ const CATALOG: { id: string; label: string; bg: string; publishable: boolean }[]
 ];
 const META = Object.fromEntries(CATALOG.map((c) => [c.id, c]));
 
-function PIcon({ id, size = "md" }: { id: string; size?: "sm" | "md" }) {
+function PIcon({ id, size = "md" }: { id: string; size?: "sm" | "md" | "lg" }) {
   return (
-    <span className={cn("flex shrink-0 items-center justify-center", META[id]?.bg, size === "sm" ? "h-5 w-5 rounded-md" : "h-9 w-9 rounded-xl")}>
-      <svg viewBox="0 0 24 24" className={cn("fill-white", size === "sm" ? "h-3 w-3" : "h-4 w-4")}>{ICONS[id]}</svg>
+    <span className={cn("flex shrink-0 items-center justify-center", META[id]?.bg, size === "sm" ? "h-5 w-5 rounded-md" : size === "lg" ? "h-11 w-11 rounded-xl" : "h-9 w-9 rounded-xl")}>
+      <svg viewBox="0 0 24 24" className={cn("fill-white", size === "sm" ? "h-3 w-3" : size === "lg" ? "h-6 w-6" : "h-4 w-4")}>{ICONS[id]}</svg>
     </span>
   );
+}
+
+/** Account picture; falls back (e.g. an expired Instagram URL) to the platform logo. */
+function AccountAvatar({ src, fallback }: { src: string; fallback: React.ReactNode }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{fallback}</>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="h-11 w-11 rounded-full object-cover" />;
 }
 
 /* ── Limits & validation ────────────────────────────────────────────── */
@@ -412,10 +420,14 @@ function PlatformsStep({ conns, banned, selected, setSelected }: { conns: Platfo
           const body = (
             <>
               <div className="relative">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#1A2535] text-sm font-semibold text-[#CBD5E1]">
-                  {(c?.account_name ?? p.label).replace(/^@/, "").slice(0, 1).toUpperCase()}
-                </span>
-                <span className="absolute -bottom-1 -right-1"><PIcon id={p.id} size="sm" /></span>
+                {c?.avatar_url ? (
+                  <>
+                    <AccountAvatar src={c.avatar_url} fallback={<PIcon id={p.id} size="lg" />} />
+                    <span className="absolute -bottom-1 -right-1"><PIcon id={p.id} size="sm" /></span>
+                  </>
+                ) : (
+                  <PIcon id={p.id} size="lg" />
+                )}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">{p.label}</p>
@@ -761,7 +773,7 @@ function AiAssistant({ clip, platform, current, apply, addTags, target, setTarge
 
 /* ── Previews ───────────────────────────────────────────────────────── */
 
-function PhonePreview({ clip, platform, content, videoRef, account }: { clip: Clip; platform: Pid; content: Content; videoRef?: React.RefObject<HTMLVideoElement | null>; account?: string | null }) {
+function PhonePreview({ clip, platform, content, videoRef, account, avatar }: { clip: Clip; platform: Pid; content: Content; videoRef?: React.RefObject<HTMLVideoElement | null>; account?: string | null; avatar?: string | null }) {
   const name = account ?? (platform === "youtube" ? "Your channel" : "your_account");
   const text = platform === "youtube" ? content.youtube.title : content.instagram.caption;
   const tags = content[platform].hashtags;
@@ -779,7 +791,12 @@ function PhonePreview({ clip, platform, content, videoRef, account }: { clip: Cl
       ) : null}
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-3 pt-16">
         <div className="mb-1.5 flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20 text-[10px] font-semibold">{name.replace(/^@/, "").slice(0, 1).toUpperCase()}</span>
+          {avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatar} alt="" referrerPolicy="no-referrer" className="h-6 w-6 rounded-full object-cover" />
+          ) : (
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20 text-[10px] font-semibold">{name.replace(/^@/, "").slice(0, 1).toUpperCase()}</span>
+          )}
           <span className="truncate text-xs font-semibold">{platform === "instagram" ? name.replace(/^@?/, "") : `@${name.replace(/\s+/g, "")}`}</span>
           <span className="rounded border border-white/60 px-1.5 text-[9px] font-semibold">{platform === "youtube" ? "Subscribe" : "Follow"}</span>
         </div>
@@ -812,7 +829,7 @@ function PreviewStep({ clip, selected, content, conn }: { clip: Clip; selected: 
             </button>
           ))}
         </div>
-        <PhonePreview key={active} clip={clip} platform={active} content={content} account={conn(active)?.account_name} />
+        <PhonePreview key={active} clip={clip} platform={active} content={content} account={conn(active)?.account_name} avatar={conn(active)?.avatar_url} />
       </div>
       <div className="space-y-4">
         <div className="rounded-2xl border border-[#263244] bg-[#111A26] p-4">

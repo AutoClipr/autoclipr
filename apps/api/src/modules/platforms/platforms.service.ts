@@ -20,6 +20,11 @@ const PLATFORM_LABELS: Record<PlatformId, string> = {
   tiktok: 'TikTok',
 };
 
+/** Instagram picture URLs are signed and expire after a few days. */
+const AVATAR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** Don't hit the platform on every listing when a fetch keeps failing. */
+const AVATAR_RETRY_MS = 60 * 60 * 1000;
+
 const YOUTUBE_SCOPES = [
   'https://www.googleapis.com/auth/youtube.upload',
   'https://www.googleapis.com/auth/youtube.readonly',
@@ -34,15 +39,73 @@ export class PlatformsService {
     private readonly email: EmailService,
   ) {}
 
-  list(userId: string) {
-    return this.platformsRepo.listByUser(userId).then((rows) =>
-      rows.map((row) => ({
+  async list(userId: string) {
+    const rows = await this.platformsRepo.listByUser(userId);
+    const avatars = await Promise.all(rows.map((row) => this.avatarFor(userId, row)));
+    return rows.map((row, i) => ({
         ...row,
+        avatar_url: avatars[i],
         platform_label: PLATFORM_LABELS[row.platform] ?? row.platform,
         can_post: row.auth_status === 'authorized' && row.has_tokens,
         oauth_available: this.isOAuthConfigured(row.platform),
-      })),
-    );
+      }));
+  }
+
+  /**
+   * The connected account's profile picture. Stored in metadata at connect time;
+   * refreshed now and then because Instagram's picture URLs expire. Best effort:
+   * any failure falls back to the stored URL (or none).
+   */
+  private async avatarFor(
+    userId: string,
+    row: { platform: PlatformId; auth_status: string; has_tokens: boolean; metadata: Record<string, unknown> },
+  ): Promise<string | null> {
+    const meta = row.metadata ?? {};
+    const stored = typeof meta.avatar_url === 'string' ? meta.avatar_url : null;
+    const fetchedAt = typeof meta.avatar_fetched_at === 'string' ? Date.parse(meta.avatar_fetched_at) : NaN;
+    const fresh = stored && Date.now() - fetchedAt < AVATAR_MAX_AGE_MS;
+    const lastTry = typeof meta.avatar_tried_at === 'string' ? Date.parse(meta.avatar_tried_at) : NaN;
+    const triedRecently = Date.now() - lastTry < AVATAR_RETRY_MS;
+    if (fresh || triedRecently || row.auth_status !== 'authorized' || !row.has_tokens) return stored;
+    if (row.platform !== 'youtube' && row.platform !== 'instagram') return stored;
+    try {
+      const conn = await this.platformsRepo.getByPlatform(userId, row.platform);
+      const avatar = conn?.access_token ? await this.fetchAvatar(row.platform, conn.access_token) : null;
+      const now = new Date().toISOString();
+      await this.platformsRepo.mergeMetadata(
+        userId,
+        row.platform,
+        meta,
+        avatar ? { avatar_url: avatar, avatar_fetched_at: now, avatar_tried_at: now } : { avatar_tried_at: now },
+      );
+      return avatar ?? stored;
+    } catch {
+      return stored;
+    }
+  }
+
+  private async fetchAvatar(platform: 'youtube' | 'instagram', accessToken: string): Promise<string | null> {
+    try {
+      if (platform === 'youtube') {
+        const res = await fetchWithTimeout('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          timeoutMs: 4000,
+        });
+        if (!res.ok) return null;
+        const body = (await res.json()) as { items?: Array<{ snippet?: { thumbnails?: Record<string, { url?: string }> } }> };
+        const t = body.items?.[0]?.snippet?.thumbnails;
+        return t?.medium?.url ?? t?.default?.url ?? null;
+      }
+      const res = await fetchWithTimeout(
+        `https://graph.instagram.com/me?fields=profile_picture_url&access_token=${encodeURIComponent(accessToken)}`,
+        { timeoutMs: 4000 },
+      );
+      if (!res.ok) return null;
+      const me = (await res.json()) as { profile_picture_url?: string };
+      return me.profile_picture_url ?? null;
+    } catch {
+      return null;
+    }
   }
 
   async connect(userId: string, dto: ConnectPlatformDto, userEmail?: string) {
@@ -123,6 +186,7 @@ export class PlatformsService {
 
     let accountName = 'YouTube Channel';
     let accountId: string | null = null;
+    let avatarUrl: string | null = null;
     try {
       const channelRes = await fetchWithTimeout(
         'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
@@ -130,10 +194,12 @@ export class PlatformsService {
       );
       if (channelRes.ok) {
         const body = (await channelRes.json()) as {
-          items?: Array<{ id?: string; snippet?: { title?: string } }>;
+          items?: Array<{ id?: string; snippet?: { title?: string; thumbnails?: Record<string, { url?: string }> } }>;
         };
         accountId = body.items?.[0]?.id ?? null;
         accountName = body.items?.[0]?.snippet?.title ?? accountName;
+        const thumbs = body.items?.[0]?.snippet?.thumbnails;
+        avatarUrl = thumbs?.medium?.url ?? thumbs?.default?.url ?? null;
       }
     } catch {
       // optional metadata
@@ -142,6 +208,7 @@ export class PlatformsService {
     await this.platformsRepo.saveOAuthTokens(userId, 'youtube', {
       account_name: accountName,
       account_id: accountId,
+      avatar_url: avatarUrl,
       access_token: tokens.access_token,
       refresh_token: tokens.refresh_token ?? null,
       token_expires_at: tokens.expires_at,
@@ -181,13 +248,15 @@ export class PlatformsService {
     // Fetch the Instagram user ID and username
     let accountName = 'Instagram Account';
     let igUserId: string | null = null;
+    let avatarUrl: string | null = null;
     try {
       const meRes = await fetchWithTimeout(
-        `https://graph.instagram.com/me?fields=id,username&access_token=${longLived.access_token}`,
+        `https://graph.instagram.com/me?fields=id,username,profile_picture_url&access_token=${longLived.access_token}`,
       );
       if (meRes.ok) {
-        const me = (await meRes.json()) as { id?: string; username?: string };
+        const me = (await meRes.json()) as { id?: string; username?: string; profile_picture_url?: string };
         igUserId = me.id ?? null;
+        avatarUrl = me.profile_picture_url ?? null;
         accountName = me.username ? `@${me.username}` : accountName;
       }
     } catch {
@@ -197,6 +266,7 @@ export class PlatformsService {
     await this.platformsRepo.saveOAuthTokens(userId, 'instagram', {
       account_name: accountName,
       account_id: igUserId,
+      avatar_url: avatarUrl,
       access_token: longLived.access_token,
       refresh_token: null, // Instagram uses long-lived tokens, no refresh_token
       token_expires_at: longLived.expires_at,
