@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as os from 'os';
 import { AdminRepository } from './admin.repository';
+import { analytics as subscriptionAnalytics, listSubscriptions, type SubscriptionListQuery } from './subscription-metrics';
 import { DEFINITIONS, churnRate, isActive, mrrPaise, trend, windows } from './admin-metrics';
 
 function fmtBytes(bytes: number) {
@@ -13,6 +14,35 @@ function fmtBytes(bytes: number) {
 @Injectable()
 export class AdminService {
   constructor(private readonly repo: AdminRepository) {}
+
+  /** Subscription data is reused for a minute: the page asks for analytics and the table together. */
+  private subsCache: { at: number; data: Promise<Awaited<ReturnType<AdminRepository['subscriptionDataset']>>> } | null = null;
+
+  private subscriptionData(fresh = false) {
+    if (fresh || !this.subsCache || Date.now() - this.subsCache.at > 60_000) {
+      const data = this.repo.subscriptionDataset();
+      this.subsCache = { at: Date.now(), data };
+      data.catch(() => {
+        this.subsCache = null;
+      });
+    }
+    return this.subsCache.data;
+  }
+
+  async getSubscriptionAnalytics(rangeDays: number, fresh = false) {
+    const range = [7, 30, 90, 365].includes(rangeDays) ? rangeDays : 30;
+    const { subs, txs } = await this.subscriptionData(fresh);
+    return subscriptionAnalytics(subs, txs, range, Date.now());
+  }
+
+  async listSubscriptions(q: SubscriptionListQuery) {
+    const { subs, txs, people } = await this.subscriptionData();
+    return listSubscriptions(subs, txs, people, {
+      ...q,
+      page: Math.max(1, q.page || 1),
+      pageSize: Math.min(100, Math.max(5, q.pageSize || 20)),
+    }, Date.now());
+  }
 
   async getAuditLogs(limit = 100, days = 30) {
     return this.repo.getAuditLogs(limit, days);

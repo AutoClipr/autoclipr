@@ -205,6 +205,32 @@ describe('AdminRepository', () => {
     });
   });
 
+  describe('subscriptionDataset', () => {
+    it('maps subscriptions, transactions and people', async () => {
+      client.from
+        .mockReturnValueOnce(mockQueryBuilder({ data: [{ user_id: 'u', plan_id: 'pro', status: 'active', created_at: 'c', current_period_end: null, cancel_at_period_end: true, cancellation_requested_at: null, cancellation_effective_at: null, cancelled_at: 'x', cancellation_reason: 'r' }] }))
+        .mockReturnValueOnce(mockQueryBuilder({ data: [
+          { user_id: 'u', plan_id: 'pro', amount: '₹999.00', billing_period: 'yearly', status: 'paid', payment_date: 'p', period_end: null, invoice_number: 'INV' },
+          { user_id: 'v', plan_id: 'pro', amount: '₹999.00', billing_period: null, status: null, payment_date: 'p', period_end: 'e', invoice_number: null },
+        ] }))
+        .mockReturnValueOnce(mockQueryBuilder({ data: [{ id: 'u', email: 'a@b.c', full_name: null }] }));
+      const out = await repo.subscriptionDataset();
+      expect(out.subs[0]).toMatchObject({ userId: 'u', cancelAtPeriodEnd: true, endedAt: 'x', reason: 'r', periodEnd: null });
+      expect(out.txs[0]).toMatchObject({ paise: 99900, period: 'yearly', status: 'paid', invoice: 'INV' });
+      expect(out.txs[1]).toMatchObject({ period: 'monthly', status: 'paid', periodEnd: 'e', invoice: null });
+      expect(out.people).toEqual({ u: { email: 'a@b.c', full_name: null } });
+    });
+
+    it('throws on query errors and handles empty data', async () => {
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: null, error: { message: 'subs' } }));
+      await expect(repo.subscriptionDataset()).rejects.toThrow('subs');
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: [] })).mockReturnValueOnce(mockQueryBuilder({ data: null, error: { message: 'tx' } }));
+      await expect(repo.subscriptionDataset()).rejects.toThrow('tx');
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: null })).mockReturnValueOnce(mockQueryBuilder({ data: null }));
+      await expect(repo.subscriptionDataset()).resolves.toEqual({ subs: [], txs: [], people: {} });
+    });
+  });
+
   describe('getCustomerBilling', () => {
     beforeEach(() => {
       client.auth = { admin: { getUserById: jest.fn(async () => ({ data: { user: { app_metadata: { provider: 'google' } } } })) } };

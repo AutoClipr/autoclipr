@@ -44,6 +44,42 @@ export class AdminController {
     return ApiResponse.ok(data);
   }
 
+  /** Subscription analytics for the last N days (7, 30, 90 or 365). */
+  @Get('subscriptions/analytics')
+  @RequirePermissions('subscriptions.view')
+  async subscriptionAnalytics(@Query('range') range?: string, @Query('fresh') fresh?: string) {
+    return ApiResponse.ok(await this.service.getSubscriptionAnalytics(parseInt(range ?? '30', 10), fresh === '1'));
+  }
+
+  /** Paged, filtered list of paid subscriptions. */
+  @Get('subscriptions')
+  @RequirePermissions('subscriptions.view')
+  async subscriptions(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('q') q?: string,
+    @Query('plan') plan?: string,
+    @Query('status') status?: string,
+    @Query('cycle') cycle?: string,
+    @Query('payment') payment?: string,
+    @Query('renewal') renewal?: string,
+    @Query('sort') sort?: string,
+  ) {
+    const SORTS = ['amount_desc', 'amount_asc', 'renewal_asc', 'renewal_desc', 'started_desc'] as const;
+    const data = await this.service.listSubscriptions({
+      page: parseInt(page ?? '1', 10),
+      pageSize: parseInt(pageSize ?? '20', 10),
+      q: q?.slice(0, 100),
+      plan: plan || undefined,
+      status: status || undefined,
+      cycle: cycle || undefined,
+      payment: payment || undefined,
+      renewal: renewal || undefined,
+      sort: (SORTS as readonly string[]).includes(sort ?? '') ? (sort as (typeof SORTS)[number]) : undefined,
+    });
+    return ApiResponse.ok(data);
+  }
+
   /** One customer's profile, subscription and transaction history. */
   @Get('customers/:id/billing')
   @RequirePermissions('revenue.view')

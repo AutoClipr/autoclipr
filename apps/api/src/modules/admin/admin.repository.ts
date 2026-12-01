@@ -919,6 +919,54 @@ export class AdminRepository {
     }));
   }
 
+  /**
+   * Everything the subscription analytics need: paid-plan subscriptions,
+   * every billing transaction of those customers, and their names/emails.
+   */
+  async subscriptionDataset() {
+    const { data: subs, error } = await this.db
+      .from('user_subscriptions')
+      .select('user_id, plan_id, status, created_at, current_period_end, cancel_at_period_end, cancellation_requested_at, cancellation_effective_at, cancelled_at, cancellation_reason')
+      .not('plan_id', 'in', '("starter","free")')
+      .limit(100000);
+    if (error) throw new Error(error.message);
+    const { data: tx, error: txErr } = await this.db
+      .from('billing_transactions')
+      .select('user_id, plan_id, amount, billing_period, status, payment_date, period_end, invoice_number')
+      .limit(200000);
+    if (txErr) throw new Error(txErr.message);
+    const ids = [...new Set([...(subs ?? []).map((r) => r.user_id as string), ...(tx ?? []).map((r) => r.user_id as string)])];
+    const people: Record<string, { email: string | null; full_name: string | null }> = {};
+    for (let i = 0; i < ids.length; i += 500) {
+      const { data } = await this.db.from('profiles').select('id, email, full_name').in('id', ids.slice(i, i + 500));
+      for (const p of data ?? []) people[p.id as string] = { email: (p.email as string) ?? null, full_name: (p.full_name as string) ?? null };
+    }
+    return {
+      subs: (subs ?? []).map((r) => ({
+        userId: r.user_id as string,
+        plan: r.plan_id as string,
+        status: r.status as string,
+        createdAt: r.created_at as string,
+        periodEnd: (r.current_period_end as string | null) ?? null,
+        cancelAtPeriodEnd: !!r.cancel_at_period_end,
+        cancelRequestedAt: (r.cancellation_requested_at as string | null) ?? null,
+        endedAt: ((r.cancellation_effective_at ?? r.cancelled_at) as string | null) ?? null,
+        reason: (r.cancellation_reason as string | null) ?? null,
+      })),
+      txs: (tx ?? []).map((t) => ({
+        userId: t.user_id as string,
+        plan: t.plan_id as string,
+        paise: parseAmountPaise(t.amount as string),
+        period: ((t.billing_period as string) === 'yearly' ? 'yearly' : 'monthly') as 'monthly' | 'yearly',
+        status: (t.status as string) ?? 'paid',
+        paidAt: t.payment_date as string,
+        periodEnd: (t.period_end as string | null) ?? null,
+        invoice: (t.invoice_number as string | null) ?? null,
+      })),
+      people,
+    };
+  }
+
   /** Counts of billing transactions by status (paid, refunded, failed …). */
   async transactionStatusCounts() {
     const { data } = await this.db.from('billing_transactions').select('status').limit(100000);

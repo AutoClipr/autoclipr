@@ -53,6 +53,28 @@ describe('AdminService', () => {
     });
   });
 
+  describe('subscriptions', () => {
+    const dataset = { subs: [], txs: [], people: {} };
+    it('caches the dataset for a minute, refreshes on demand, and clamps inputs', async () => {
+      const repo = makeRepo({ subscriptionDataset: jest.fn().mockResolvedValue(dataset) });
+      const service = new AdminService(repo);
+      await expect(service.getSubscriptionAnalytics(90)).resolves.toMatchObject({ rangeDays: 90 });
+      await expect(service.getSubscriptionAnalytics(12)).resolves.toMatchObject({ rangeDays: 30 });
+      await expect(service.listSubscriptions({ page: 0, pageSize: 999 })).resolves.toMatchObject({ page: 1, pageSize: 100, total: 0 });
+      await service.listSubscriptions({ page: 2, pageSize: 1 });
+      expect(repo.subscriptionDataset).toHaveBeenCalledTimes(1);
+      await service.getSubscriptionAnalytics(30, true);
+      expect(repo.subscriptionDataset).toHaveBeenCalledTimes(2);
+    });
+
+    it('drops a failed load from the cache', async () => {
+      const repo = makeRepo({ subscriptionDataset: jest.fn().mockRejectedValueOnce(new Error('db')).mockResolvedValue(dataset) });
+      const service = new AdminService(repo);
+      await expect(service.getSubscriptionAnalytics(30)).rejects.toThrow('db');
+      await expect(service.getSubscriptionAnalytics(30)).resolves.toMatchObject({ rangeDays: 30 });
+    });
+  });
+
   describe('listUsers', () => {
     it('clamps paging, trims search and computes page count', async () => {
       const repo = makeRepo({ listUsers: jest.fn().mockResolvedValue({ items: [{ id: 'u' }], total: 17 }) });

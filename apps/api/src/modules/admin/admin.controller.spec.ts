@@ -12,6 +12,8 @@ function makeService(overrides: Partial<Record<keyof AdminService, jest.Mock>> =
     listUsers: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     listTransactions: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     getCustomerBilling: jest.fn().mockResolvedValue({ user: { id: 'u' } }),
+    getSubscriptionAnalytics: jest.fn().mockResolvedValue({ rangeDays: 30 }),
+    listSubscriptions: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     ...overrides,
   } as unknown as AdminService;
 }
@@ -34,6 +36,26 @@ describe('AdminController', () => {
       const result = await controller.stats({ permissions: ['users.view'] } as never, '7');
       expect(service.getExecutiveDashboard).toHaveBeenCalledWith(7);
       expect(result.data).toEqual({ users: 1, revenue: null, trends: { clips: 2 } });
+    });
+  });
+
+  describe('subscriptions', () => {
+    it('passes range and refresh to analytics', async () => {
+      const service = makeService();
+      const controller = new AdminController(service);
+      await controller.subscriptionAnalytics('90', '1');
+      expect(service.getSubscriptionAnalytics).toHaveBeenCalledWith(90, true);
+      await controller.subscriptionAnalytics();
+      expect(service.getSubscriptionAnalytics).toHaveBeenLastCalledWith(30, false);
+    });
+
+    it('parses list filters and ignores unknown sorts', async () => {
+      const service = makeService();
+      const controller = new AdminController(service);
+      await controller.subscriptions('2', '10', 'amy', 'pro', 'active', 'yearly', 'paid', '7d', 'amount_desc');
+      expect(service.listSubscriptions).toHaveBeenCalledWith({ page: 2, pageSize: 10, q: 'amy', plan: 'pro', status: 'active', cycle: 'yearly', payment: 'paid', renewal: '7d', sort: 'amount_desc' });
+      await controller.subscriptions(undefined, undefined, undefined, '', '', '', '', '', 'bogus');
+      expect(service.listSubscriptions).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, q: undefined, plan: undefined, status: undefined, cycle: undefined, payment: undefined, renewal: undefined, sort: undefined });
     });
   });
 
