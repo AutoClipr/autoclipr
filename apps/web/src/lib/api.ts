@@ -107,6 +107,10 @@ export interface Clip {
   end_time_ms: number;
   thumbnail_url?: string | null;
   download_url?: string | null;
+  /** Signed URL of the clip's subtitle file, when it has captions. */
+  subtitle_url?: string | null;
+  /** Title of the source video (list responses only). */
+  video_title?: string | null;
   ai_score?: number;
   viral_score?: number;
   duration_seconds?: number;

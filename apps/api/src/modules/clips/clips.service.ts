@@ -13,7 +13,7 @@ import { PlatformsRepository } from '../platforms/platforms.repository';
 import type { PlatformId } from '../platforms/dto/platform.dto';
 import { InsufficientCreditsError, UsersRepository } from '../users/users.repository';
 import { VideosRepository } from '../videos/videos.repository';
-import { ClipsRepository, type Clip } from './clips.repository';
+import { ClipsRepository, type Clip, type ClipListOptions } from './clips.repository';
 import { PublicationsRepository, type ClipPublication } from './publications.repository';
 import { GenerateClipsDto } from './dto/generate-clips.dto';
 import type { PublishClipDto } from '../platforms/dto/platform.dto';
@@ -174,10 +174,17 @@ export class ClipsService {
     return this.clipsRepo.statsByUser(userId);
   }
 
-  async list(userId: string, page: number, limit: number, videoId?: string) {
+  async list(userId: string, page: number, limit: number, videoId?: string, opts?: ClipListOptions) {
     const offset = (page - 1) * limit;
-    const { items, total } = await this.clipsRepo.listByUser(userId, limit, offset, videoId);
-    const publications = await this.publicationsRepo.listByClipIds(items.map((c) => c.id));
+    const { items, total } = opts
+      ? await this.clipsRepo.listByUser(userId, limit, offset, videoId, opts)
+      : await this.clipsRepo.listByUser(userId, limit, offset, videoId);
+    const [publications, videoTitles] = await Promise.all([
+      this.publicationsRepo.listByClipIds(items.map((c) => c.id)),
+      Promise.resolve()
+        .then(() => this.videosRepo.titlesByIds(userId, [...new Set(items.map((c) => c.video_id).filter(Boolean))]))
+        .catch(() => ({}) as Record<string, string>),
+    ]);
     const pubsByClip = new Map<string, ClipPublication[]>();
     for (const pub of publications) {
       const list = pubsByClip.get(pub.clip_id) ?? [];
@@ -188,6 +195,7 @@ export class ClipsService {
     const enriched = await Promise.all(
       items.map(async (clip) => ({
         ...(await this.enrichClip(clip)),
+        video_title: videoTitles[clip.video_id] ?? null,
         publications: pubsByClip.get(clip.id) ?? [],
       })),
     );

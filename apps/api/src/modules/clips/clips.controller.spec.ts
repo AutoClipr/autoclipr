@@ -48,6 +48,14 @@ describe('ClipsController', () => {
   });
 
   describe('list', () => {
+    it('passes valid search, status and sort through and drops unknown values', async () => {
+      service.list.mockResolvedValue({ items: [], total: 0 } as never);
+      await controller.list(user, '1', '20', undefined, '  sunset ', 'published', 'score_asc');
+      expect(service.list).toHaveBeenLastCalledWith('u1', 1, 20, undefined, { q: 'sunset', status: 'published', sort: 'score_asc' });
+      await controller.list(user, '1', '20', undefined, '   ', 'bogus', 'nope');
+      expect(service.list).toHaveBeenLastCalledWith('u1', 1, 20, undefined);
+    });
+
     it('computes pagination meta', async () => {
       service.list.mockResolvedValue({ items: [{ id: 'c1' }], total: 20 } as never);
 

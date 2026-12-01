@@ -1,3 +1,4 @@
+import { CLIP_SORTS, CLIP_STATUS_FILTERS, type ClipListOptions, type ClipSort, type ClipStatusFilter } from './clips.repository';
 import {
   Body,
   Controller,
@@ -51,13 +52,23 @@ export class ClipsController {
     @Query('limit') limit?: string,
     /** Only this video's clips (an "album"). Ignored unless it's a UUID. */
     @Query('video_id') videoId?: string,
+    @Query('q') q?: string,
+    @Query('status') status?: string,
+    @Query('sort') sort?: string,
   ) {
     const { page: p, limit: l } = parsePagination(
       parseInt(page ?? '1', 10),
       parseInt(limit ?? '20', 10),
     );
     const vid = videoId && /^[0-9a-f-]{36}$/i.test(videoId) ? videoId : undefined;
-    const { items, total } = await this.clipsService.list(user.sub, p, l, vid);
+    const opts: ClipListOptions = {
+      ...(q?.trim() ? { q: q.trim().slice(0, 100) } : {}),
+      ...((CLIP_STATUS_FILTERS as readonly string[]).includes(status ?? '') ? { status: status as ClipStatusFilter } : {}),
+      ...((CLIP_SORTS as readonly string[]).includes(sort ?? '') ? { sort: sort as ClipSort } : {}),
+    };
+    const { items, total } = Object.keys(opts).length
+      ? await this.clipsService.list(user.sub, p, l, vid, opts)
+      : await this.clipsService.list(user.sub, p, l, vid);
     return ApiResponse.ok(items, {
       page: p,
       limit: l,

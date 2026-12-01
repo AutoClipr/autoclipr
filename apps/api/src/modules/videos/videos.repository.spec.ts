@@ -112,6 +112,22 @@ describe('VideosRepository', () => {
     });
   });
 
+  describe('titlesByIds', () => {
+    it('maps the caller\'s video ids to titles, skipping empty titles', async () => {
+      chain.__setResult({ data: [{ id: 'v1', title: 'A' }, { id: 'v2', title: null }], error: null });
+      await expect(repo.titlesByIds('u1', ['v1', 'v2'])).resolves.toEqual({ v1: 'A' });
+      expect(chain.eq).toHaveBeenCalledWith('user_id', 'u1');
+    });
+
+    it('skips the query for no ids, handles null data and throws on error', async () => {
+      await expect(repo.titlesByIds('u1', [])).resolves.toEqual({});
+      chain.__setResult({ data: null, error: null });
+      await expect(repo.titlesByIds('u1', ['v1'])).resolves.toEqual({});
+      chain.__setResult({ data: null, error: { message: 'boom' } });
+      await expect(repo.titlesByIds('u1', ['v1'])).rejects.toThrow('boom');
+    });
+  });
+
   describe('getById', () => {
     it('returns the video when found', async () => {
       const video = { id: 'v1' };

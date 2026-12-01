@@ -67,6 +67,7 @@ describe('ClipsService', () => {
 
     videosRepo = {
       getById: jest.fn(),
+      titlesByIds: jest.fn().mockResolvedValue({}),
     } as unknown as jest.Mocked<VideosRepository>;
 
     usersRepo = {
@@ -328,6 +329,23 @@ describe('ClipsService', () => {
 
       expect(result.items[0].download_url).toBe('https://signed/clip.mp4');
       expect(result.items[0].thumbnail_url).toBe('https://signed/clip.mp4');
+    });
+
+    it('forwards list options and attaches source video titles', async () => {
+      const clip = makeClip({ id: 'c1', video_id: 'v1', status: 'processing' });
+      clipsRepo.listByUser.mockResolvedValue({ items: [clip], total: 1 });
+      videosRepo.titlesByIds.mockResolvedValue({ v1: 'Podcast #12' });
+      const result = await service.list('u1', 2, 10, undefined, { status: 'ready' });
+      expect(clipsRepo.listByUser).toHaveBeenCalledWith('u1', 10, 10, undefined, { status: 'ready' });
+      expect(videosRepo.titlesByIds).toHaveBeenCalledWith('u1', ['v1']);
+      expect((result.items[0] as any).video_title).toBe('Podcast #12');
+    });
+
+    it('still lists clips when the video title lookup fails', async () => {
+      clipsRepo.listByUser.mockResolvedValue({ items: [makeClip({ status: 'processing' })], total: 1 });
+      videosRepo.titlesByIds.mockRejectedValue(new Error('db'));
+      const result = await service.list('u1', 1, 20);
+      expect((result.items[0] as any).video_title).toBeNull();
     });
 
     it('attaches publications grouped by clip id', async () => {

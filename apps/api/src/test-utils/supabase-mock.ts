@@ -198,6 +198,8 @@ export type ChainableMock = {
   eq: jest.Mock;
   neq: jest.Mock;
   ilike: jest.Mock;
+  not: jest.Mock;
+  or: jest.Mock;
   in: jest.Mock;
   order: jest.Mock;
   range: jest.Mock;
@@ -233,6 +235,8 @@ export function createSupabaseMock(
     'eq',
     'neq',
     'ilike',
+    'not',
+    'or',
     'in',
     'order',
     'range',

@@ -89,6 +89,21 @@ export class VideosRepository {
     return (data ?? []) as Video[];
   }
 
+  /** Titles of the caller's videos, keyed by id. */
+  async titlesByIds(userId: string, ids: string[]): Promise<Record<string, string>> {
+    if (!ids.length) return {};
+    const { data, error } = await this.supabase
+      .getClient()
+      .from('videos')
+      .select('id, title')
+      .eq('user_id', userId)
+      .in('id', ids);
+    if (error) throw new Error(error.message);
+    const out: Record<string, string> = {};
+    for (const row of (data ?? []) as Array<{ id: string; title: string | null }>) if (row.title) out[row.id] = row.title;
+    return out;
+  }
+
   async getById(id: string, userId: string): Promise<Video | null> {
     const { data, error } = await this.supabase
       .getClient()
