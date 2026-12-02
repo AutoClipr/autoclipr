@@ -136,13 +136,25 @@ describe('AffiliatesRepository', () => {
       [21, 40],
       [100, 40],
     ])('conversions=%i -> rate=%i', async (conversions, expectedRate) => {
+      client.from.mockReturnValueOnce(mockQueryBuilder({ data: [] })); // tiers table empty -> built-in tiers
       client.from.mockReturnValueOnce(mockQueryBuilder({}));
       await repo.updateCommissionRate('a1', conversions);
-      const builder = client.from.mock.results[0].value;
+      const builder = client.from.mock.results[1].value;
       expect(builder.update).toHaveBeenCalledWith(
         expect.objectContaining({ commission_rate: expectedRate }),
       );
     });
+  });
+
+  it('updateCommissionRate uses tiers from the database and respects an override', async () => {
+    client.from.mockReturnValueOnce(mockQueryBuilder({ data: [{ id: 'a', name: 'A', min_conversions: 0, max_conversions: 1, rate: 10 }, { id: 'b', name: 'B', min_conversions: 2, max_conversions: null, rate: 50 }] }));
+    client.from.mockReturnValueOnce(mockQueryBuilder({}));
+    await repo.updateCommissionRate('a1', 3);
+    expect(client.from.mock.results[1].value.update).toHaveBeenCalledWith(expect.objectContaining({ commission_rate: 50 }));
+
+    client.from.mockReturnValueOnce(mockQueryBuilder({}));
+    await repo.updateCommissionRate('a1', 3, 22);
+    expect(client.from.mock.results[2].value.update).toHaveBeenCalledWith(expect.objectContaining({ commission_rate: 22 }));
   });
 
   describe('getReferrals / getCommissions / getPayouts', () => {

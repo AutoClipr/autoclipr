@@ -25,11 +25,27 @@ export const PAYOUT_METHOD_IDS = PAYOUT_METHODS.map((m) => m.id) as string[];
 /** Payout statuses that no longer hold money (the request was turned down). */
 const RELEASED_PAYOUT_STATUSES = new Set(['rejected', 'failed', 'cancelled']);
 
-export function rateForConversions(conversions: number): number {
-  for (let i = COMMISSION_TIERS.length - 1; i >= 0; i--) {
-    if (conversions >= COMMISSION_TIERS[i].min_conversions) return COMMISSION_TIERS[i].rate;
+export type CommissionTier = { id: string; name: string; min_conversions: number; max_conversions: number | null; rate: number };
+
+/**
+ * Rate for an affiliate with this many paid conversions. Tiers come from the
+ * affiliate_commission_tiers table; COMMISSION_TIERS is the fallback when it
+ * is missing or empty.
+ */
+export function rateForConversions(conversions: number, tiers: readonly CommissionTier[] = COMMISSION_TIERS): number {
+  const list = [...(tiers.length ? tiers : COMMISSION_TIERS)].sort((a, b) => a.min_conversions - b.min_conversions);
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (conversions >= list[i].min_conversions) return list[i].rate;
   }
-  return COMMISSION_TIERS[0].rate;
+  return list[0].rate;
+}
+
+/** The tier an affiliate with this many conversions sits in. */
+export function tierFor(conversions: number, tiers: readonly CommissionTier[]): CommissionTier | null {
+  const list = [...tiers].sort((a, b) => a.min_conversions - b.min_conversions);
+  let found: CommissionTier | null = list[0] ?? null;
+  for (const t of list) if (conversions >= t.min_conversions) found = t;
+  return found;
 }
 
 type CommissionLike = { amount_paise: number; status: string; created_at: string };

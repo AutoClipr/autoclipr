@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { AffiliatesService } from './affiliates.service';
 import { AffiliatesRepository } from './affiliates.repository';
+import { COMMISSION_TIERS } from './affiliate-program';
 
 function makeRepo(overrides: Partial<Record<string, jest.Mock>> = {}) {
   return {
@@ -17,6 +18,7 @@ function makeRepo(overrides: Partial<Record<string, jest.Mock>> = {}) {
     getPayouts: jest.fn().mockResolvedValue([]),
     createPayout: jest.fn(),
     getProfileEmail: jest.fn().mockResolvedValue(''),
+    getTiers: jest.fn().mockResolvedValue(COMMISSION_TIERS),
     ...overrides,
   } as unknown as AffiliatesRepository;
 }
@@ -216,7 +218,7 @@ describe('AffiliatesService', () => {
       await service.awardCommission('u2', 'creator', 'monthly', 'tx1');
 
       expect(repo.createCommission).toHaveBeenCalledWith('a1', 'r1', 59900, 30, 'creator', 'monthly', 'tx1');
-      expect(repo.updateCommissionRate).toHaveBeenCalledWith('a1', 6); // total_conversions + 1
+      expect(repo.updateCommissionRate).toHaveBeenCalledWith('a1', 6, null); // total_conversions + 1
     });
 
     it('uses the yearly price for yearly billing period', async () => {
@@ -238,7 +240,7 @@ describe('AffiliatesService', () => {
       });
       const service = new AffiliatesService(repo, makeEmail(), makeUsersRepo());
       await service.awardCommission('u2', 'creator', 'monthly', 'tx3');
-      expect(repo.updateCommissionRate).toHaveBeenCalledWith('a1', 1);
+      expect(repo.updateCommissionRate).toHaveBeenCalledWith('a1', 1, null);
     });
   });
 

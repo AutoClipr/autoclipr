@@ -1,7 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   COMMISSION_HOLD_DAYS,
-  COMMISSION_TIERS,
   MIN_PAYOUT_PAISE,
   PAYOUT_METHODS,
   affiliateBalances,
@@ -64,10 +63,11 @@ export class AffiliatesService {
     const affiliate = await this.repo.findByUserId(userId);
     if (!affiliate) throw new NotFoundException('No affiliate account found.');
 
-    const [referrals, commissions, payouts] = await Promise.all([
+    const [referrals, commissions, payouts, tiers] = await Promise.all([
       this.repo.getReferrals(affiliate.id),
       this.repo.getCommissions(affiliate.id),
       this.repo.getPayouts(affiliate.id),
+      this.repo.getTiers(),
     ]);
 
     const balances = affiliateBalances(commissions, payouts);
@@ -89,12 +89,17 @@ export class AffiliatesService {
         commission_rate: affiliate.commission_rate,
       },
       program: {
-        tiers: COMMISSION_TIERS,
+        tiers,
         min_payout_paise: MIN_PAYOUT_PAISE,
         commission_hold_days: COMMISSION_HOLD_DAYS,
         payout_methods: PAYOUT_METHODS,
       },
     };
+  }
+
+  /** Commission tiers currently in force. */
+  tiers() {
+    return this.repo.getTiers();
   }
 
   async trackSignup(refCode: string, newUserId: string): Promise<void> {
@@ -127,7 +132,7 @@ export class AffiliatesService {
     if (!amountPaise) return;
 
     const { affiliate } = referral;
-    const rate = affiliate.commission_rate;
+    const rate = affiliate.commission_rate_override ?? affiliate.commission_rate;
 
     await this.repo.createCommission(
       affiliate.id,
@@ -141,7 +146,7 @@ export class AffiliatesService {
 
     // Auto-upgrade commission rate based on total conversions
     const conversions = (affiliate.total_conversions ?? 0) + 1;
-    await this.repo.updateCommissionRate(affiliate.id, conversions);
+    await this.repo.updateCommissionRate(affiliate.id, conversions, affiliate.commission_rate_override ?? null);
 
     this.logger.log(
       `Commission awarded: affiliate=${affiliate.id} plan=${planId} paise=${Math.round((amountPaise * rate) / 100)}`,

@@ -88,6 +88,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   "coupons.manage": "Manage coupons",
   "campaigns.manage": "Manage campaigns",
   "affiliates.view": "View affiliates",
+  "affiliates.manage": "Manage affiliates and payouts",
   "notifications.send": "Send notifications",
   "operations.view": "System & errors",
   "audit.view": "View audit logs",

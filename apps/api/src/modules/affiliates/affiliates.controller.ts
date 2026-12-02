@@ -8,7 +8,6 @@ import { JwtAuthGuard, AuthUser } from '../../common/guards/jwt-auth.guard';
 import { AffiliatesService } from './affiliates.service';
 import {
   COMMISSION_HOLD_DAYS,
-  COMMISSION_TIERS,
   MIN_PAYOUT_PAISE,
   PAYOUT_METHODS,
   PAYOUT_METHOD_IDS,
@@ -71,9 +70,9 @@ export class AffiliatesController {
   /** Program rules (tiers, minimum payout, payout methods). Public so the apply page can show them. */
   @Public()
   @Get('program')
-  program() {
+  async program() {
     return ApiResponse.ok({
-      tiers: COMMISSION_TIERS,
+      tiers: await this.service.tiers(),
       min_payout_paise: MIN_PAYOUT_PAISE,
       commission_hold_days: COMMISSION_HOLD_DAYS,
       payout_methods: PAYOUT_METHODS,

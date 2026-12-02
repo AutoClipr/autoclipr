@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SupabaseAdminService } from '../../database/supabase-admin.service';
-import { rateForConversions } from './affiliate-program';
+import { COMMISSION_TIERS, CommissionTier, rateForConversions } from './affiliate-program';
 
 export interface Affiliate {
   id: string;
@@ -13,6 +13,7 @@ export interface Affiliate {
   total_conversions: number;
   total_earnings_paise: number;
   total_paid_paise: number;
+  commission_rate_override?: number | null;
   channel_url: string | null;
   email: string | null;
   applied_at: string;
@@ -189,8 +190,23 @@ export class AffiliatesRepository {
       .eq('status', 'signed_up');
   }
 
-  async updateCommissionRate(affiliateId: string, conversions: number): Promise<void> {
-    const rate = rateForConversions(conversions);
+  /** Commission tiers from the database; the built-in tiers if the table is missing or empty. */
+  async getTiers(): Promise<CommissionTier[]> {
+    try {
+      const { data, error } = await this.db
+        .from('affiliate_commission_tiers')
+        .select('id, name, min_conversions, max_conversions, rate')
+        .order('min_conversions', { ascending: true });
+      if (error || !data?.length) return COMMISSION_TIERS.map((t) => ({ ...t }));
+      return data as CommissionTier[];
+    } catch {
+      return COMMISSION_TIERS.map((t) => ({ ...t }));
+    }
+  }
+
+  /** Move the affiliate to the rate for their tier, unless an admin has set an override. */
+  async updateCommissionRate(affiliateId: string, conversions: number, override?: number | null): Promise<void> {
+    const rate = override ?? rateForConversions(conversions, await this.getTiers());
     await this.db
       .from('affiliates')
       .update({ commission_rate: rate, updated_at: new Date().toISOString() })
