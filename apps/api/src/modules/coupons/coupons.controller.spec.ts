@@ -21,6 +21,9 @@ describe('CouponsController', () => {
       setStatus: jest.fn().mockResolvedValue({ id: 'c1', status: 'paused' }),
       update: jest.fn().mockResolvedValue({ id: 'c1', value: 30 }),
       delete: jest.fn().mockResolvedValue({ deleted: true, id: 'c1' }),
+      logActivity: jest.fn().mockResolvedValue(undefined),
+      overview: jest.fn().mockResolvedValue({ rangeDays: 30 }),
+      details: jest.fn().mockResolvedValue({ coupon: { id: 'c1' } }),
     } as unknown as jest.Mocked<CouponsService>;
 
     const moduleRef = await Test.createTestingModule({
@@ -98,22 +101,35 @@ describe('CouponsController', () => {
   });
 
   it('edits a coupon', async () => {
-    await admin.update('c1', { value: 30 });
+    await admin.update(user, 'c1', { value: 30 });
+    expect(service.logActivity).toHaveBeenCalledWith({ id: 'u1', email: 'jane@example.com' }, 'c1', 'updated', null, { value: 30 });
 
     expect(service.update).toHaveBeenCalledWith('c1', { value: 30 });
   });
 
   it('deletes a coupon', async () => {
-    const result = await admin.remove('c1');
+    const result = await admin.remove(user, 'c1');
+    expect(service.logActivity).toHaveBeenCalledWith(expect.anything(), 'c1', 'deleted');
 
     expect(service.delete).toHaveBeenCalledWith('c1');
     expect(result.data).toEqual({ deleted: true, id: 'c1' });
   });
 
   it('changes a coupon status', async () => {
-    await admin.setStatus('c1', { status: 'paused' });
+    await admin.setStatus(user, 'c1', { status: 'paused' });
+    expect(service.logActivity).toHaveBeenCalledWith(expect.anything(), 'c1', 'status.paused');
 
     expect(service.setStatus).toHaveBeenCalledWith('c1', 'paused');
+  });
+
+  it('serves overview and details, and logs creation', async () => {
+    await admin.overview('90');
+    expect(service.overview).toHaveBeenCalledWith(90);
+    await admin.overview();
+    expect(service.overview).toHaveBeenLastCalledWith(30);
+    await expect(admin.details('c1')).resolves.toMatchObject({ data: { coupon: { id: 'c1' } } });
+    await admin.create(user, { code: 'X', type: 'percentage', value: 10 } as never);
+    expect(service.logActivity).toHaveBeenCalledWith(expect.anything(), 'c1', 'created', null, expect.objectContaining({ code: 'X' }));
   });
 
   it('requires authentication at the controller level', () => {
@@ -144,13 +160,14 @@ describe('CouponsController', () => {
   });
 
   it('activates a coupon', async () => {
-    await admin.activate('c1');
+    await admin.activate({ sub: 'u2' }, 'c1');
+    expect(service.logActivity).toHaveBeenCalledWith({ id: 'u2', email: null }, 'c1', 'status.active');
 
     expect(service.setStatus).toHaveBeenCalledWith('c1', 'active');
   });
 
   it('pauses a coupon', async () => {
-    await admin.pause('c1');
+    await admin.pause(user, 'c1');
 
     expect(service.setStatus).toHaveBeenCalledWith('c1', 'paused');
   });

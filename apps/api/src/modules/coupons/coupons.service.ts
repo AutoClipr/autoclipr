@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { DodoService } from '../billing/dodo.service';
 import { Coupon, CouponsRepository, CouponType } from './coupons.repository';
+import { DAY_MS, couponOverview, displayStatus } from './coupon-analytics';
 import {
   CouponRejectedError,
   MAX_DISCOUNT_PERCENTAGE,
@@ -267,6 +268,63 @@ export class CouponsService {
     }
 
     return out;
+  }
+
+  /** List-page analytics for the last N days (7, 30, 90 or 365). */
+  async overview(rangeDays: number) {
+    const range = [7, 30, 90, 365].includes(rangeDays) ? rangeDays : 30;
+    const now = Date.now();
+    const todayStart = Math.floor(now / DAY_MS) * DAY_MS;
+    const from = todayStart - (range - 1) * DAY_MS;
+    const prevFrom = from - range * DAY_MS;
+    const iso = (t: number) => new Date(t).toISOString();
+    const [coupons, rows, current, previous] = await Promise.all([
+      this.repo.list(),
+      this.repo.redemptionsSince(iso(prevFrom)),
+      this.repo.paidCheckoutCount(iso(from), iso(now + 1)),
+      this.repo.paidCheckoutCount(iso(prevFrom), iso(from)),
+    ]);
+    return couponOverview(coupons, rows, { current, previous }, range, now);
+  }
+
+  /** Detail page: every redemption with the customer, plus totals and activity. */
+  async details(id: string) {
+    const coupon = await this.repo.findById(id);
+    if (!coupon) throw new NotFoundException('Coupon not found');
+    const [rows, activity] = await Promise.all([this.repo.redemptionHistory(id), this.repo.activity(id).catch(() => [])]);
+    const people = await this.repo.people(rows.map((r) => r.user_id as string));
+    const redemptions = rows.map((r) => ({
+      id: r.id as string,
+      userId: (r.user_id as string | null) ?? null,
+      email: r.user_id ? people[r.user_id as string]?.email ?? null : null,
+      name: r.user_id ? people[r.user_id as string]?.full_name ?? null : null,
+      plan: (r.plan_id as string | null) ?? null,
+      originalPaise: Number(r.original_amount_paise ?? 0),
+      discountPaise: Number(r.discount_paise ?? 0),
+      finalPaise: Number(r.final_amount_paise ?? 0),
+      currency: (r.currency as string | null) ?? 'INR',
+      at: r.redeemed_at as string,
+    }));
+    return {
+      coupon: { ...coupon, display_status: displayStatus(coupon, Date.now()) },
+      totals: {
+        redemptions: redemptions.length,
+        uniqueCustomers: new Set(redemptions.map((r) => r.userId).filter(Boolean)).size,
+        discountPaise: redemptions.reduce((s, r) => s + r.discountPaise, 0),
+        revenuePaise: redemptions.reduce((s, r) => s + r.finalPaise, 0),
+      },
+      redemptions,
+      activity,
+    };
+  }
+
+  /** Best effort: an audit failure never undoes the action itself. */
+  async logActivity(actor: { id: string | null; email: string | null }, couponId: string, action: string, previous?: unknown, next?: unknown) {
+    try {
+      await this.repo.audit({ actor_id: actor.id, actor_email: actor.email, target_id: couponId, action: `coupon.${action}`, previous, next });
+    } catch (err) {
+      this.logger.warn(`Could not record coupon.${action} for ${couponId}: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   async getWithStats(id: string) {

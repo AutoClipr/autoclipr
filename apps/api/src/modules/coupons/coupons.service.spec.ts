@@ -51,6 +51,12 @@ describe('CouponsService', () => {
       listRedemptions: jest.fn().mockResolvedValue([]),
       getRedemptionSummary: jest.fn().mockResolvedValue({ redemptions: 0, discountPaise: 0 }),
       existingCodes: jest.fn().mockResolvedValue(new Set<string>()),
+      redemptionsSince: jest.fn().mockResolvedValue([]),
+      paidCheckoutCount: jest.fn().mockResolvedValue(0),
+      people: jest.fn().mockResolvedValue({}),
+      redemptionHistory: jest.fn().mockResolvedValue([]),
+      audit: jest.fn().mockResolvedValue(undefined),
+      activity: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<CouponsRepository>;
 
     dodo = {
@@ -740,6 +746,46 @@ describe('CouponsService', () => {
       repo.existingCodes.mockResolvedValue(new Set(['AC-222222']));
 
       await expect(service.generateCodes(2)).rejects.toThrow('Could not generate enough unique codes');
+    });
+  });
+
+  describe('admin analytics', () => {
+    it('builds the overview and clamps the range', async () => {
+      repo.list.mockResolvedValue([coupon()]);
+      repo.paidCheckoutCount.mockResolvedValueOnce(10).mockResolvedValueOnce(5);
+      await expect(service.overview(90)).resolves.toMatchObject({ rangeDays: 90, kpis: { activeCoupons: expect.any(Number) } });
+      await expect(service.overview(3)).resolves.toMatchObject({ rangeDays: 30 });
+    });
+
+    it('returns detail with customers, totals and activity', async () => {
+      repo.redemptionHistory.mockResolvedValue([
+        { id: 'r1', user_id: 'u1', plan_id: 'pro', discount_paise: 100, original_amount_paise: 500, final_amount_paise: 400, currency: 'INR', redeemed_at: 'd1' },
+        { id: 'r2', user_id: 'u1', plan_id: null, discount_paise: null, original_amount_paise: null, final_amount_paise: null, currency: null, redeemed_at: 'd2' },
+        { id: 'r3', user_id: null, plan_id: 'creator', discount_paise: 50, original_amount_paise: 100, final_amount_paise: 50, currency: 'INR', redeemed_at: 'd3' },
+      ] as never);
+      repo.people.mockResolvedValue({ u1: { email: 'a@b.c', full_name: 'Amy' } });
+      repo.activity.mockRejectedValue(new Error('no table'));
+      const d = await service.details('c1');
+      expect(d.totals).toEqual({ redemptions: 3, uniqueCustomers: 1, discountPaise: 150, revenuePaise: 450 });
+      expect(d.redemptions[0]).toMatchObject({ email: 'a@b.c', name: 'Amy', plan: 'pro', currency: 'INR' });
+      expect(d.redemptions[1]).toMatchObject({ plan: null, currency: 'INR', finalPaise: 0 });
+      expect(d.redemptions[2]).toMatchObject({ email: null, name: null });
+      expect(d.activity).toEqual([]);
+      expect(d.coupon.display_status).toBeDefined();
+    });
+
+    it('404s details for an unknown coupon', async () => {
+      repo.findById.mockResolvedValue(null);
+      await expect(service.details('nope')).rejects.toThrow('Coupon not found');
+    });
+
+    it('logs activity and swallows audit failures', async () => {
+      await service.logActivity({ id: 'u', email: 'e' }, 'c1', 'created', null, { a: 1 });
+      expect(repo.audit).toHaveBeenCalledWith({ actor_id: 'u', actor_email: 'e', target_id: 'c1', action: 'coupon.created', previous: null, next: { a: 1 } });
+      repo.audit.mockRejectedValueOnce(new Error('db'));
+      await expect(service.logActivity({ id: null, email: null }, 'c1', 'deleted')).resolves.toBeUndefined();
+      repo.audit.mockRejectedValueOnce('plain');
+      await expect(service.logActivity({ id: null, email: null }, 'c1', 'deleted')).resolves.toBeUndefined();
     });
   });
 });

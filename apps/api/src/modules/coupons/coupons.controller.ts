@@ -1,5 +1,5 @@
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ApiResponse } from '../../common/api-response';
@@ -87,6 +87,18 @@ export class AdminCouponsController {
     return ApiResponse.ok(await this.service.list());
   }
 
+  @Get('overview')
+  @ApiOperation({ summary: 'Coupon analytics for the list page', description: 'KPIs, daily redemptions, top coupons and plan mix for the last N days (7, 30, 90 or 365).' })
+  async overview(@Query('range') range?: string) {
+    return ApiResponse.ok(await this.service.overview(parseInt(range ?? '30', 10)));
+  }
+
+  @Get(':id/details')
+  @ApiOperation({ summary: 'Coupon detail page data', description: 'Every redemption with the customer, totals and the admin activity log.' })
+  async details(@Param('id') id: string) {
+    return ApiResponse.ok(await this.service.details(id));
+  }
+
 
   @Get(':id')
   @ApiOperation({
@@ -104,7 +116,9 @@ export class AdminCouponsController {
       'Percentage coupons are mirrored to a Dodo discount, since the payment provider is the only place a price reduction can be enforced. Creation fails if that mirror fails.',
   })
   async create(@CurrentUser() user: AuthUser, @Body() dto: CreateCouponDto) {
-    return ApiResponse.ok(await this.service.create(dto, user.sub));
+    const coupon = await this.service.create(dto, user.sub);
+    await this.service.logActivity({ id: user.sub, email: user.email ?? null }, coupon.id, 'created', null, dto);
+    return ApiResponse.ok(coupon);
   }
 
   @Patch(':id')
@@ -113,8 +127,10 @@ export class AdminCouponsController {
     description:
       'Code and type are immutable. Changing the value, expiry or usage cap of a percentage coupon updates the Dodo discount first, so a rejection there leaves nothing changed.',
   })
-  async update(@Param('id') id: string, @Body() dto: UpdateCouponDto) {
-    return ApiResponse.ok(await this.service.update(id, dto));
+  async update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateCouponDto) {
+    const coupon = await this.service.update(id, dto);
+    await this.service.logActivity({ id: user.sub, email: user.email ?? null }, id, 'updated', null, dto);
+    return ApiResponse.ok(coupon);
   }
 
   @Delete(':id')
@@ -123,8 +139,10 @@ export class AdminCouponsController {
     description:
       'Refused once the coupon has been redeemed, since redemptions cascade from it and deleting would erase the campaign history. Expire it instead.',
   })
-  async remove(@Param('id') id: string) {
-    return ApiResponse.ok(await this.service.delete(id));
+  async remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    const out = await this.service.delete(id);
+    await this.service.logActivity({ id: user.sub, email: user.email ?? null }, id, 'deleted');
+    return ApiResponse.ok(out);
   }
 
   @Patch(':id/status')
@@ -133,14 +151,18 @@ export class AdminCouponsController {
     description:
       'The kill switch: setting a coupon to paused stops redemptions immediately, with no deploy.',
   })
-  async setStatus(@Param('id') id: string, @Body() dto: UpdateCouponStatusDto) {
-    return ApiResponse.ok(await this.service.setStatus(id, dto.status));
+  async setStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateCouponStatusDto) {
+    const coupon = await this.service.setStatus(id, dto.status);
+    await this.service.logActivity({ id: user.sub, email: user.email ?? null }, id, `status.${dto.status}`);
+    return ApiResponse.ok(coupon);
   }
 
   @Post(':id/activate')
   @ApiOperation({ summary: 'Activate a coupon' })
-  async activate(@Param('id') id: string) {
-    return ApiResponse.ok(await this.service.setStatus(id, 'active'));
+  async activate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    const coupon = await this.service.setStatus(id, 'active');
+    await this.service.logActivity({ id: user.sub, email: user.email ?? null }, id, 'status.active');
+    return ApiResponse.ok(coupon);
   }
 
   @Post(':id/pause')
@@ -148,8 +170,10 @@ export class AdminCouponsController {
     summary: 'Pause a coupon',
     description: 'The kill switch — redemptions stop immediately, with no deploy.',
   })
-  async pause(@Param('id') id: string) {
-    return ApiResponse.ok(await this.service.setStatus(id, 'paused'));
+  async pause(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    const coupon = await this.service.setStatus(id, 'paused');
+    await this.service.logActivity({ id: user.sub, email: user.email ?? null }, id, 'status.paused');
+    return ApiResponse.ok(coupon);
   }
 
   @Get(':id/redemptions')

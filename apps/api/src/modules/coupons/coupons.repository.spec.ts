@@ -301,4 +301,40 @@ describe('CouponsRepository', () => {
       await expect(repo.getRedemptionSummary('c1')).rejects.toThrow('bad');
     });
   });
+
+  describe('admin analytics queries', () => {
+    it('maps redemptions since a date', async () => {
+      client.from.mockReturnValue(mockQueryBuilder({ data: [{ coupon_id: 'c', user_id: null, plan_id: null, discount_paise: '10', original_amount_paise: null, final_amount_paise: 5, redeemed_at: 't' }], error: null }));
+      await expect(repo.redemptionsSince('2026-01-01')).resolves.toEqual([{ couponId: 'c', userId: null, planId: null, discountPaise: 10, originalPaise: 0, finalPaise: 5, at: 't' }]);
+      client.from.mockReturnValue(mockQueryBuilder({ data: null, error: null }));
+      await expect(repo.redemptionsSince('x')).resolves.toEqual([]);
+      client.from.mockReturnValue(mockQueryBuilder({ data: null, error: { message: 'boom' } }));
+      await expect(repo.redemptionsSince('x')).rejects.toThrow('boom');
+    });
+
+    it('counts paid checkouts', async () => {
+      client.from.mockReturnValue(mockQueryBuilder({ data: null, error: null, count: 7 } as never));
+      await expect(repo.paidCheckoutCount('a', 'b')).resolves.toBe(7);
+      client.from.mockReturnValue(mockQueryBuilder({ data: null, error: null } as never));
+      await expect(repo.paidCheckoutCount('a', 'b')).resolves.toBe(0);
+      client.from.mockReturnValue(mockQueryBuilder({ data: null, error: { message: 'boom' } }));
+      await expect(repo.paidCheckoutCount('a', 'b')).rejects.toThrow('boom');
+    });
+
+    it('loads people, history, audit and activity', async () => {
+      await expect(repo.people([])).resolves.toEqual({});
+      client.from.mockReturnValue(mockQueryBuilder({ data: [{ id: 'u', email: null, full_name: 'N' }], error: null }));
+      await expect(repo.people(['u', 'u'])).resolves.toEqual({ u: { email: null, full_name: 'N' } });
+      client.from.mockReturnValue(mockQueryBuilder({ data: null, error: null }));
+      await expect(repo.people(['u'])).resolves.toEqual({});
+      await expect(repo.redemptionHistory('c')).resolves.toEqual([]);
+      await expect(repo.activity('c')).resolves.toEqual([]);
+      await expect(repo.audit({ actor_id: null, actor_email: null, target_id: 'c', action: 'coupon.x' })).resolves.toBeUndefined();
+      client.from.mockReturnValue(mockQueryBuilder({ data: null, error: { message: 'bad' } }));
+      await expect(repo.people(['u'])).rejects.toThrow('bad');
+      await expect(repo.redemptionHistory('c')).rejects.toThrow('bad');
+      await expect(repo.activity('c')).rejects.toThrow('bad');
+      await expect(repo.audit({ actor_id: null, actor_email: null, target_id: 'c', action: 'coupon.x', previous: 1, next: 2 })).rejects.toThrow('bad');
+    });
+  });
 });

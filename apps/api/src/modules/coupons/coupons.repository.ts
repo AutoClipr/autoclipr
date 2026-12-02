@@ -216,4 +216,79 @@ export class CouponsRepository {
       ),
     };
   }
+
+  /** Redemptions since `since` (all coupons), newest first. */
+  async redemptionsSince(since: string) {
+    const { data, error } = await this.db
+      .from('coupon_redemptions')
+      .select('coupon_id, user_id, plan_id, discount_paise, original_amount_paise, final_amount_paise, redeemed_at')
+      .gte('redeemed_at', since)
+      .order('redeemed_at', { ascending: false })
+      .limit(100000);
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((r) => ({
+      couponId: r.coupon_id as string,
+      userId: (r.user_id as string | null) ?? null,
+      planId: (r.plan_id as string | null) ?? null,
+      discountPaise: Number(r.discount_paise ?? 0),
+      originalPaise: Number(r.original_amount_paise ?? 0),
+      finalPaise: Number(r.final_amount_paise ?? 0),
+      at: r.redeemed_at as string,
+    }));
+  }
+
+  /** Paid billing transactions in [from, to). */
+  async paidCheckoutCount(from: string, to: string): Promise<number> {
+    const { count, error } = await this.db
+      .from('billing_transactions')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'paid')
+      .gte('payment_date', from)
+      .lt('payment_date', to);
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  }
+
+  /** Name and email for the given users. */
+  async people(ids: string[]): Promise<Record<string, { email: string | null; full_name: string | null }>> {
+    const out: Record<string, { email: string | null; full_name: string | null }> = {};
+    const unique = [...new Set(ids.filter(Boolean))];
+    for (let i = 0; i < unique.length; i += 500) {
+      const { data, error } = await this.db.from('profiles').select('id, email, full_name').in('id', unique.slice(i, i + 500));
+      if (error) throw new Error(error.message);
+      for (const p of data ?? []) out[p.id as string] = { email: (p.email as string | null) ?? null, full_name: (p.full_name as string | null) ?? null };
+    }
+    return out;
+  }
+
+  /** Every redemption of one coupon with amounts, newest first. */
+  async redemptionHistory(couponId: string, limit = 5000) {
+    const { data, error } = await this.db
+      .from('coupon_redemptions')
+      .select('id, user_id, plan_id, discount_paise, original_amount_paise, final_amount_paise, currency, redeemed_at')
+      .eq('coupon_id', couponId)
+      .order('redeemed_at', { ascending: false })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  }
+
+  /** Record an admin action on a coupon in the shared admin audit log. */
+  async audit(entry: { actor_id: string | null; actor_email: string | null; target_id: string; action: string; previous?: unknown; next?: unknown }) {
+    const { error } = await this.db.from('admin_audit_log').insert({ ...entry, previous: entry.previous ?? null, next: entry.next ?? null });
+    if (error) throw new Error(error.message);
+  }
+
+  /** Admin actions recorded for one coupon, newest first. */
+  async activity(couponId: string) {
+    const { data, error } = await this.db
+      .from('admin_audit_log')
+      .select('action, actor_email, previous, next, created_at')
+      .eq('target_id', couponId)
+      .like('action', 'coupon.%')
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  }
 }
