@@ -38,7 +38,9 @@ export class AffiliatesAdminRepository {
   async affiliates(): Promise<AffiliateRow[]> {
     const rows = await this.all<Omit<AffiliateRow, 'full_name' | 'avatar_url'>>((f, t) =>
       this.db.from('affiliates')
-        .select('id, user_id, ref_code, status, commission_rate, commission_rate_override, email, channel_url, applied_at, approved_at')
+        // '*' rather than a column list, so the page still loads before
+        // migration 045 adds commission_rate_override (it then reads as null).
+        .select('*')
         .order('applied_at', { ascending: false }).range(f, t));
     const people = await this.people(rows.map((r) => r.user_id).filter((x): x is string => !!x));
     return rows.map((r) => ({

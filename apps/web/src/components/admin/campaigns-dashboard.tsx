@@ -230,7 +230,7 @@ export function CampaignsDashboard() {
 
       {/* Management */}
       <Panel title="All Campaigns" subtitle="Manage scheduled, completed, and recurring email campaigns.">
-        <div role="tablist" aria-label="Campaign status" className="-mx-1 mb-3 flex gap-1 overflow-x-auto border-b border-[#263449] px-1">
+        <div role="tablist" aria-label="Campaign status" className="-mx-1 mb-3 flex gap-1 overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-[#263449] px-1">
           {TABS.map(([k, l]) => {
             const n = k === "all" ? allCount : counts[k] ?? 0;
             if (k !== "all" && !["scheduled", "running", "completed", "skipped", "failed"].includes(k) && !n) return null;

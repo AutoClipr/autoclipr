@@ -175,7 +175,7 @@ export function AffiliatesDashboard() {
       </div>
 
       {/* Tabs */}
-      <div role="tablist" aria-label="Affiliate sections" className="flex gap-1 overflow-x-auto border-b border-[#253247]">
+      <div role="tablist" aria-label="Affiliate sections" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-[#253247]">
         {tabs.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
             className={cn("-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors", tab === t.id ? "border-[#54D045] text-[#F3F6FA]" : "border-transparent text-[#94A3B8] hover:text-[#F3F6FA]")}>

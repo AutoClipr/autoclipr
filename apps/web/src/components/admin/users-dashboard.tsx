@@ -217,9 +217,11 @@ const PAGE_SIZE = 8;
 
 /** All users, newest first: server-side pages of 8 and search across every account. */
 function UserDirectory({ fallback }: { fallback: UserRow[] }) {
+  const params = useSearchParams();
   const [page, setPage] = useState(1);
-  const [q, setQ] = useState("");
-  const [query, setQuery] = useState("");
+  // ?q= pre-fills the search (used by links from other admin pages).
+  const [q, setQ] = useState(() => params.get("q") ?? "");
+  const [query, setQuery] = useState(() => (params.get("q") ?? "").trim());
   const [data, setData] = useState<UserPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
