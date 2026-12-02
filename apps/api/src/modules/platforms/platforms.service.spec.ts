@@ -1135,7 +1135,7 @@ describe('PlatformsService', () => {
       const redirect = await service.handleFacebookCallback('code', state(service));
       expect(redirect).toBe('https://app.example.com/setup/platforms?from=oauth&platform=facebook&status=success');
       expect(repo.saveOAuthTokens).toHaveBeenCalledWith('u1', 'facebook', {
-        account_name: 'My Page', account_id: 'p1', avatar_url: 'pic', access_token: 'page-tok', refresh_token: null, token_expires_at: null,
+        account_name: 'My Page', account_id: 'p1', avatar_url: 'https://graph.facebook.com/v21.0/p1/picture?type=square&width=96&height=96', access_token: 'page-tok', refresh_token: null, token_expires_at: null,
       });
       expect(String(fetchMock.mock.calls[2][0])).toContain('access_token=long');
     });
@@ -1188,6 +1188,12 @@ describe('PlatformsService', () => {
       expect(del.url).toMatch(/^https:\/\/app\.example\.com\/data-deletion\?code=DEL-/);
       expect(service.getDataDeletionStatus(del.confirmation_code).valid).toBe(true);
       await expect(service.handleFacebookDeauthorize(signed({ algorithm: 'HMAC-SHA256', user_id: 'x' }, 'meta-app-secret'))).rejects.toThrow(BadRequestException);
+    });
+
+    it('list gives Facebook the permanent Page picture URL', async () => {
+      repo.listByUser.mockResolvedValue([{ platform: 'facebook', auth_status: 'authorized', has_tokens: true, account_id: 'p9', metadata: {} }] as never);
+      const [row] = await makeService(FB).list('u1');
+      expect(row.avatar_url).toBe('https://graph.facebook.com/v21.0/p9/picture?type=square&width=96&height=96');
     });
 
     it('connect returns the Facebook OAuth URL when configured', async () => {

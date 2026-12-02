@@ -27,6 +27,9 @@ const AVATAR_RETRY_MS = 60 * 60 * 1000;
 
 /** Graph API version for Facebook Login and Pages publishing. */
 export const FACEBOOK_GRAPH = 'https://graph.facebook.com/v21.0';
+/** Permanent public picture URL for a Facebook Page (redirects to the current image). */
+export const facebookPagePicture = (pageId: string) => `${FACEBOOK_GRAPH}/${encodeURIComponent(pageId)}/picture?type=square&width=96&height=96`;
+
 /** What publishing Reels to a Page needs. */
 const FACEBOOK_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management'];
 
@@ -63,8 +66,10 @@ export class PlatformsService {
    */
   private async avatarFor(
     userId: string,
-    row: { platform: PlatformId; auth_status: string; has_tokens: boolean; token_expires_at?: string | null; metadata: Record<string, unknown> },
+    row: { platform: PlatformId; auth_status: string; has_tokens: boolean; token_expires_at?: string | null; metadata: Record<string, unknown>; account_id?: string | null },
   ): Promise<string | null> {
+    // A Page's picture has a permanent public URL; the CDN link from the API expires.
+    if (row.platform === 'facebook' && row.account_id) return facebookPagePicture(row.account_id);
     const meta = row.metadata ?? {};
     const stored = typeof meta.avatar_url === 'string' ? meta.avatar_url : null;
     const fetchedAt = typeof meta.avatar_fetched_at === 'string' ? Date.parse(meta.avatar_fetched_at) : NaN;
@@ -329,7 +334,7 @@ export class PlatformsService {
     if (llRes.ok) userToken = ((await llRes.json()) as { access_token?: string }).access_token ?? userToken;
 
     const pagesRes = await fetchWithTimeout(`${FACEBOOK_GRAPH}/me/accounts?${new URLSearchParams({
-      fields: 'id,name,access_token,tasks,picture{url}', limit: '100', access_token: userToken,
+      fields: 'id,name,access_token,tasks', limit: '100', access_token: userToken,
     })}`);
     if (!pagesRes.ok) throw new BadRequestException(`Could not list Facebook Pages: ${(await pagesRes.text()).slice(0, 200)}`);
     const pages = ((await pagesRes.json()) as {
@@ -352,7 +357,7 @@ export class PlatformsService {
     await this.platformsRepo.saveOAuthTokens(userId, 'facebook', {
       account_name: page.name,
       account_id: page.id,
-      avatar_url: page.picture?.data?.url ?? null,
+      avatar_url: facebookPagePicture(page.id),
       access_token: page.access_token!,
       refresh_token: null,
       token_expires_at: null,
