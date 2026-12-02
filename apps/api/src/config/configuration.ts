@@ -42,6 +42,10 @@ export default () => ({
     // Resend's free tier allows 100/day; exceeding it does not queue, it
     // simply stops delivering. One wave therefore spreads across Fri-Mon.
     dailyCap: parseInt(process.env.CAMPAIGN_DAILY_CAP ?? '100', 10),
+    // Sender for admin-created campaigns. On unless explicitly turned off, so a
+    // scheduled campaign goes out; set CAMPAIGN_SENDER_ENABLED=false on any
+    // process (e.g. a local API pointed at production data) that must not send.
+    senderEnabled: process.env.CAMPAIGN_SENDER_ENABLED !== 'false',
   },
   youtube: {
     // YouTube Data API v3 key used by the daily Top Creators refresh.

@@ -3,6 +3,9 @@ import { EmailModule } from '@autoclipr/emails';
 import { CouponsModule } from '../coupons/coupons.module';
 import { CampaignsRepository } from './campaigns.repository';
 import { CampaignsService } from './campaigns.service';
+import { CustomCampaignsController } from './custom-campaigns.controller';
+import { CustomCampaignsRepository } from './custom-campaigns.repository';
+import { CustomCampaignsService } from './custom-campaigns.service';
 import {
   AdminCampaignsController,
   CampaignClickController,
@@ -13,8 +16,8 @@ import {
   // forwardRef: billing calls back into campaigns to attribute a redemption,
   // and campaigns reaches coupons which reaches billing.
   imports: [EmailModule, forwardRef(() => CouponsModule)],
-  providers: [CampaignsRepository, CampaignsService],
-  controllers: [AdminCampaignsController, CampaignClickController, EmailWebhookController],
+  providers: [CampaignsRepository, CampaignsService, CustomCampaignsRepository, CustomCampaignsService],
+  controllers: [CustomCampaignsController, AdminCampaignsController, CampaignClickController, EmailWebhookController],
   exports: [CampaignsService],
 })
 export class CampaignsModule {}

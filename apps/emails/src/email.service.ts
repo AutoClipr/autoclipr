@@ -22,6 +22,7 @@ import { passwordResetTemplate } from './templates/password-reset';
 import { affiliateApplicationTemplate, affiliateInquiryTemplate } from './templates/affiliate-application';
 import { videoRetentionWarningTemplate, type VideoRetentionWarningVars } from './templates/video-retention-warning';
 import { weekendOfferTemplate, type WeekendOfferVars } from './templates/weekend-offer';
+import { campaignTemplate, type CampaignVars } from './templates/campaign';
 import {
   subscriptionCancelledTemplate,
   subscriptionEndedTemplate,
@@ -243,6 +244,43 @@ export class EmailService {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.error(`Failed to send weekend offer to ${to}: ${msg}`);
+      return false;
+    }
+  }
+
+  /** Render the weekend offer for an admin preview (nothing is sent). */
+  renderWeekendOffer(vars: Omit<WeekendOfferVars, 'appUrl' | 'supportEmail'>): { subject: string; html: string; text: string } {
+    return weekendOfferTemplate({
+      ...vars,
+      userName: this.firstName(vars.userName),
+      appUrl: this.config.appUrl,
+      supportEmail: this.config.supportEmail,
+      upgradeUrl: vars.upgradeUrl || `${this.config.appUrl}/pricing`,
+    });
+  }
+
+  /** Render an admin campaign email (used for previews and for sending). */
+  renderCampaign(vars: Omit<CampaignVars, 'appUrl' | 'supportEmail'>): { subject: string; html: string; text: string } {
+    return campaignTemplate({
+      ...vars,
+      userName: vars.userName === 'there' ? 'there' : this.firstName(vars.userName),
+      appUrl: this.config.appUrl,
+      supportEmail: this.config.supportEmail,
+    });
+  }
+
+  /**
+   * Send an admin campaign email. Reports success like sendWeekendOffer, so a
+   * recipient is only stamped as sent once the email is genuinely out.
+   */
+  async sendCampaign(to: string, vars: Omit<CampaignVars, 'appUrl' | 'supportEmail'>): Promise<boolean> {
+    const { subject, html, text } = this.renderCampaign(vars);
+    try {
+      await this.dispatch({ to, subject, html, text, from: this.fromField() });
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Failed to send campaign email to ${to}: ${msg}`);
       return false;
     }
   }
