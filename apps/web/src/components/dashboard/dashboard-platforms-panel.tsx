@@ -137,7 +137,7 @@ export function DashboardPlatformsPanel({
       const next = [...rows.filter((p) => p.platform !== platformId), res.data];
       syncRows(next);
 
-      if (platformId === "youtube" && res.data.oauth_url) {
+      if (res.data.oauth_url) {
         window.location.href = res.data.oauth_url;
         return;
       }

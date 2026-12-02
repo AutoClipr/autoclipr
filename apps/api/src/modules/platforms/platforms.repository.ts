@@ -199,4 +199,17 @@ export class PlatformsRepository {
     if (error) throw new Error(error.message);
     return data?.length ?? 0;
   }
+
+  /** Delete Facebook connections made by this app-scoped Facebook user id. */
+  async deleteFacebookByUser(fbUserId: string): Promise<number> {
+    const { data, error } = await this.supabase
+      .getClient()
+      .from('platform_connections')
+      .delete()
+      .eq('platform', 'facebook')
+      .eq('metadata->>fb_user_id', fbUserId)
+      .select('id');
+    if (error) throw new Error(error.message);
+    return data?.length ?? 0;
+  }
 }

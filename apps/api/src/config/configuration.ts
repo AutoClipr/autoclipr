@@ -28,6 +28,13 @@ export default () => ({
   metaAppId: process.env.META_APP_ID ?? '',
   metaAppSecret: process.env.META_APP_SECRET ?? '',
   metaRedirectUri: process.env.META_REDIRECT_URI ?? '',
+  // Facebook Login (Pages) is a separate Meta app id from Instagram Login.
+  facebookAppId: process.env.FACEBOOK_APP_ID ?? '',
+  facebookAppSecret: process.env.FACEBOOK_APP_SECRET ?? '',
+  facebookRedirectUri: process.env.FACEBOOK_REDIRECT_URI ?? '',
+  // Facebook Login for Business: the saved configuration's ID. When set, it
+  // replaces the scope list in the login URL.
+  facebookConfigId: process.env.FACEBOOK_LOGIN_CONFIG_ID ?? '',
   jwtSecret: process.env.JWT_SECRET ?? process.env.SUPABASE_JWT_SECRET ?? '',
   campaigns: {
     // Off by default: this emails real customers in bulk. Preview it first,

@@ -9,6 +9,7 @@ import { DatabaseService } from '../database/database.service';
 import { TempFilesService } from '../pipeline/temp-files.service';
 import { YoutubePublisherService } from './youtube-publisher.service';
 import { InstagramPublisherService } from './instagram-publisher.service';
+import { FacebookPublisherService } from './facebook-publisher.service';
 
 type PlatformId = 'youtube' | 'instagram' | 'facebook' | 'tiktok';
 
@@ -52,6 +53,7 @@ export class PublishService {
     private readonly temp: TempFilesService,
     private readonly youtube: YoutubePublisherService,
     private readonly instagram: InstagramPublisherService,
+    private readonly facebook: FacebookPublisherService,
     private readonly config: ConfigService,
     private readonly monitoring: MonitoringService,
   ) {
@@ -253,9 +255,16 @@ export class PublishService {
         });
       }
       case 'facebook':
-        throw new Error(
-          'Facebook posting requires Meta OAuth (coming soon). Download the clip and post manually for now.',
-        );
+        if (conn.auth_status !== 'authorized' || !conn.access_token || !conn.account_id) {
+          throw new Error('Facebook Page not authorized. Go to Settings → Platforms and reconnect Facebook.');
+        }
+        return this.facebook.uploadReel({
+          pageToken: conn.access_token as string,
+          pageId: conn.account_id as string,
+          // Facebook Reels have no title: the description is the post text.
+          description: opts.caption ?? opts.title,
+          localClipPath: opts.localClipPath,
+        });
       case 'tiktok':
         throw new Error('TikTok posting is not available yet.');
       default:

@@ -1102,4 +1102,102 @@ describe('PlatformsService', () => {
       expect(makeService({ ...FULL_CONFIG, metaAppSecret: undefined }).getDataDeletionStatus('DEL-abc-0000000000000000').valid).toBe(false);
     });
   });
+
+  describe('Facebook (Pages) OAuth', () => {
+    const FB = { ...FULL_CONFIG, facebookAppId: 'fb-app', facebookAppSecret: 'fb-secret' };
+    const state = (service: PlatformsService, platform = 'facebook') =>
+      (service as never as { createOAuthState: (u: string, p: string) => string })['createOAuthState']('u1', platform);
+    const ok = (body: unknown) => ({ ok: true, json: async () => body, text: async () => JSON.stringify(body) });
+
+    it('builds the Facebook Login URL with Page publishing scopes', () => {
+      const { url } = makeService(FB).getFacebookOAuthUrl('u1');
+      const u = new URL(url);
+      expect(u.origin + u.pathname).toBe('https://www.facebook.com/v21.0/dialog/oauth');
+      expect(u.searchParams.get('client_id')).toBe('fb-app');
+      expect(u.searchParams.get('redirect_uri')).toBe('https://api.example.com/api/v1/platforms/facebook/callback');
+      expect(u.searchParams.get('scope')).toContain('pages_manage_posts');
+      expect(() => makeService().getFacebookOAuthUrl('u1')).toThrow(BadRequestException);
+      const withConfig = new URL(makeService({ ...FB, facebookConfigId: 'cfg1' }).getFacebookOAuthUrl('u1').url);
+      expect(withConfig.searchParams.get('config_id')).toBe('cfg1');
+      expect(withConfig.searchParams.get('scope')).toBeNull();
+    });
+
+    it('stores the first publishable Page and its token', async () => {
+      const service = makeService(FB);
+      fetchMock
+        .mockResolvedValueOnce(ok({ access_token: 'short' }))
+        .mockResolvedValueOnce(ok({ access_token: 'long' }))
+        .mockResolvedValueOnce(ok({ data: [
+          { id: 'p0', name: 'Read only', access_token: 't0', tasks: ['ANALYZE'] },
+          { id: 'p1', name: 'My Page', access_token: 'page-tok', tasks: ['CREATE_CONTENT'], picture: { data: { url: 'pic' } } },
+        ] }));
+      usersRepo.getById.mockResolvedValue({ email: 'a@b.com', full_name: 'A', email_notifications_enabled: true } as never);
+      const redirect = await service.handleFacebookCallback('code', state(service));
+      expect(redirect).toBe('https://app.example.com/setup/platforms?from=oauth&platform=facebook&status=success');
+      expect(repo.saveOAuthTokens).toHaveBeenCalledWith('u1', 'facebook', {
+        account_name: 'My Page', account_id: 'p1', avatar_url: 'pic', access_token: 'page-tok', refresh_token: null, token_expires_at: null,
+      });
+      expect(String(fetchMock.mock.calls[2][0])).toContain('access_token=long');
+    });
+
+    it('falls back to the short token and reports when there is no Page', async () => {
+      const service = makeService(FB);
+      fetchMock
+        .mockResolvedValueOnce(ok({ access_token: 'short' }))
+        .mockResolvedValueOnce({ ok: false, json: async () => ({}) })
+        .mockResolvedValueOnce(ok({ data: [] }));
+      expect(await service.handleFacebookCallback('code', state(service))).toContain('status=error&reason=no_page');
+      expect(String(fetchMock.mock.calls[2][0])).toContain('access_token=short');
+      expect(repo.saveOAuthTokens).not.toHaveBeenCalled();
+    });
+
+    it('rejects bad state, failed exchanges and unlistable Pages', async () => {
+      const service = makeService(FB);
+      await expect(service.handleFacebookCallback('code', state(service, 'instagram'))).rejects.toThrow(BadRequestException);
+      fetchMock.mockResolvedValueOnce({ ok: false, text: async () => 'bad code' });
+      await expect(service.handleFacebookCallback('code', state(service))).rejects.toThrow('Facebook code exchange failed');
+      fetchMock.mockResolvedValueOnce(ok({}));
+      await expect(service.handleFacebookCallback('code', state(service))).rejects.toThrow('did not return');
+      fetchMock.mockResolvedValueOnce(ok({ access_token: 's' })).mockResolvedValueOnce(ok({})).mockResolvedValueOnce({ ok: false, text: async () => 'nope' });
+      await expect(service.handleFacebookCallback('code', state(service))).rejects.toThrow('Could not list Facebook Pages');
+    });
+
+    const signed = (payload: object, secret = 'fb-secret') => {
+      const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+      return `${crypto.createHmac('sha256', secret).update(body).digest('base64url')}.${body}`;
+    };
+
+    it('stores the Facebook user id for deauthorize and data deletion', async () => {
+      const service = makeService(FB);
+      fetchMock
+        .mockResolvedValueOnce(ok({ access_token: 'short' }))
+        .mockResolvedValueOnce(ok({ access_token: 'long' }))
+        .mockResolvedValueOnce(ok({ data: [{ id: 'p1', name: 'P', access_token: 't' }] }))
+        .mockResolvedValueOnce(ok({ id: 'fbu1' }));
+      usersRepo.getById.mockResolvedValue(null as never);
+      await service.handleFacebookCallback('code', state(service));
+      expect(repo.mergeMetadata).toHaveBeenCalledWith('u1', 'facebook', {}, { fb_user_id: 'fbu1' });
+    });
+
+    it('deauthorize and data deletion verify with the Facebook app secret', async () => {
+      (repo as unknown as { deleteFacebookByUser: jest.Mock }).deleteFacebookByUser = jest.fn().mockResolvedValue(1);
+      const service = makeService(FB);
+      const req = signed({ algorithm: 'HMAC-SHA256', user_id: 'fbu1' });
+      expect(await service.handleFacebookDeauthorize(req)).toEqual({ removed: 1 });
+      const del = await service.handleFacebookDataDeletion(req);
+      expect(del.url).toMatch(/^https:\/\/app\.example\.com\/data-deletion\?code=DEL-/);
+      expect(service.getDataDeletionStatus(del.confirmation_code).valid).toBe(true);
+      await expect(service.handleFacebookDeauthorize(signed({ algorithm: 'HMAC-SHA256', user_id: 'x' }, 'meta-app-secret'))).rejects.toThrow(BadRequestException);
+    });
+
+    it('connect returns the Facebook OAuth URL when configured', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'business', email: 'a@b.com' } as never);
+      usersRepo.upsertFromAuth.mockResolvedValue(undefined as never);
+      repo.getByPlatform.mockResolvedValue(null as never);
+      repo.upsert.mockResolvedValue({ platform: 'facebook', auth_status: 'connected', has_tokens: false, account_name: 'Facebook' } as never);
+      const r = await makeService(FB).connect('u1', { platform: 'facebook' } as never);
+      expect(r.oauth_available).toBe(true);
+      expect(r.oauth_url).toContain('facebook.com/v21.0/dialog/oauth');
+    });
+  });
 });

@@ -95,6 +95,47 @@ export class PlatformsController {
     }
   }
 
+  @Get('facebook/oauth-url')
+  async facebookOAuthUrl(@CurrentUser() user: AuthUser) {
+    return ApiResponse.ok(this.platformsService.getFacebookOAuthUrl(user.sub));
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Get('facebook/callback')
+  async facebookCallback(
+    @Query('code') code: string,
+    @Query('state') state: string,
+    @Query('error') error: string | undefined,
+    @Res() res: Response,
+  ) {
+    const fail = `${this.webAppUrl()}/setup/platforms?from=oauth&platform=facebook&status=error`;
+    if (error || !code || !state) return res.redirect(fail);
+    try {
+      return res.redirect(await this.platformsService.handleFacebookCallback(code, state));
+    } catch {
+      return res.redirect(fail);
+    }
+  }
+
+  /** Meta calls this when someone removes the app in their Facebook settings. */
+  @Public()
+  @SkipThrottle()
+  @Post('facebook/deauthorize')
+  @HttpCode(200)
+  async facebookDeauthorize(@Body('signed_request') signedRequest: string) {
+    return ApiResponse.ok(await this.platformsService.handleFacebookDeauthorize(signedRequest));
+  }
+
+  /** Meta's data deletion request for Facebook Login. Meta expects the bare JSON. */
+  @Public()
+  @SkipThrottle()
+  @Post('facebook/data-deletion')
+  @HttpCode(200)
+  facebookDataDeletion(@Body('signed_request') signedRequest: string) {
+    return this.platformsService.handleFacebookDataDeletion(signedRequest);
+  }
+
   /** Meta calls this when a user removes the app from their Instagram account. */
   @Public()
   @Post('instagram/deauthorize')

@@ -137,7 +137,7 @@ const platforms: Platform[] = [
     description: "Publish directly to Facebook Reels",
     icon: <FacebookIcon />,
     available: true,
-    oauth: false,
+    oauth: true,
   },
   {
     id: "tiktok",
@@ -255,6 +255,10 @@ export function PlatformConnectionSetup({
       refresh();
     } else if (oauthStatus === "error") {
       if (platform) setFailed(platform);
+      if (platform === "facebook" && searchParams.get("reason") === "no_page") {
+        setNotice({ tone: "error", text: "Facebook connected, but no Page was shared. Reels publish to a Facebook Page: create one (or ask for admin access), then reconnect and select it." });
+        return;
+      }
       setNotice({
         tone: "error",
         text: `${name} authorization didn't complete. Please try again — use a business or creator account if it keeps failing.`,
@@ -282,7 +286,7 @@ export function PlatformConnectionSetup({
         setConnectedPlatforms([...connected.filter((p) => p !== target.id), target.id]);
         setPlatformRows((prev) => [...prev.filter((p) => p.platform !== target.id), res.data!]);
 
-        if ((target.id === "youtube" || target.id === "instagram") && res.data.oauth_url) {
+        if ((target.id === "youtube" || target.id === "instagram" || target.id === "facebook") && res.data.oauth_url) {
           try {
             if (embedded) sessionStorage.setItem(OAUTH_RETURN_KEY, "/social-accounts");
             else sessionStorage.removeItem(OAUTH_RETURN_KEY);

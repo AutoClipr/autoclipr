@@ -449,4 +449,19 @@ describe('PlatformsRepository', () => {
       await expect(repo.deleteByAccount('instagram', 'x')).rejects.toThrow('boom');
     });
   });
+
+  describe('deleteFacebookByUser', () => {
+    it('deletes Facebook rows by the stored Facebook user id', async () => {
+      setup({ data: [{ id: '1' }], error: null });
+      await expect(repo.deleteFacebookByUser('fbu1')).resolves.toBe(1);
+      expect(builder.eq).toHaveBeenCalledWith('platform', 'facebook');
+      expect(builder.eq).toHaveBeenCalledWith('metadata->>fb_user_id', 'fbu1');
+    });
+    it('returns 0 for null data and throws on error', async () => {
+      setup({ data: null, error: null });
+      await expect(repo.deleteFacebookByUser('x')).resolves.toBe(0);
+      setup({ data: null, error: { message: 'boom' } });
+      await expect(repo.deleteFacebookByUser('x')).rejects.toThrow('boom');
+    });
+  });
 });

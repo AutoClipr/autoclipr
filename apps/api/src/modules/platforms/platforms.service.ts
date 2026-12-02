@@ -25,6 +25,11 @@ const AVATAR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /** Don't hit the platform on every listing when a fetch keeps failing. */
 const AVATAR_RETRY_MS = 60 * 60 * 1000;
 
+/** Graph API version for Facebook Login and Pages publishing. */
+export const FACEBOOK_GRAPH = 'https://graph.facebook.com/v21.0';
+/** What publishing Reels to a Page needs. */
+const FACEBOOK_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management'];
+
 const YOUTUBE_SCOPES = [
   'https://www.googleapis.com/auth/youtube.upload',
   'https://www.googleapis.com/auth/youtube.readonly',
@@ -190,7 +195,9 @@ export class PlatformsService {
           ? this.buildYoutubeOAuthUrl(userId)
           : dto.platform === 'instagram' && this.isOAuthConfigured('instagram')
             ? this.buildMetaOAuthUrl(userId, 'instagram')
-            : null,
+            : dto.platform === 'facebook' && this.isOAuthConfigured('facebook')
+              ? this.buildFacebookOAuthUrl(userId)
+              : null,
     };
   }
 
@@ -267,6 +274,103 @@ export class PlatformsService {
     return { url: this.buildMetaOAuthUrl(userId, 'instagram') };
   }
 
+  getFacebookOAuthUrl(userId: string) {
+    if (!this.isOAuthConfigured('facebook')) {
+      throw new BadRequestException('Facebook OAuth is not configured. Add FACEBOOK_APP_ID and FACEBOOK_APP_SECRET to .env');
+    }
+    return { url: this.buildFacebookOAuthUrl(userId) };
+  }
+
+  private buildFacebookOAuthUrl(userId: string): string {
+    const configId = this.config.get<string>('facebookConfigId');
+    const params = new URLSearchParams({
+      client_id: this.config.get<string>('facebookAppId')!,
+      redirect_uri: this.getFacebookRedirectUri(),
+      response_type: 'code',
+      // Facebook Login for Business takes a saved configuration instead of scopes.
+      ...(configId ? { config_id: configId } : { scope: FACEBOOK_SCOPES.join(',') }),
+      state: this.createOAuthState(userId, 'facebook'),
+    });
+    return `https://www.facebook.com/v21.0/dialog/oauth?${params.toString()}`;
+  }
+
+  private getFacebookRedirectUri(): string {
+    return (
+      this.config.get<string>('facebookRedirectUri') ||
+      `${this.config.get<string>('apiPublicUrl') ?? 'http://localhost:8080'}/api/v1/platforms/facebook/callback`
+    );
+  }
+
+  /**
+   * Facebook Login callback. Reels are published to a Page, not a profile,
+   * so we store the Page id and its Page access token. A Page token obtained
+   * from a long-lived user token does not expire.
+   *
+   * Returns the web redirect; `reason` explains a failure to the user.
+   */
+  async handleFacebookCallback(code: string, state: string): Promise<string> {
+    const userId = this.verifyOAuthState(state, 'facebook');
+    const webUrl = this.config.get<string>('webAppUrl') ?? 'http://localhost:3000';
+    const appId = this.config.get<string>('facebookAppId') ?? '';
+    const secret = this.config.get<string>('facebookAppSecret') ?? '';
+
+    const tokenRes = await fetchWithTimeout(`${FACEBOOK_GRAPH}/oauth/access_token?${new URLSearchParams({
+      client_id: appId, client_secret: secret, redirect_uri: this.getFacebookRedirectUri(), code,
+    })}`);
+    if (!tokenRes.ok) throw new BadRequestException(`Facebook code exchange failed: ${(await tokenRes.text()).slice(0, 200)}`);
+    const short = (await tokenRes.json()) as { access_token?: string };
+    if (!short.access_token) throw new BadRequestException('Facebook did not return an access token');
+
+    // Long-lived user token, so the Page tokens derived from it never expire.
+    let userToken = short.access_token;
+    const llRes = await fetchWithTimeout(`${FACEBOOK_GRAPH}/oauth/access_token?${new URLSearchParams({
+      grant_type: 'fb_exchange_token', client_id: appId, client_secret: secret, fb_exchange_token: short.access_token,
+    })}`);
+    if (llRes.ok) userToken = ((await llRes.json()) as { access_token?: string }).access_token ?? userToken;
+
+    const pagesRes = await fetchWithTimeout(`${FACEBOOK_GRAPH}/me/accounts?${new URLSearchParams({
+      fields: 'id,name,access_token,tasks,picture{url}', limit: '100', access_token: userToken,
+    })}`);
+    if (!pagesRes.ok) throw new BadRequestException(`Could not list Facebook Pages: ${(await pagesRes.text()).slice(0, 200)}`);
+    const pages = ((await pagesRes.json()) as {
+      data?: { id: string; name: string; access_token?: string; tasks?: string[]; picture?: { data?: { url?: string } } }[];
+    }).data ?? [];
+    // Publishing needs a Page the person can create content on.
+    const page = pages.find((p) => p.access_token && (!p.tasks || p.tasks.includes('CREATE_CONTENT') || p.tasks.includes('MANAGE')));
+    if (!page) return `${webUrl}/setup/platforms?from=oauth&platform=facebook&status=error&reason=no_page`;
+
+    // The app-scoped Facebook user id: Meta's deauthorize and data-deletion
+    // callbacks identify the person by it, not by the Page.
+    let fbUserId: string | null = null;
+    try {
+      const meRes = await fetchWithTimeout(`${FACEBOOK_GRAPH}/me?fields=id&access_token=${encodeURIComponent(userToken)}`);
+      if (meRes.ok) fbUserId = ((await meRes.json()) as { id?: string }).id ?? null;
+    } catch {
+      // optional
+    }
+
+    await this.platformsRepo.saveOAuthTokens(userId, 'facebook', {
+      account_name: page.name,
+      account_id: page.id,
+      avatar_url: page.picture?.data?.url ?? null,
+      access_token: page.access_token!,
+      refresh_token: null,
+      token_expires_at: null,
+    });
+    if (fbUserId) await this.platformsRepo.mergeMetadata(userId, 'facebook', {}, { fb_user_id: fbUserId });
+
+    void this.usersRepo.getById(userId).then((profile) => {
+      if (profile?.email && profile.email_notifications_enabled !== false && profile.platform_email_notifications !== false) {
+        void this.email.sendPlatformConnected(profile.email, {
+          userName: profile.full_name || profile.email.split('@')[0],
+          platformName: 'Facebook Reels',
+          accountName: page.name,
+        });
+      }
+    });
+    return `${webUrl}/setup/platforms?from=oauth&platform=facebook&status=success`;
+  }
+
   async handleInstagramCallback(code: string, state: string) {
     const userId = this.verifyOAuthState(state, 'instagram');
     const tokens = await this.exchangeMetaCode(code, 'instagram');
@@ -327,6 +431,9 @@ export class PlatformsService {
         this.config.get<string>('metaAppId') &&
         this.config.get<string>('metaAppSecret')
       );
+    }
+    if (platform === 'facebook') {
+      return !!(this.config.get<string>('facebookAppId') && this.config.get<string>('facebookAppSecret'));
     }
     return false;
   }
@@ -424,6 +531,21 @@ export class PlatformsService {
     return { url: `${webUrl}/data-deletion?code=${code}`, confirmation_code: code };
   }
 
+  /** Meta "Deauthorize callback" for Facebook Login: drop that person's Facebook connection. */
+  async handleFacebookDeauthorize(signedRequest: string): Promise<{ removed: number }> {
+    const { user_id } = this.parseMetaSignedRequest(signedRequest, 'facebookAppSecret');
+    return { removed: await this.platformsRepo.deleteFacebookByUser(user_id) };
+  }
+
+  /** Meta "Data deletion request" for Facebook Login. */
+  async handleFacebookDataDeletion(signedRequest: string): Promise<{ url: string; confirmation_code: string }> {
+    const { user_id } = this.parseMetaSignedRequest(signedRequest, 'facebookAppSecret');
+    await this.platformsRepo.deleteFacebookByUser(user_id);
+    const code = this.issueDeletionCode();
+    const webUrl = this.config.get<string>('webAppUrl') ?? 'http://localhost:3000';
+    return { url: `${webUrl}/data-deletion?code=${code}`, confirmation_code: code };
+  }
+
   /** Check a confirmation code we issued. Codes are signed, so no table is needed. */
   getDataDeletionStatus(code: string): { valid: boolean; completedAt: string | null } {
     const m = /^DEL-([0-9a-z]+)-([0-9a-f]{16})$/.exec(code ?? '');
@@ -450,8 +572,8 @@ export class PlatformsService {
   }
 
   /** Verify Meta's `signed_request` (base64url sig + payload, HMAC-SHA256 with the app secret). */
-  private parseMetaSignedRequest(signedRequest: string): { user_id: string } {
-    const secret = this.config.get<string>('metaAppSecret');
+  private parseMetaSignedRequest(signedRequest: string, secretKey: 'metaAppSecret' | 'facebookAppSecret' = 'metaAppSecret'): { user_id: string } {
+    const secret = this.config.get<string>(secretKey);
     if (!secret) throw new BadRequestException('Meta app secret is not configured');
     const [sig, payload] = (signedRequest ?? '').split('.', 2);
     if (!sig || !payload) throw new BadRequestException('Malformed signed_request');
