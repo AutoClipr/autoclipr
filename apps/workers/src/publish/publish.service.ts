@@ -17,6 +17,7 @@ type PlatformId = 'youtube' | 'instagram' | 'facebook' | 'tiktok';
 export type PublishContent = {
   youtube?: { title?: string; description?: string; hashtags?: string[]; privacy?: 'public' | 'unlisted' | 'private'; made_for_kids?: boolean };
   instagram?: { caption?: string; hashtags?: string[]; cover_offset_ms?: number };
+  facebook?: { description?: string; hashtags?: string[] };
 };
 
 const withTags = (text: string | undefined, tags: string[] | undefined): string | undefined => {
@@ -39,6 +40,10 @@ export function contentFor(platform: PlatformId, content: PublishContent, fallba
   if (platform === 'instagram' && content.instagram) {
     const i = content.instagram;
     return { title: fallbackTitle, caption: withTags(i.caption, i.hashtags), coverOffsetMs: i.cover_offset_ms };
+  }
+  if (platform === 'facebook' && content.facebook) {
+    const f = content.facebook;
+    return { title: fallbackTitle, caption: withTags(f.description, f.hashtags) };
   }
   return { title: fallbackTitle };
 }

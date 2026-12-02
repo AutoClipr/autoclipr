@@ -18,7 +18,7 @@ import { getAccessToken } from "@/lib/auth-token";
 import { apiFetch, type Clip, type PlatformConnection } from "@/lib/api";
 import { ConnectedAccountLogo, PLATFORM_GLYPHS, PlatformLogo } from "@/components/platform-logo";
 import {
-  CATALOG, Checklist, ContentStep, LIMITS, Row, problems, tagStr, type Content, type Pid,
+  CATALOG, Checklist, ContentStep, LIMITS, Row, emptyContent, problems, tagStr, type Content, type Pid,
 } from "@/components/publishing/composer";
 import { cn } from "@/lib/utils";
 import {
@@ -41,7 +41,7 @@ const STEP_HEADINGS: [string, string][] = [
 ];
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 const ACCEPT = "video/mp4,video/quicktime,video/webm,video/x-m4v";
-const PUBLISHABLE: Pid[] = ["youtube", "instagram"];
+const PUBLISHABLE: Pid[] = ["youtube", "instagram", "facebook"];
 
 type Media =
   | { kind: "clip"; clipId: string; title: string; thumbnail: string | null; duration: number | null; previewUrl?: string | null }
@@ -60,12 +60,6 @@ export function PlatformIcon({ platform, className }: { platform: string; classN
   );
 }
 
-function emptyContent(title: string): Content {
-  return {
-    youtube: { title: title.slice(0, LIMITS.ytTitle), description: "", hashtags: [], privacy: "public", made_for_kids: false },
-    instagram: { caption: title, hashtags: [], cover_offset_ms: 0 },
-  };
-}
 
 const splitTags = (s: string | null | undefined) => (s ?? "").split(/[\s,]+/).map((t) => t.replace(/^#+/, "")).filter(Boolean);
 
@@ -76,6 +70,7 @@ function contentFromPost(post: ScheduledPost): Content {
   const out: Content = {
     youtube: { ...base.youtube, title: (post.title ?? "").slice(0, LIMITS.ytTitle), description: [post.caption, post.description].filter(Boolean).join("\n\n"), hashtags: tags },
     instagram: { ...base.instagram, caption: post.caption ?? "", hashtags: tags },
+    facebook: { description: post.caption ?? "", hashtags: tags },
   };
   for (const t of post.scheduled_post_targets) {
     const own = (t.content as Partial<Content> | null | undefined)?.[t.platform as Pid];
@@ -368,13 +363,15 @@ export function ScheduleComposer({
         ...(media!.kind === "clip" ? { clip_id: media!.clipId } : { media_storage_path: media!.path, media_duration_seconds: media!.duration ?? undefined }),
         // Shared fields stay filled for the calendar and older readers.
         title: (has("youtube") ? y.title.trim() : mediaTitle).slice(0, 100) || undefined,
-        caption: (has("instagram") ? i.caption.trim() : y.description.trim()).slice(0, 2200),
-        hashtags: (has("instagram") ? i.hashtags : y.hashtags).join(" ").slice(0, 500) || undefined,
+        caption: (has("instagram") ? i.caption.trim() : has("facebook") ? content.facebook.description.trim() : y.description.trim()).slice(0, 2200),
+        hashtags: (has("instagram") ? i.hashtags : has("facebook") ? content.facebook.hashtags : y.hashtags).join(" ").slice(0, 500) || undefined,
         targets: selected.map((platform) => ({
           platform,
           content: platform === "youtube"
             ? { youtube: { ...y, title: y.title.trim(), description: y.description.trim() } }
-            : { instagram: { ...i, caption: i.caption.trim() } },
+            : platform === "facebook"
+              ? { facebook: { ...content.facebook, description: content.facebook.description.trim() } }
+              : { instagram: { ...i, caption: i.caption.trim() } },
         })),
         ...(scheduledIso && !now ? { scheduled_at: scheduledIso } : {}),
         timezone: timeZone,
@@ -941,6 +938,8 @@ function PlatformReview({ platform, content, account, avatar, issues, onEdit }: 
                 <Row k="Visibility" v={y.privacy.charAt(0).toUpperCase() + y.privacy.slice(1)} />
                 <Row k="Audience" v={y.made_for_kids ? "Made for kids" : "Not made for kids"} />
               </>
+            ) : platform === "facebook" ? (
+              <Row k="Description" v={[content.facebook.description, tagStr(content.facebook.hashtags)].filter(Boolean).join("\n\n") || "—"} pre />
             ) : (
               <>
                 <Row k="Caption" v={[i.caption, tagStr(i.hashtags)].filter(Boolean).join("\n\n") || "—"} pre />

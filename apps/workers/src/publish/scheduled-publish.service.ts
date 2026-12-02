@@ -25,7 +25,7 @@ export const SCHEDULER_PLANS = ['creator', 'pro', 'business'];
 export const SCHEDULER_PLAN_ERROR =
   'Content scheduling needs a Creator or Business plan. Upgrade, then retry this post.';
 
-const PLATFORM_LABELS: Record<string, string> = { youtube: 'YouTube Shorts', instagram: 'Instagram Reels' };
+const PLATFORM_LABELS: Record<string, string> = { youtube: 'YouTube Shorts', instagram: 'Instagram Reels', facebook: 'Facebook Reels' };
 
 /**
  * Errors retrying cannot fix: the account needs the user's attention.

@@ -108,6 +108,7 @@ describe('PublishClipDto content', () => {
 describe('SuggestCopyDto', () => {
   it('validates platform and action', async () => {
     expect(await validate(plainToInstance(SuggestCopyDto, { platform: 'instagram', action: 'hashtags' }))).toHaveLength(0);
-    expect((await validate(plainToInstance(SuggestCopyDto, { platform: 'facebook', action: 'poem' }))).length).toBe(2);
+    expect((await validate(plainToInstance(SuggestCopyDto, { platform: 'tiktok', action: 'poem' }))).length).toBe(2);
+    expect(await validate(plainToInstance(SuggestCopyDto, { platform: 'facebook', action: 'caption' }))).toHaveLength(0);
   });
 });

@@ -14,10 +14,10 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { InstagramContentDto, YoutubeContentDto } from '../platforms/dto/platform.dto';
+import { FacebookContentDto, InstagramContentDto, YoutubeContentDto } from '../platforms/dto/platform.dto';
 
 /** Platforms the worker can actually publish to today. */
-export const SCHEDULER_PLATFORMS = ['youtube', 'instagram'] as const;
+export const SCHEDULER_PLATFORMS = ['youtube', 'instagram', 'facebook'] as const;
 export type SchedulerPlatform = (typeof SCHEDULER_PLATFORMS)[number];
 
 export const UPLOAD_EXTENSIONS = ['mp4', 'mov', 'webm', 'm4v'] as const;
@@ -34,6 +34,11 @@ export class TargetContentDto {
   @ValidateNested()
   @Type(() => InstagramContentDto)
   instagram?: InstagramContentDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FacebookContentDto)
+  facebook?: FacebookContentDto;
 }
 
 export class ScheduledTargetDto {

@@ -774,7 +774,7 @@ export function PublishTargets({ opts }: { opts: ClipOptions }) {
   function status(id: string): { label: string; tone: "ok" | "warn" | "muted" } | null {
     if (!connections) return null;
     const conn = connections.find((c) => c.platform === id);
-    if (id === "youtube" || id === "instagram") {
+    if (id === "youtube" || id === "instagram" || id === "facebook") {
       if (!conn) return { label: "Not connected", tone: "muted" };
       return conn.can_post === false ? { label: "Reconnect", tone: "warn" } : { label: "Connected", tone: "ok" };
     }

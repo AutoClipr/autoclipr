@@ -19,7 +19,7 @@ import { GenerateClipsDto } from './dto/generate-clips.dto';
 import type { PublishClipDto } from '../platforms/dto/platform.dto';
 
 /** Platforms with a working publisher in apps/workers. */
-const PUBLISHABLE = new Set<string>(['youtube', 'instagram']);
+const PUBLISHABLE = new Set<string>(['youtube', 'instagram', 'facebook']);
 
 export type EnrichedClip = Clip & {
   download_url?: string | null;
@@ -245,7 +245,7 @@ export class ClipsService {
       );
     }
 
-    // Only YouTube and Instagram have working publishers; fail fast instead of
+    // Only YouTube, Instagram and Facebook have working publishers; fail fast instead of
     // queueing a job that can only fail.
     const unsupported = dto.platforms.filter((p) => !PUBLISHABLE.has(p));
     if (unsupported.length) {

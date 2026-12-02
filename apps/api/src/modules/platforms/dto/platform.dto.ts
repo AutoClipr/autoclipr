@@ -64,6 +64,20 @@ export class InstagramContentDto {
   cover_offset_ms?: number;
 }
 
+export class FacebookContentDto {
+  /** The Reel's description (Facebook Reels have no separate title). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2200)
+  description?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @Matches(HASHTAG, { each: true })
+  hashtags?: string[];
+}
+
 export class PublishContentDto {
   @IsOptional()
   @ValidateNested()
@@ -74,6 +88,11 @@ export class PublishContentDto {
   @ValidateNested()
   @Type(() => InstagramContentDto)
   instagram?: InstagramContentDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FacebookContentDto)
+  facebook?: FacebookContentDto;
 }
 
 export const COPY_ACTIONS = ['title', 'caption', 'hashtags', 'engaging', 'professional', 'casual', 'rewrite'] as const;
@@ -81,8 +100,8 @@ export type CopyAction = (typeof COPY_ACTIONS)[number];
 
 /** AI writing help for the publish composer. */
 export class SuggestCopyDto {
-  @IsIn(['youtube', 'instagram'])
-  platform!: 'youtube' | 'instagram';
+  @IsIn(['youtube', 'instagram', 'facebook'])
+  platform!: 'youtube' | 'instagram' | 'facebook';
 
   @IsIn(COPY_ACTIONS)
   action!: CopyAction;

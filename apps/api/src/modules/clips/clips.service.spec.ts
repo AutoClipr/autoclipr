@@ -545,8 +545,8 @@ describe('ClipsService', () => {
 
     it('rejects platforms without a working publisher', async () => {
       clipsRepo.getById.mockResolvedValue(makeClip({ status: 'completed' }));
-      platformsRepo.listByUser.mockResolvedValue([{ platform: 'facebook', auth_status: 'connected', has_tokens: false } as never]);
-      await expect(service.publish('u1', 'c1', { platforms: ['facebook'] })).rejects.toThrow("Publishing to facebook isn't available yet.");
+      platformsRepo.listByUser.mockResolvedValue([{ platform: 'tiktok', auth_status: 'connected', has_tokens: false } as never]);
+      await expect(service.publish('u1', 'c1', { platforms: ['tiktok'] })).rejects.toThrow("Publishing to tiktok isn't available yet.");
       expect(jobsService.enqueueAndDispatch).not.toHaveBeenCalled();
     });
 

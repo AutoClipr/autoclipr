@@ -21,7 +21,7 @@ import { apiFetch, type Clip, type ClipPublication, type PlatformConnection } fr
 import { getAccessToken } from "@/lib/auth-token";
 import {
   CATALOG, Checklist, ContentStep, Field, LIMITS, META, PIcon, PhonePreview, PreviewStep, Row, call, defaultSlot, inputCls, problems, tagStr, zonedToUtc,
-  type Content, type Phase, type Pid, type Step,
+  emptyContent, type Content, type Phase, type Pid, type Step,
 } from "@/components/publishing/composer";
 import { usePlatformAvailability } from "@/hooks/use-platform-availability";
 
@@ -38,10 +38,7 @@ export function PostClipModal({ clip, open, onClose, onPosted }: PostClipModalPr
   const [selected, setSelected] = useState<Pid[]>([]);
   const [step, setStep] = useState<Step>(0);
   const [phase, setPhase] = useState<Phase>("compose");
-  const initial = useMemo<Content>(() => ({
-    youtube: { title: (clip.title ?? "").slice(0, LIMITS.ytTitle), description: "", hashtags: [], privacy: "public", made_for_kids: false },
-    instagram: { caption: clip.title ?? "", hashtags: [], cover_offset_ms: 0 },
-  }), [clip.title]);
+  const initial = useMemo<Content>(() => emptyContent(clip.title ?? ""), [clip.title]);
   const [content, setContent] = useState<Content>(initial);
   const [tab, setTab] = useState<Pid>("youtube");
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +51,10 @@ export function PostClipModal({ clip, open, onClose, onPosted }: PostClipModalPr
     if (!open) return;
     try {
       const raw = localStorage.getItem(draftKey(clip.id));
-      if (raw) setContent((c) => ({ youtube: { ...c.youtube, ...JSON.parse(raw).youtube }, instagram: { ...c.instagram, ...JSON.parse(raw).instagram } }));
+      if (raw) {
+        const d = JSON.parse(raw);
+        setContent((c) => ({ youtube: { ...c.youtube, ...d.youtube }, instagram: { ...c.instagram, ...d.instagram }, facebook: { ...c.facebook, ...d.facebook } }));
+      }
     } catch {
       /* ignore */
     }
@@ -80,7 +80,7 @@ export function PostClipModal({ clip, open, onClose, onPosted }: PostClipModalPr
       .then((d) => {
         if (cancelled) return;
         setConns(d ?? []);
-        const ready = (d ?? []).filter((c) => (c.platform === "youtube" || c.platform === "instagram") && c.can_post !== false).map((c) => c.platform as Pid);
+        const ready = (d ?? []).filter((c) => (c.platform === "youtube" || c.platform === "instagram" || c.platform === "facebook") && c.can_post !== false).map((c) => c.platform as Pid);
         setSelected(ready);
         if (ready.length) setTab(ready[0]);
       })
@@ -112,6 +112,7 @@ export function PostClipModal({ clip, open, onClose, onPosted }: PostClipModalPr
     const out: Record<string, unknown> = {};
     if (platforms.includes("youtube")) out.youtube = { ...content.youtube, title: content.youtube.title.trim(), description: content.youtube.description.trim() };
     if (platforms.includes("instagram")) out.instagram = { ...content.instagram, caption: content.instagram.caption.trim() };
+    if (platforms.includes("facebook")) out.facebook = { ...content.facebook, description: content.facebook.description.trim() };
     return out;
   }
 
@@ -143,9 +144,12 @@ export function PostClipModal({ clip, open, onClose, onPosted }: PostClipModalPr
       for (const p of selected) {
         const y = content.youtube;
         const i = content.instagram;
+        const f = content.facebook;
         const body = p === "youtube"
           ? { title: y.title.trim(), caption: y.description.trim(), hashtags: y.hashtags.join(" ") }
-          : { title: (clip.title ?? "").slice(0, 100), caption: i.caption.trim(), hashtags: i.hashtags.join(" ") };
+          : p === "facebook"
+            ? { title: (clip.title ?? "").slice(0, 100), caption: f.description.trim(), hashtags: f.hashtags.join(" ") }
+            : { title: (clip.title ?? "").slice(0, 100), caption: i.caption.trim(), hashtags: i.hashtags.join(" ") };
         await call("/api/v1/scheduled-posts", {
           method: "POST",
           body: JSON.stringify({
@@ -411,7 +415,7 @@ function ConfirmStep({ clip, selected, content, conn, invalid, scheduling, setSc
             <PIcon id={p} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">{META[p].label} <span className="font-normal text-[#94A3B8]">· {conn(p)?.account_name ?? "Connected"}</span></p>
-              <p className="truncate text-xs text-[#94A3B8]">{p === "youtube" ? content.youtube.title : content.instagram.caption.split("\n")[0]}</p>
+              <p className="truncate text-xs text-[#94A3B8]">{p === "youtube" ? content.youtube.title : (p === "facebook" ? content.facebook.description : content.instagram.caption).split("\n")[0]}</p>
             </div>
             {scheduling && (
               <div className="flex w-full gap-2 sm:w-auto">

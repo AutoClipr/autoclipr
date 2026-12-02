@@ -1,6 +1,6 @@
 /** Content Scheduler: shared types and date/timezone helpers. */
 
-export type SchedulerPlatform = "youtube" | "instagram";
+export type SchedulerPlatform = "youtube" | "instagram" | "facebook";
 
 export type ScheduledTarget = {
   id: string;
@@ -40,6 +40,7 @@ export type ScheduledPost = {
 export const SCHEDULER_PLATFORMS: { id: SchedulerPlatform; label: string; short: string }[] = [
   { id: "youtube", label: "YouTube Shorts", short: "YouTube" },
   { id: "instagram", label: "Instagram Reels", short: "Instagram" },
+  { id: "facebook", label: "Facebook Reels", short: "Facebook" },
 ];
 
 export const STATUS_STYLES: Record<string, { label: string; chip: string; dot: string }> = {

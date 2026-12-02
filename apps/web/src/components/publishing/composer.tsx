@@ -13,10 +13,19 @@ import { PlatformLogo } from "@/components/platform-logo";
 import { apiFetch, type Clip, type PlatformConnection } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth-token";
 
-export type Pid = "youtube" | "instagram";
+export type Pid = "youtube" | "instagram" | "facebook";
 export type YtContent = { title: string; description: string; hashtags: string[]; privacy: "public" | "unlisted" | "private"; made_for_kids: boolean };
 export type IgContent = { caption: string; hashtags: string[]; cover_offset_ms: number };
-export type Content = { youtube: YtContent; instagram: IgContent };
+export type FbContent = { description: string; hashtags: string[] };
+export type Content = { youtube: YtContent; instagram: IgContent; facebook: FbContent };
+/** Short tab / label name per platform. */
+export const PNAME: Record<Pid, string> = { youtube: "YouTube", instagram: "Instagram", facebook: "Facebook" };
+/** Starting content for a clip title, shared by the publish popup and the scheduler. */
+export const emptyContent = (title: string): Content => ({
+  youtube: { title: title.slice(0, 100), description: "", hashtags: [], privacy: "public", made_for_kids: false },
+  instagram: { caption: title, hashtags: [], cover_offset_ms: 0 },
+  facebook: { description: title, hashtags: [] },
+});
 export type Step = 0 | 1 | 2 | 3;
 export type Phase = "compose" | "progress" | "scheduled";
 
@@ -26,7 +35,7 @@ export type Phase = "compose" | "progress" | "scheduled";
 export const CATALOG: { id: string; label: string; bg: string; publishable: boolean }[] = [
   { id: "instagram", label: "Instagram Reels", bg: "bg-gradient-to-br from-purple-600 via-pink-500 to-orange-400", publishable: true },
   { id: "youtube", label: "YouTube Shorts", bg: "bg-red-600", publishable: true },
-  { id: "facebook", label: "Facebook Reels", bg: "bg-blue-600", publishable: false },
+  { id: "facebook", label: "Facebook Reels", bg: "bg-blue-600", publishable: true },
   { id: "tiktok", label: "TikTok", bg: "bg-black border border-white/20", publishable: false },
   { id: "linkedin", label: "LinkedIn", bg: "bg-[#0A66C2]", publishable: false },
   { id: "x", label: "X", bg: "bg-black border border-white/20", publishable: false },
@@ -39,10 +48,11 @@ export function PIcon({ id, size = "md" }: { id: string; size?: "sm" | "md" | "l
 
 /* ── Limits & validation ────────────────────────────────────────────── */
 
-export const LIMITS = { ytTitle: 100, ytDesc: 4500, igCaption: 2200, tags: 30 };
+export const LIMITS = { ytTitle: 100, ytDesc: 4500, igCaption: 2200, fbDesc: 2200, tags: 30 };
 export const tagStr = (tags: string[]) => tags.map((t) => `#${t}`).join(" ");
 export const ytDescLen = (c: YtContent) => c.description.length + (c.hashtags.length ? tagStr(c.hashtags).length + 2 : 0);
 export const igLen = (c: IgContent) => c.caption.length + (c.hashtags.length ? tagStr(c.hashtags).length + 2 : 0);
+export const fbLen = (c: FbContent) => c.description.length + (c.hashtags.length ? tagStr(c.hashtags).length + 2 : 0);
 
 export function problems(p: Pid, c: Content): string[] {
   const out: string[] = [];
@@ -52,6 +62,11 @@ export function problems(p: Pid, c: Content): string[] {
     if (y.title.length > LIMITS.ytTitle) out.push(`Title is over ${LIMITS.ytTitle} characters`);
     if (ytDescLen(y) > LIMITS.ytDesc) out.push(`Description + hashtags are over ${LIMITS.ytDesc} characters`);
     if (y.hashtags.length > LIMITS.tags) out.push(`More than ${LIMITS.tags} hashtags`);
+  } else if (p === "facebook") {
+    const f = c.facebook;
+    if (!f.description.trim()) out.push("Description is required");
+    if (fbLen(f) > LIMITS.fbDesc) out.push(`Description + hashtags are over ${LIMITS.fbDesc} characters`);
+    if (f.hashtags.length > LIMITS.tags) out.push(`More than ${LIMITS.tags} hashtags`);
   } else {
     const i = c.instagram;
     if (!i.caption.trim()) out.push("Caption is required");
@@ -121,16 +136,19 @@ export function ContentStep({ clip, selected, tab, setTab, content, setContent, 
 
   function copyToAll() {
     setContent((c) => {
-      const next = { ...c, youtube: { ...c.youtube }, instagram: { ...c.instagram } };
-      if (active === "youtube") {
-        next.instagram.caption = [c.youtube.title, c.youtube.description].filter((s) => s.trim()).join("\n\n").slice(0, LIMITS.igCaption);
-        next.instagram.hashtags = [...c.youtube.hashtags];
-      } else {
-        const [first, ...rest] = c.instagram.caption.split("\n");
+      // One text + tags from the active platform, written into every other one.
+      const text = active === "youtube" ? [c.youtube.title, c.youtube.description].filter((x) => x.trim()).join("\n\n")
+        : active === "instagram" ? c.instagram.caption : c.facebook.description;
+      const tags = [...c[active].hashtags];
+      const next: Content = { youtube: { ...c.youtube }, instagram: { ...c.instagram }, facebook: { ...c.facebook } };
+      if (active !== "youtube") {
+        const [first, ...rest] = text.split("\n");
         next.youtube.title = first.trim().slice(0, LIMITS.ytTitle);
         next.youtube.description = rest.join("\n").trim();
-        next.youtube.hashtags = [...c.instagram.hashtags];
+        next.youtube.hashtags = tags;
       }
+      if (active !== "instagram") next.instagram = { ...next.instagram, caption: text.slice(0, LIMITS.igCaption), hashtags: tags };
+      if (active !== "facebook") next.facebook = { description: text.slice(0, LIMITS.fbDesc), hashtags: tags };
       return next;
     });
     const other = selected.filter((p) => p !== active).map((p) => META[p].label).join(", ");
@@ -151,7 +169,7 @@ export function ContentStep({ clip, selected, tab, setTab, content, setContent, 
                 <button key={p} type="button" role="tab" aria-selected={active === p} onClick={() => setTab(p)}
                   className={cn("flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors duration-150",
                     active === p ? "bg-[#1C2A3D] text-[#F5F7FA]" : "text-[#94A3B8] hover:text-[#F5F7FA]")}>
-                  <PIcon id={p} size="sm" /> {p === "youtube" ? "YouTube" : "Instagram"}
+                  <PIcon id={p} size="sm" /> {PNAME[p]}
                   {warn ? <AlertCircle className="h-3.5 w-3.5 text-[#F59E0B]" aria-label="Needs attention" /> : edited ? <span className="h-1.5 w-1.5 rounded-full bg-[#54D045]" aria-label="Edited" /> : null}
                 </button>
               );
@@ -166,6 +184,8 @@ export function ContentStep({ clip, selected, tab, setTab, content, setContent, 
 
         {active === "youtube" ? (
           <YoutubeEditor clip={clip} c={content.youtube} set={(y) => setContent((c) => ({ ...c, youtube: { ...c.youtube, ...y } }))} />
+        ) : active === "facebook" ? (
+          <FacebookEditor clip={clip} c={content.facebook} set={(f) => setContent((c) => ({ ...c, facebook: { ...c.facebook, ...f } }))} />
         ) : (
           <InstagramEditor clip={clip} c={content.instagram} videoRef={videoRef} set={(i) => setContent((c) => ({ ...c, instagram: { ...c.instagram, ...i } }))} />
         )}
@@ -253,6 +273,22 @@ export function InstagramEditor({ clip, c, set, videoRef }: { clip: Clip; c: IgC
       </Field>
       <p className="rounded-xl border border-[#263244] bg-[#111A26] px-3 py-2 text-[11px] text-[#94A3B8]">
         Location and first comment aren&apos;t sent yet; add them in Instagram after posting.
+      </p>
+    </div>
+  );
+}
+
+export function FacebookEditor({ clip, c, set }: { clip: Clip; c: FbContent; set: (f: Partial<FbContent>) => void }) {
+  return (
+    <div className="space-y-4">
+      <AiAssistant clip={clip} platform="facebook" current={c.description} apply={(description) => set({ description: description.slice(0, LIMITS.fbDesc) })}
+        addTags={(tags) => set({ hashtags: [...new Set([...c.hashtags, ...tags])].slice(0, LIMITS.tags) })} />
+      <Field label="Description" required count={fbLen(c)} max={LIMITS.fbDesc} hint="Facebook Reels have no title: this text is the post. The first line shows before “See more”.">
+        <textarea value={c.description} onChange={(e) => set({ description: e.target.value })} rows={6} placeholder="Describe your Reel…" className={cn(inputCls, "resize-y")} />
+      </Field>
+      <HashtagInput tags={c.hashtags} onChange={(hashtags) => set({ hashtags })} suggestions={titleTags(clip.title ?? "", "facebook")} />
+      <p className="rounded-xl border border-[#263244] bg-[#111A26] px-3 py-2 text-[11px] text-[#94A3B8]">
+        Posts as a Reel on your connected Facebook Page. Facebook picks the cover frame.
       </p>
     </div>
   );
@@ -423,7 +459,7 @@ export function AiAssistant({ clip, platform, current, apply, addTags, target, s
 
 export function PhonePreview({ clip, platform, content, videoRef, account, avatar }: { clip: Clip; platform: Pid; content: Content; videoRef?: React.RefObject<HTMLVideoElement | null>; account?: string | null; avatar?: string | null }) {
   const name = account ?? (platform === "youtube" ? "Your channel" : "your_account");
-  const text = platform === "youtube" ? content.youtube.title : content.instagram.caption;
+  const text = platform === "youtube" ? content.youtube.title : platform === "facebook" ? content.facebook.description : content.instagram.caption;
   const tags = content[platform].hashtags;
   return (
     <div className="relative mx-auto aspect-[9/16] w-full max-w-[280px] overflow-hidden rounded-[22px] border border-[#263244] bg-black shadow-xl">
@@ -445,11 +481,11 @@ export function PhonePreview({ clip, platform, content, videoRef, account, avata
           ) : (
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20 text-[10px] font-semibold">{name.replace(/^@/, "").slice(0, 1).toUpperCase()}</span>
           )}
-          <span className="truncate text-xs font-semibold">{platform === "instagram" ? name.replace(/^@?/, "") : `@${name.replace(/\s+/g, "")}`}</span>
+          <span className="truncate text-xs font-semibold">{platform === "instagram" ? name.replace(/^@?/, "") : platform === "facebook" ? name : `@${name.replace(/\s+/g, "")}`}</span>
           <span className="rounded border border-white/60 px-1.5 text-[9px] font-semibold">{platform === "youtube" ? "Subscribe" : "Follow"}</span>
         </div>
-        <p className={cn("text-xs leading-snug text-white", platform === "instagram" ? "line-clamp-2" : "line-clamp-2 font-medium")}>
-          {text || <span className="italic text-white/50">{platform === "youtube" ? "No title yet" : "No caption yet"}</span>}
+        <p className={cn("text-xs leading-snug text-white", platform === "youtube" ? "line-clamp-2 font-medium" : "line-clamp-2")}>
+          {text || <span className="italic text-white/50">{platform === "youtube" ? "No title yet" : platform === "facebook" ? "No description yet" : "No caption yet"}</span>}
         </p>
         {tags.length > 0 && <p className="mt-0.5 line-clamp-1 text-[11px] text-white/80">{tagStr(tags)}</p>}
       </div>
@@ -473,7 +509,7 @@ export function PreviewStep({ clip, selected, content, conn }: { clip: Clip; sel
           {selected.map((x) => (
             <button key={x} type="button" onClick={() => setP(x)} aria-pressed={active === x}
               className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors", active === x ? "bg-[#1C2A3D] text-[#F5F7FA]" : "text-[#94A3B8]")}>
-              <PIcon id={x} size="sm" /> {x === "youtube" ? "YouTube" : "Instagram"}
+              <PIcon id={x} size="sm" /> {PNAME[x]}
             </button>
           ))}
         </div>
@@ -488,6 +524,11 @@ export function PreviewStep({ clip, selected, content, conn }: { clip: Clip; sel
               <Row k="Description" v={[y.description, tagStr(y.hashtags)].filter(Boolean).join("\n\n") || "—"} pre />
               <Row k="Visibility" v={y.privacy.charAt(0).toUpperCase() + y.privacy.slice(1)} />
               <Row k="Audience" v={y.made_for_kids ? "Made for kids" : "Not made for kids"} />
+            </dl>
+          ) : active === "facebook" ? (
+            <dl className="space-y-3 text-sm">
+              <Row k="Description" v={[content.facebook.description, tagStr(content.facebook.hashtags)].filter(Boolean).join("\n\n") || "—"} pre />
+              <Row k="Posted to" v="Your Facebook Page, as a Reel" />
             </dl>
           ) : (
             <dl className="space-y-3 text-sm">
@@ -521,11 +562,11 @@ export function Checklist({ selected, content }: { selected: Pid[]; content: Con
           const c = content[p];
           const ok: string[] = p === "youtube"
             ? [content.youtube.title.trim() && "Title ready", content.youtube.description.trim() ? "Description ready" : null, c.hashtags.length ? `${c.hashtags.length} hashtags` : null].filter(Boolean) as string[]
-            : [content.instagram.caption.trim() && "Caption ready", c.hashtags.length ? `${c.hashtags.length} hashtags` : null].filter(Boolean) as string[];
+            : [(p === "facebook" ? content.facebook.description : content.instagram.caption).trim() && (p === "facebook" ? "Description ready" : "Caption ready"), c.hashtags.length ? `${c.hashtags.length} hashtags` : null].filter(Boolean) as string[];
           const soft = p === "youtube" && !content.youtube.description.trim() ? ["No description (optional)"] : !c.hashtags.length ? ["No hashtags (optional)"] : [];
           return (
             <div key={p}>
-              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium"><PIcon id={p} size="sm" />{p === "youtube" ? "YouTube" : "Instagram"}</p>
+              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium"><PIcon id={p} size="sm" />{PNAME[p]}</p>
               <ul className="space-y-1 text-xs">
                 {issues.map((x) => <li key={x} className="flex items-center gap-1.5 text-[#F87171]"><XCircle className="h-3.5 w-3.5" />{x}</li>)}
                 {ok.map((x) => <li key={x} className="flex items-center gap-1.5 text-[#8fe383]"><CheckCircle2 className="h-3.5 w-3.5" />{x}</li>)}

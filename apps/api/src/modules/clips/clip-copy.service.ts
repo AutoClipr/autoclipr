@@ -14,6 +14,7 @@ const MAX_TRANSCRIPT_CHARS = 3000;
 const PLATFORM_RULES = {
   youtube: 'YouTube Shorts. Titles: at most 100 characters, curiosity-driven, no clickbait lies, no hashtags in the title. Descriptions: 1-3 short lines.',
   instagram: 'Instagram Reels. Captions: a strong first line (it is cut off after ~125 characters), short lines, at most 2 emojis, a light call to action. No hashtags inside the caption text.',
+  facebook: 'Facebook Reels. Descriptions: a clear first line that works without context (cut off after ~125 characters), short and conversational, at most 2 emojis, a light call to action. No hashtags inside the text.',
 } as const;
 
 const ACTION_TASK: Record<CopyAction, string> = {

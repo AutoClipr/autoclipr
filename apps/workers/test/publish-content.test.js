@@ -23,3 +23,12 @@ test('Instagram gets caption + hashtags and the cover frame; YouTube text is not
   );
   assert.equal(contentFor('instagram', { instagram: { caption: '', hashtags: ['only'] } }, 'Clip').caption, '#only');
 });
+
+test('facebook: description plus hashtags becomes the Reel text', () => {
+  const { contentFor } = require('../dist/publish/publish.service');
+  assert.deepEqual(contentFor('facebook', { facebook: { description: 'Watch this', hashtags: ['Reels', '#ai'] } }, 'Fallback'), {
+    title: 'Fallback',
+    caption: 'Watch this\n\n#Reels #ai',
+  });
+  assert.deepEqual(contentFor('facebook', {}, 'Fallback'), { title: 'Fallback' });
+});
