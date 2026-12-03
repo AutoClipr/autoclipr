@@ -1,3 +1,4 @@
+import { allFeaturesOn } from '../features/feature-test-double';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ClipsService } from './clips.service';
 import { ClipsRepository, type Clip } from './clips.repository';
@@ -37,6 +38,7 @@ function makeClip(overrides: Partial<Clip> = {}): Clip {
 }
 
 describe('ClipsService', () => {
+  let features: ReturnType<typeof allFeaturesOn>;
   let service: ClipsService;
   let clipsRepo: jest.Mocked<ClipsRepository>;
   let publicationsRepo: jest.Mocked<PublicationsRepository>;
@@ -95,6 +97,7 @@ describe('ClipsService', () => {
 
     config = { get: jest.fn().mockReturnValue('clips') };
 
+    features = allFeaturesOn();
     service = new ClipsService(
       clipsRepo,
       publicationsRepo,
@@ -105,6 +108,7 @@ describe('ClipsService', () => {
       storage,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       config as any,
+      features as never,
     );
   });
 
@@ -116,6 +120,12 @@ describe('ClipsService', () => {
   });
 
   describe('generate', () => {
+    it('refuses when AI Clip Generation is off', async () => {
+      features.assertEnabled.mockRejectedValueOnce(new Error('AI Clip Generation is currently unavailable.'));
+      await expect(service.generate('u1', { video_id: 'v1' } as never)).rejects.toThrow('AI Clip Generation');
+      expect(features.assertEnabled).toHaveBeenCalledWith('ai_clip_generation');
+    });
+
     it('throws NotFoundException when the video does not exist', async () => {
       videosRepo.getById.mockResolvedValue(null);
       await expect(service.generate('u1', { video_id: 'v1' })).rejects.toThrow(
@@ -476,6 +486,13 @@ describe('ClipsService', () => {
 
   describe('publish', () => {
     const dto = { platforms: ['youtube' as const] };
+
+    it('refuses before reading the clip when publishing is switched off', async () => {
+      features.assertPublishing.mockRejectedValueOnce(new Error('YouTube Publishing is currently unavailable.'));
+      await expect(service.publish('u1', 'c1', dto)).rejects.toThrow('YouTube Publishing');
+      expect(features.assertPublishing).toHaveBeenCalledWith(['youtube']);
+      expect(clipsRepo.getById).not.toHaveBeenCalled();
+    });
 
     it('throws NotFoundException when the clip does not exist', async () => {
       clipsRepo.getById.mockResolvedValue(null);

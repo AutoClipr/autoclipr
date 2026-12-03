@@ -21,6 +21,8 @@ export type HookTemplate = {
   defaultSeconds: number;
   ratios: string[];
   sfx: "whoosh" | "pop" | "riser" | "hit" | "none";
+  /** False when this kind (hooks or headlines) is switched off in Feature Management. */
+  available?: boolean;
   allowed: boolean;
 };
 

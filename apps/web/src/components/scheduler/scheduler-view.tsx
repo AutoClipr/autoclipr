@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   CalendarDays,
+  CalendarOff,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -21,6 +22,7 @@ import {
 import { getAccessToken } from "@/lib/auth-token";
 import { apiFetch } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useFeatures } from "@/lib/feature-config";
 import {
   SCHEDULER_PLATFORMS,
   dayKey,
@@ -51,6 +53,7 @@ function addDays(d: Date, n: number) {
 }
 
 export function SchedulerView() {
+  const { on } = useFeatures();
   const tz = viewerTimeZone();
   const [view, setView] = useState<View>("month");
   const [cursor, setCursor] = useState(() => new Date());
@@ -158,6 +161,17 @@ export function SchedulerView() {
     view === "week"
       ? `${range.start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${addDays(range.start, 6).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
       : cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+
+  // Feature Management: scheduling (or publishing as a whole) switched off.
+  if (!on("post_scheduling") || !on("social_media_publishing")) {
+    return (
+      <div className="mx-auto flex max-w-xl flex-col items-center gap-3 rounded-2xl border border-[#253244] bg-[#0B1220] px-6 py-16 text-center">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1A2739] text-[#94A3B8]"><CalendarOff className="h-6 w-6" /></span>
+        <p className="text-base font-semibold text-[#F8FAFC]">Post scheduling is temporarily unavailable</p>
+        <p className="max-w-sm text-sm text-[#94A3B8]">Your scheduled posts are safe. Please check back later.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="relative mx-auto max-w-6xl">

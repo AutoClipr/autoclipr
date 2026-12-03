@@ -1,3 +1,4 @@
+import { FeatureManagementService } from '../features/feature-management.service';
 import { randomUUID } from 'crypto';
 import {
   BadRequestException,
@@ -46,6 +47,7 @@ export class ScheduledPostsService {
     private readonly clips: ClipsRepository,
     private readonly platforms: PlatformsRepository,
     private readonly storage: StorageService,
+    private readonly features: FeatureManagementService,
   ) {}
 
   private db() {
@@ -59,6 +61,7 @@ export class ScheduledPostsService {
    */
   async createUploadUrl(userId: string, dto: UploadUrlDto) {
     await this.assertPaidPlan(userId);
+    await this.features.assertScheduling();
     const ext = dto.filename.split('.').pop()?.toLowerCase() ?? '';
     if (!(UPLOAD_EXTENSIONS as readonly string[]).includes(ext) || !dto.mime_type.startsWith('video/')) {
       throw new BadRequestException(`Upload an ${UPLOAD_EXTENSIONS.join(', ').toUpperCase()} video.`);
@@ -130,6 +133,7 @@ export class ScheduledPostsService {
 
   async create(userId: string, dto: CreateScheduledPostDto) {
     await this.assertPaidPlan(userId);
+    await this.features.assertScheduling((dto.targets ?? []).map((t) => t.platform));
     const values = await this.validate(userId, dto);
     const { data, error } = await this.db()
       .from('scheduled_posts')
@@ -145,6 +149,7 @@ export class ScheduledPostsService {
   /** Edit a draft or scheduled post: caption, media, destinations or time. */
   async update(userId: string, id: string, dto: CreateScheduledPostDto) {
     await this.assertPaidPlan(userId);
+    await this.features.assertScheduling((dto.targets ?? []).map((t) => t.platform));
     const existing = await this.get(userId, id);
     this.assertEditable(existing);
     const values = await this.validate(userId, dto);
@@ -163,6 +168,7 @@ export class ScheduledPostsService {
   async reschedule(userId: string, id: string, dto: RescheduleDto) {
     await this.assertPaidPlan(userId);
     const existing = await this.get(userId, id);
+    await this.features.assertScheduling((existing.scheduled_post_targets ?? []).map((t) => t.platform));
     this.assertEditable(existing);
     if (existing.status !== 'scheduled') {
       throw new BadRequestException('Only scheduled posts can be rescheduled.');
@@ -198,6 +204,7 @@ export class ScheduledPostsService {
   async publishNow(userId: string, id: string) {
     await this.assertPaidPlan(userId);
     const existing = await this.get(userId, id);
+    await this.features.assertScheduling((existing.scheduled_post_targets ?? []).map((t) => t.platform));
     this.assertEditable(existing);
     if (!existing.scheduled_post_targets?.length) {
       throw new BadRequestException('Pick at least one account to publish to.');
@@ -223,6 +230,7 @@ export class ScheduledPostsService {
     const failed = (existing.scheduled_post_targets ?? []).filter(
       (t) => t.status === 'failed' && (!dto.platform || t.platform === dto.platform),
     );
+    await this.features.assertScheduling(failed.map((t) => t.platform));
     if (!failed.length) throw new BadRequestException('There is nothing to retry.');
     const now = new Date().toISOString();
     for (const t of failed) {

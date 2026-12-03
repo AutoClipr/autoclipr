@@ -1,11 +1,13 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { AdminGuard } from '../../common/guards/admin.guard';
 import { FeatureManagementController, PublicFeaturesController } from './features.controller';
-import { FeatureSettingsService } from './feature-settings.service';
+import { FeatureManagementService } from './feature-management.service';
 
+/** Global: any service can inject FeatureManagementService to enforce flags. */
+@Global()
 @Module({
   controllers: [FeatureManagementController, PublicFeaturesController],
-  providers: [FeatureSettingsService, AdminGuard],
-  exports: [FeatureSettingsService],
+  providers: [FeatureManagementService, AdminGuard],
+  exports: [FeatureManagementService],
 })
 export class FeaturesModule {}

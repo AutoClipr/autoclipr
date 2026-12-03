@@ -21,6 +21,7 @@ import {
   CATALOG, Checklist, ContentStep, LIMITS, Row, emptyContent, problems, tagStr, type Content, type Pid,
 } from "@/components/publishing/composer";
 import { cn } from "@/lib/utils";
+import { PLATFORM_FEATURE, useFeatures } from "@/lib/feature-config";
 import {
   formatDateTime,
   timeZoneOptions,
@@ -115,6 +116,8 @@ export function ScheduleComposer({
   startWithUpload?: boolean;
   editing?: ScheduledPost | null;
 }) {
+  // Feature Management: hide built platforms an admin switched off.
+  const { on: featureOn } = useFeatures();
   const tz0 = viewerTimeZone();
   const [step, setStep] = useState(0);
   const [mediaTab, setMediaTab] = useState<"library" | "upload">("library");
@@ -673,7 +676,7 @@ export function ScheduleComposer({
                     </Link>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {CATALOG.map((p) => {
+                    {CATALOG.filter((p) => !(PUBLISHABLE.includes(p.id as Pid) && PLATFORM_FEATURE[p.id] && !featureOn(PLATFORM_FEATURE[p.id]))).map((p) => {
                       const c = conn(p.id);
                       const publishable = PUBLISHABLE.includes(p.id as Pid);
                       const ready = publishable && isReady(p.id);

@@ -1,30 +1,45 @@
--- Platform feature settings: admin-controlled switches read by the API at
--- request time, so toggling a feature needs no deploy or restart.
--- One row per settings group; `value` is validated by the API before saving.
--- Safe to re-run.
+-- Centralized feature flags (Admin → Feature Management). Safe to re-run.
+--
+-- The API's feature catalog (apps/api/src/modules/features/feature-catalog.ts)
+-- defines which keys exist and inserts any missing row on start, so new
+-- features need no migration. Admins change enabled / status / credits /
+-- config here; the API reads it at request time (no deploy or restart).
 
-create table if not exists public.platform_feature_settings (
-  key               text primary key,
-  value             jsonb not null,
+create table if not exists public.platform_feature_flags (
+  id                uuid primary key default gen_random_uuid(),
+  feature_key       text not null unique,
+  name              text not null,
+  description       text not null default '',
+  category          text not null,
+  enabled           boolean not null default true,
+  status            text not null default 'standard'
+                    check (status in ('standard', 'beta', 'premium', 'coming_soon')),
+  -- Credits per unit (minute or clip) when the feature charges; null otherwise.
+  credit_cost       integer check (credit_cost is null or (credit_cost >= 0 and credit_cost <= 1000)),
+  -- Feature-specific parameters, e.g. URL providers or supported languages.
+  configuration     jsonb not null default '{}'::jsonb,
+  created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
   updated_by        uuid,
   updated_by_email  text
 );
 
--- Only the API (service role) reads or writes this table.
-alter table public.platform_feature_settings enable row level security;
+-- One row per change, for each feature's history panel. Changes are also
+-- written to admin_audit_log for the Audit Logs page.
+create table if not exists public.platform_feature_flag_history (
+  id           uuid primary key default gen_random_uuid(),
+  feature_key  text not null,
+  action       text not null,
+  previous     jsonb,
+  next         jsonb,
+  actor_id     uuid,
+  actor_email  text,
+  created_at   timestamptz not null default now()
+);
 
--- Video input methods on the Create page. Everything on by default, which is
--- the behaviour before this table existed.
-insert into public.platform_feature_settings (key, value)
-values (
-  'video_sources',
-  '{
-    "urlImport": {
-      "enabled": true,
-      "providers": { "youtube": true, "vimeo": true, "loom": true, "googleDrive": true, "directMp4": true }
-    },
-    "localUpload": { "enabled": true }
-  }'::jsonb
-)
-on conflict (key) do nothing;
+create index if not exists idx_feature_flag_history_key
+  on public.platform_feature_flag_history (feature_key, created_at desc);
+
+-- Only the API (service role) reads or writes these.
+alter table public.platform_feature_flags enable row level security;
+alter table public.platform_feature_flag_history enable row level security;

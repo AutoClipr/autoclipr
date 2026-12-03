@@ -55,6 +55,16 @@ describe('HttpExceptionFilter', () => {
     );
   });
 
+  it('keeps a machine-readable code set by the thrower (e.g. FEATURE_DISABLED)', () => {
+    filter.catch(new HttpException({ code: 'FEATURE_DISABLED', message: 'Off' }, HttpStatus.FORBIDDEN), buildHost(baseRequest));
+    expect(jsonMock).toHaveBeenCalledWith(ApiResponse.fail('FEATURE_DISABLED', 'Off'));
+  });
+
+  it('ignores a code that is not an upper-case identifier', () => {
+    filter.catch(new HttpException({ code: 'bad code!', message: 'Nope' }, HttpStatus.FORBIDDEN), buildHost(baseRequest));
+    expect(jsonMock).toHaveBeenCalledWith(ApiResponse.fail('FORBIDDEN', 'Nope'));
+  });
+
   it('handles an HttpException with an object response containing a string message', () => {
     const exception = new HttpException(
       { message: 'Bad input', error: 'Bad Request' },

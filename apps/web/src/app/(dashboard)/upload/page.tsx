@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Link2, PauseCircle, Sparkles, Upload } from "lucide-react";
-import { useVideoSourceAvailability } from "@/lib/feature-config";
+import { useFeatures } from "@/lib/feature-config";
 import { UploadForm } from "@/components/dashboard/upload-form";
 import { CreateFromUrl } from "@/components/dashboard/create-from-url";
 import { cn } from "@/lib/utils";
@@ -16,9 +16,10 @@ export default function UploadPage() {
   const [tab, setTab] = useState<"url" | "file">("url");
   // Admin switches (Feature Management). Until loaded, or if the call fails,
   // show both: the API refuses a disabled source anyway.
-  const { config, loading } = useVideoSourceAvailability();
-  const urlOn = config ? config.urlImport.enabled : true;
-  const fileOn = config ? config.localUpload.enabled : true;
+  const { feature, loading, on } = useFeatures();
+  // Both inputs need AI clip generation; each has its own switch too.
+  const urlOn = on("ai_clip_generation") && on("video_url_import");
+  const fileOn = on("ai_clip_generation") && on("local_video_upload");
   const visibleTabs = tabs.filter((t) => (t.id === "url" ? urlOn : fileOn));
 
   // If the open tab gets switched off while the page is open, move to the other one.
@@ -88,7 +89,7 @@ export default function UploadPage() {
         })}
       </div>
 
-      {tab === "url" && urlOn ? <CreateFromUrl providers={config?.urlImport.providers} /> : <UploadForm />}
+      {tab === "url" && urlOn ? <CreateFromUrl providers={feature("video_url_import")?.config?.providers} /> : <UploadForm />}
       </>
       )}
     </div>

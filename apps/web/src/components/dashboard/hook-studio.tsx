@@ -85,9 +85,19 @@ export function HookSection({
   const [upsell, setUpsell] = useState<"none" | "premium" | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   const access = data?.access ?? "none";
+  // Kinds an admin left on in Feature Management (AI Hooks / AI Headlines).
+  const kinds = (["viral", "headline"] as const).filter((k) => (data?.templates ?? []).some((t) => t.kind === k && t.available !== false));
   const list = (data?.templates ?? []).filter((t) => t.kind === hook.kind);
   const current = data?.templates.find((t) => t.id === hook.template_id);
   const set = (p: Partial<HookSettings>) => onChange({ ...hook, ...p });
+
+  // A kind switched off while selected: move to the other, or turn the hook off.
+  useEffect(() => {
+    if (!data || kinds.includes(hook.kind)) return;
+    if (kinds.length) switchKind(kinds[0]);
+    else if (hook.enabled) onChange({ ...hook, enabled: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, kinds.join(","), hook.kind]);
 
   function toggle() {
     if (hook.enabled) return set({ enabled: false });
@@ -109,6 +119,8 @@ export function HookSection({
     set({ kind, template_id: first.id, duration: first.defaultSeconds, ...(kind === "viral" ? { font: undefined, size: undefined, color: undefined, bg_color: undefined, position: undefined, animation: undefined, background: undefined } : {}) });
   }
 
+  if (data && !kinds.length) return null;
+
   return (
     <div className={cn("border-t border-[#253244] pt-6", FONT_VARS)}>
       <HookKeyframes />
@@ -128,7 +140,7 @@ export function HookSection({
         </div>
         <div className="flex items-center gap-3">
           <div className="inline-flex rounded-lg border border-[#253244] bg-[#0A111B] p-0.5" role="radiogroup" aria-label="Hook type">
-            {(["viral", "headline"] as const).map((k) => (
+            {kinds.map((k) => (
               <button key={k} type="button" role="radio" aria-checked={hook.kind === k} onClick={() => switchKind(k)}
                 className={cn("inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium", hook.kind === k ? "bg-[#263244] text-white" : "text-[#94A3B8] hover:text-white")}>
                 {k === "viral" ? "Viral hook" : "Headline"}

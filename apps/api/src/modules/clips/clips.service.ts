@@ -1,3 +1,4 @@
+import { FeatureManagementService } from '../features/feature-management.service';
 import { planFor } from '../../common/plans';
 import {
   BadRequestException,
@@ -38,6 +39,7 @@ export class ClipsService {
     private readonly jobsService: JobsService,
     private readonly storage: StorageService,
     private readonly config: ConfigService,
+    private readonly features: FeatureManagementService,
   ) {}
 
   private clipsBucket(): string {
@@ -109,6 +111,7 @@ export class ClipsService {
   }
 
   async generate(userId: string, dto: GenerateClipsDto) {
+    await this.features.assertEnabled('ai_clip_generation');
     const video = await this.videosRepo.getById(dto.video_id, userId);
     if (!video) throw new NotFoundException('Video not found');
     if (video.status !== 'ready') {
@@ -217,6 +220,8 @@ export class ClipsService {
   }
 
   async publish(userId: string, clipId: string, dto: PublishClipDto) {
+    // Feature Management: publishing and each chosen platform must be on.
+    await this.features.assertPublishing(dto.platforms);
     const clip = await this.clipsRepo.getById(clipId, userId);
     if (!clip) throw new NotFoundException('Clip not found');
     if (clip.status !== 'completed' || !clip.storage_path) {

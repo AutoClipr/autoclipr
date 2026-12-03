@@ -1,3 +1,4 @@
+import { allFeaturesOn } from '../features/feature-test-double';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { VideosService } from './videos.service';
 import { VideosRepository } from './videos.repository';
@@ -19,7 +20,7 @@ describe('VideosService', () => {
   let usersRepo: jest.Mocked<UsersRepository>;
   let monitoring: { recordEvent: jest.Mock; noticeError: jest.Mock };
   let config: { get: jest.Mock };
-  let features: { assertLocalUploadEnabled: jest.Mock; assertUrlImportAllowed: jest.Mock };
+  let features: ReturnType<typeof allFeaturesOn>;
 
   beforeEach(() => {
     videosRepo = {
@@ -74,7 +75,7 @@ describe('VideosService', () => {
     monitoring = { recordEvent: jest.fn(), noticeError: jest.fn() };
     brandKits = { renderConfig: jest.fn().mockResolvedValue({ kit_id: 'bk1', name: 'My brand' }) };
     config = { get: jest.fn() };
-    features = { assertLocalUploadEnabled: jest.fn().mockResolvedValue(undefined), assertUrlImportAllowed: jest.fn().mockResolvedValue(undefined) };
+    features = allFeaturesOn();
 
     service = new VideosService(
       videosRepo,
@@ -93,7 +94,7 @@ describe('VideosService', () => {
 
   describe('initUpload', () => {
     it('refuses before signing anything when uploads are disabled', async () => {
-      features.assertLocalUploadEnabled.mockRejectedValueOnce(new Error('Uploading files is currently disabled.'));
+      features.assertLocalUpload.mockRejectedValueOnce(new Error('Uploading files is currently disabled.'));
       await expect(service.initUpload('user-1', { title: 't', filename: 'a.mp4' })).rejects.toThrow('Uploading files is currently disabled.');
       expect(storage.createSignedUploadUrl).not.toHaveBeenCalled();
       expect(videosRepo.create).not.toHaveBeenCalled();
@@ -186,9 +187,9 @@ describe('VideosService', () => {
     const dto = { url: 'https://www.youtube.com/watch?v=abc123' };
 
     it('refuses a disabled source before charging or creating a row', async () => {
-      features.assertUrlImportAllowed.mockRejectedValueOnce(new Error('Loom links are currently disabled.'));
+      features.assertUrlImport.mockRejectedValueOnce(new Error('Loom links are currently disabled.'));
       await expect(service.importFromUrl('user-1', { url: 'https://www.loom.com/share/abc' })).rejects.toThrow('Loom links are currently disabled.');
-      expect(features.assertUrlImportAllowed).toHaveBeenCalledWith('loom');
+      expect(features.assertUrlImport).toHaveBeenCalledWith('loom');
       expect(usersRepo.deductCredits).not.toHaveBeenCalled();
       expect(videosRepo.create).not.toHaveBeenCalled();
     });
@@ -739,6 +740,66 @@ describe('VideosService', () => {
       expect(res.items.find((e) => e.id === 'ai_emojis')!.allowed).toBe(true);
       expect(res.items.find((e) => e.id === 'auto_zoom')!.allowed).toBe(false);
       expect(res.items.find((e) => e.id === 'eye_contact')!.allowed).toBe(false);
+    });
+  });
+
+  describe('Feature Management', () => {
+    const ready = () => {
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'pro' } as never);
+    };
+
+    it('needs clip generation on before an upload starts AI work', async () => {
+      ready();
+      features.assertEnabled.mockRejectedValueOnce(new Error('AI Clip Generation is currently unavailable.'));
+      await expect(service.completeUpload('u1', 'v1', {} as never)).rejects.toThrow('AI Clip Generation is currently unavailable.');
+      expect(usersRepo.deductCredits).not.toHaveBeenCalled();
+    });
+
+    it('checks custom lengths, but not platform tags (nothing is posted here)', async () => {
+      ready();
+      await service.completeUpload('u1', 'v1', { durations: [30], auto_publish: true, platforms: ['youtube'] } as never);
+      expect(features.assertEnabled).toHaveBeenCalledWith('custom_clip_length');
+      expect(features.assertPublishing).not.toHaveBeenCalled();
+      features.assertEnabled.mockClear();
+      await service.completeUpload('u1', 'v1', { auto_publish: true } as never);
+      expect(features.assertEnabled).not.toHaveBeenCalledWith('custom_clip_length');
+    });
+
+    it('refuses an SRT when subtitle upload is off', async () => {
+      ready();
+      features.assertEnabled.mockImplementation(async (k: string) => {
+        if (k === 'subtitle_upload') throw new Error('Subtitle Upload is currently unavailable.');
+      });
+      await expect(service.completeUpload('u1', 'v1', { subtitle_srt_path: 'u1/subtitles/a.srt' } as never)).rejects.toThrow('Subtitle Upload');
+      await expect(service.createSubtitleUpload('u1', { filename: 'a.srt' } as never)).rejects.toThrow('Subtitle Upload');
+      await expect(service.validateSubtitle('u1', 'u1/subtitles/a.srt')).rejects.toThrow('Subtitle Upload');
+      features.assertEnabled.mockReset();
+    });
+
+    it('charges enhancements and hooks at the admin-set prices', async () => {
+      ready();
+      features.enhancementRates.mockResolvedValueOnce({ motion_graphics: 9 });
+      features.hookCredits.mockResolvedValueOnce(4);
+      await service.completeUpload('u1', 'v1', { clip_count: 5, durations: [60], enhancements: { motion_graphics: {} }, hook: { kind: 'viral', template_id: 'halo' } } as never);
+      // 5 clips × (1 + 4 hook) + 9/min × 1 min × 5 clips
+      expect(usersRepo.deductCredits).toHaveBeenCalledWith('u1', 25 + 45, 'upload_pipeline', 'v1');
+      expect(features.enhancementRates).toHaveBeenCalledWith(['motion_graphics'], { voice_dubbing: undefined, caption_translation: undefined });
+    });
+
+    it('lists enhancements and hooks with live availability and prices', async () => {
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'pro' } as never);
+      features.isFeatureEnabled.mockImplementation(async (k: string) => k !== 'auto_sfx' && k !== 'ai_hooks');
+      features.getFeatureCreditCost.mockImplementation(async (k: string) => (k === 'ai_motion_graphics' ? 8 : k === 'ai_headlines' ? 3 : null));
+      const list = await service.enhancementList('u1');
+      expect(list.items.find((e) => e.id === 'auto_sfx')).toMatchObject({ available: false, paused: true, allowed: false });
+      expect(list.items.find((e) => e.id === 'eye_contact')).toMatchObject({ available: false, paused: false });
+      expect(list.items.find((e) => e.id === 'motion_graphics')).toMatchObject({ creditsPerMinute: 8, allowed: true });
+      expect(list.items.find((e) => e.id === 'enhance_audio')?.creditsPerMinute).toBe(6);
+      const hooks = await service.hookTemplates('u1');
+      expect(hooks.templates.find((t) => t.kind === 'viral')).toMatchObject({ available: false, allowed: false });
+      expect(hooks.templates.find((t) => t.kind === 'headline')).toMatchObject({ credits: 3, available: true });
     });
   });
 

@@ -59,6 +59,17 @@ export function EnhancementsPanel({
   const [upsell, setUpsell] = useState(false);
   const est = estimateCredits(data?.items, value, clipCount, durations);
 
+  // Drop anything an admin switched off while it was selected (the API would refuse it).
+  useEffect(() => {
+    if (!data) return;
+    const paused = data.items.filter((e) => e.paused && value[e.id as keyof EnhancementSettings]);
+    if (!paused.length) return;
+    const next = { ...value };
+    for (const e of paused) delete next[e.id as keyof EnhancementSettings];
+    onChange(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
   function toggle(e: Enhancement) {
     if (!e.available) return;
     if (value[e.id as keyof EnhancementSettings]) {
@@ -99,11 +110,11 @@ export function EnhancementsPanel({
         <div className="flex h-24 items-center justify-center text-[#64748B]"><Loader2 className="h-5 w-5 animate-spin" /></div>
       ) : (
         <div className="mt-2 space-y-5">
-          {GROUPS.map((g) => (
+          {GROUPS.filter((g) => data.items.some((e) => e.group === g.id && !e.paused)).map((g) => (
             <div key={g.id}>
               <p className="mb-1 text-xs font-medium text-[#94A3B8]">{g.label}</p>
               <div className="divide-y divide-[#1c2636] rounded-xl border border-[#253244] bg-[#0A111B]">
-                {data.items.filter((e) => e.group === g.id).map((e) => {
+                {data.items.filter((e) => e.group === g.id && !e.paused).map((e) => {
                   const Icon = ICONS[e.id];
                   const on = !!value[e.id as keyof EnhancementSettings];
                   return (

@@ -24,6 +24,7 @@ import {
   emptyContent, type Content, type Phase, type Pid, type Step,
 } from "@/components/publishing/composer";
 import { usePlatformAvailability } from "@/hooks/use-platform-availability";
+import { PLATFORM_FEATURE, useFeatures } from "@/lib/feature-config";
 
 type PostClipModalProps = { clip: Clip; open: boolean; onClose: () => void; onPosted?: () => void };
 
@@ -32,6 +33,7 @@ const draftKey = (id: string) => `autoclipr_publish_draft_${id}`;
 /* ── Modal ──────────────────────────────────────────────────────────── */
 
 export function PostClipModal({ clip, open, onClose, onPosted }: PostClipModalProps) {
+  const { on: featureOn } = useFeatures();
   const { banned } = usePlatformAvailability();
   const [conns, setConns] = useState<PlatformConnection[]>([]);
   const [loading, setLoading] = useState(true);
@@ -274,14 +276,14 @@ export function PostClipModal({ clip, open, onClose, onPosted }: PostClipModalPr
                   </button>
                 ) : !scheduling && (
                   <>
-                    <button type="button" disabled={busy !== null} onClick={() => saveToScheduler(null, Intl.DateTimeFormat().resolvedOptions().timeZone)}
+                    {featureOn("post_scheduling") && <button type="button" disabled={busy !== null} onClick={() => saveToScheduler(null, Intl.DateTimeFormat().resolvedOptions().timeZone)}
                       className="hidden h-10 items-center gap-1.5 rounded-xl border border-[#263244] px-4 text-sm font-medium text-[#CBD5E1] transition hover:bg-[#162133] disabled:opacity-50 sm:flex">
                       {busy === "draft" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} Save as draft
-                    </button>
-                    <button type="button" disabled={busy !== null || invalid.length > 0} onClick={() => setScheduling(true)}
+                    </button>}
+                    {featureOn("post_scheduling") && <button type="button" disabled={busy !== null || invalid.length > 0} onClick={() => setScheduling(true)}
                       className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#54D045]/40 px-4 text-sm font-medium text-[#8fe383] transition hover:bg-[#54D045]/10 disabled:opacity-40 sm:flex-none">
                       <CalendarClock className="h-4 w-4" /> Schedule
-                    </button>
+                    </button>}
                     <button type="button" disabled={busy !== null || invalid.length > 0 || !selected.length} onClick={() => publish(selected)}
                       className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#54D045] px-5 text-sm font-semibold text-[#0B1120] transition hover:bg-[#62dd52] disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none">
                       {busy === "publish" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
@@ -301,11 +303,22 @@ export function PostClipModal({ clip, open, onClose, onPosted }: PostClipModalPr
 /* ── Step 1: platforms ──────────────────────────────────────────────── */
 
 function PlatformsStep({ conns, banned, selected, setSelected }: { conns: PlatformConnection[]; banned: ReadonlySet<string>; selected: Pid[]; setSelected: (s: Pid[]) => void }) {
+  // Feature Management: publishing as a whole, and each built platform, can be switched off.
+  const { on } = useFeatures();
+  if (!on("social_media_publishing")) {
+    return (
+      <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
+        <Ban className="h-6 w-6 text-[#94A3B8]" />
+        <p className="text-sm font-semibold text-[#F5F7FA]">Publishing is temporarily unavailable</p>
+        <p className="max-w-sm text-xs text-[#94A3B8]">You can still download this clip and post it yourself. Please check back later.</p>
+      </div>
+    );
+  }
   return (
     <div className="p-4 sm:p-6">
       <p className="mb-4 text-sm text-[#94A3B8]">Choose where this clip goes. You&apos;ll customise the text for each platform next.</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {CATALOG.map((p) => {
+        {CATALOG.filter((p) => !(p.publishable && PLATFORM_FEATURE[p.id] && !on(PLATFORM_FEATURE[p.id]))).map((p) => {
           const c = conns.find((x) => x.platform === p.id);
           const isBanned = banned.has(p.id);
           const needsAuth = !!c && c.can_post === false;

@@ -26,6 +26,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const res = exception.getResponse();
+      let customCode: string | null = null;
       if (typeof res === 'string') {
         message = res;
       } else if (typeof res === 'object' && res !== null) {
@@ -34,8 +35,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
         if (Array.isArray(body.message)) {
           message = body.message.join(', ');
         }
+        // A machine-readable code set by the thrower, e.g. FEATURE_DISABLED.
+        if (typeof body.code === 'string' && /^[A-Z][A-Z0-9_]{2,40}$/.test(body.code)) customCode = body.code;
       }
-      code = HttpStatus[status] ?? 'HTTP_ERROR';
+      code = customCode ?? HttpStatus[status] ?? 'HTTP_ERROR';
     } else if (exception instanceof Error) {
       message = exception.message;
       if (/ENOTFOUND base\b/i.test(message)) {

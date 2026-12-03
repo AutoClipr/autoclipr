@@ -19,6 +19,8 @@ export type Enhancement = {
   creditsPerMinute: number;
   beta?: boolean;
   available: boolean;
+  /** Built, but switched off in Feature Management: hidden, not "coming soon". */
+  paused?: boolean;
   allowed: boolean;
 };
 

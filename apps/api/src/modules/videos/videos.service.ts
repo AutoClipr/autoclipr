@@ -20,7 +20,8 @@ import { InitUploadDto } from './dto/init-upload.dto';
 import { ImportUrlDto } from './dto/import-url.dto';
 import { CompleteUploadDto } from './dto/complete-upload.dto';
 import { getSourceLabel, parseVideoUrl } from './utils/video-url.util';
-import { FeatureSettingsService } from '../features/feature-settings.service';
+import { featureForEnhancement, featureForHookKind } from '../features/feature-catalog';
+import { FeatureManagementService } from '../features/feature-management.service';
 import { formatMinutes, planFor } from '../../common/plans';
 import { BrandKitsService } from '../brand-kits/brand-kits.service';
 
@@ -38,11 +39,11 @@ export class VideosService {
     private readonly monitoring: MonitoringService,
     private readonly config: ConfigService,
     private readonly brandKits: BrandKitsService,
-    private readonly features: FeatureSettingsService,
+    private readonly features: FeatureManagementService,
   ) {}
 
   async initUpload(userId: string, dto: InitUploadDto) {
-    await this.features.assertLocalUploadEnabled();
+    await this.features.assertLocalUpload();
     const bucket =
       this.config.get<string>('buckets.videos') ??
       process.env.STORAGE_BUCKET_VIDEOS ??
@@ -100,8 +101,9 @@ export class VideosService {
         'Unsupported URL. Use YouTube, Vimeo, Loom, Google Drive, or a direct MP4 link.',
       );
     }
-    // Admin switches (Feature Management): URL import on, and this provider on.
-    await this.features.assertUrlImportAllowed(parsed.sourceType);
+    // Feature Management: clip generation, URL import and this provider must be on.
+    await this.features.assertUrlImport(parsed.sourceType);
+    await this.assertRequestFeatures(dto);
 
     const limits = await this.planLimits(userId);
     // Before charging: an unknown/foreign kit or a Starter plan fails here.
@@ -245,6 +247,8 @@ export class VideosService {
     if (!hook) return { payload: {}, perClip: 0 };
     const t = hookTemplate(hook.template_id);
     if (!t || t.kind !== hook.kind) throw new BadRequestException('Unknown hook template.');
+    // Enabled check and the per-clip price come from Feature Management.
+    const credits = await this.features.hookCredits(t.kind);
     if (!t.ratios.includes(ratio)) throw new BadRequestException(`${t.name} isn't available for ${ratio} output.`);
     const plan = planFor((await this.usersRepo.getById(userId))?.subscription_tier);
     if (!hookAllowed(plan.hookAccess, t)) {
@@ -255,7 +259,7 @@ export class VideosService {
       );
     }
     return {
-      perClip: t.credits,
+      perClip: credits,
       payload: {
         hook: {
           ...hook,
@@ -264,7 +268,7 @@ export class VideosService {
           sfx: hook.sfx ?? t.sfx !== 'none',
           sfx_type: t.sfx,
           // Refunded per clip by the worker if this hook fails to render.
-          credits: t.credits,
+          credits,
           text: hook.text?.trim() || undefined,
         },
       },
@@ -291,12 +295,28 @@ export class VideosService {
     if (dto?.voice_dubbing && dto?.caption_translation && dto.voice_dubbing.language !== dto.caption_translation.language) {
       throw new BadRequestException('Voice dubbing and caption translation must use the same language.');
     }
+    // Enabled check, allowed languages and per-minute rates come from Feature Management.
+    const rates = await this.features.enhancementRates(on, {
+      voice_dubbing: dto?.voice_dubbing?.language,
+      caption_translation: dto?.caption_translation?.language,
+    });
     const maxSeconds = Math.max(60, ...(durations?.length ? durations : [60]));
-    const { perMinute, credits } = estimateEnhancementCredits(on as EnhancementId[], clipCount, maxSeconds);
+    const { perMinute, credits } = estimateEnhancementCredits(on as EnhancementId[], clipCount, maxSeconds, rates);
     return {
       credits,
       payload: { enhancements: dto, enhancement_billing: { per_minute: perMinute, charged: credits } },
     };
+  }
+
+  /**
+   * Per-request options governed by Feature Management: custom clip lengths
+   * and an uploaded SRT. Checked before any charge. (`platforms` here are only
+   * tags on the result; posting goes through /clips/:id/publish, which checks
+   * the publishing flags.)
+   */
+  private async assertRequestFeatures(dto: { durations?: number[]; subtitle_srt_path?: string }) {
+    if (dto.durations?.length) await this.features.assertEnabled('custom_clip_length');
+    if (dto.subtitle_srt_path) await this.features.assertEnabled('subtitle_upload');
   }
 
   /** Enhancements with the caller's access to each. */
@@ -304,7 +324,17 @@ export class VideosService {
     const plan = planFor((await this.usersRepo.getById(userId))?.subscription_tier);
     return {
       access: plan.enhancementAccess,
-      items: ENHANCEMENTS.map((e) => ({ ...e, allowed: enhancementAllowed(plan.enhancementAccess, e) })),
+      items: await Promise.all(
+        ENHANCEMENTS.map(async (e) => {
+          // Availability and price as set in Feature Management.
+          const key = featureForEnhancement(e.id)?.key;
+          const on = key ? await this.features.isFeatureEnabled(key) : e.available;
+          const price = key ? await this.features.getFeatureCreditCost(key) : null;
+          // paused: built, but switched off by an admin (the web hides it rather than "coming soon").
+          const item = { ...e, available: e.available && on, paused: e.available && !on, creditsPerMinute: price ?? e.creditsPerMinute };
+          return { ...item, allowed: enhancementAllowed(plan.enhancementAccess, item) };
+        }),
+      ),
     };
   }
 
@@ -313,12 +343,20 @@ export class VideosService {
     const plan = planFor((await this.usersRepo.getById(userId))?.subscription_tier);
     return {
       access: plan.hookAccess,
-      templates: HOOK_TEMPLATES.map((t) => ({ ...t, allowed: hookAllowed(plan.hookAccess, t) })),
+      templates: await Promise.all(
+        HOOK_TEMPLATES.map(async (t) => {
+          const key = featureForHookKind(t.kind)?.key;
+          const on = key ? await this.features.isFeatureEnabled(key) : true;
+          const price = key ? await this.features.getFeatureCreditCost(key) : null;
+          return { ...t, credits: price ?? t.credits, available: on, allowed: on && hookAllowed(plan.hookAccess, t) };
+        }),
+      ),
     };
   }
 
   /** Signed upload URL for an .srt under the caller's own prefix. */
   async createSubtitleUpload(userId: string, dto: SubtitleUploadDto) {
+    await this.features.assertEnabled('subtitle_upload');
     if (!/\.srt$/i.test(dto.filename)) throw new BadRequestException('Only .srt subtitle files are supported.');
     const path = `${userId}/subtitles/${randomUUID()}.srt`;
     const signed = await this.storage.createSignedUploadUrl(path, this.videosBucket());
@@ -330,6 +368,7 @@ export class VideosService {
    * returns cue count, skipped blocks and a short preview.
    */
   async validateSubtitle(userId: string, path: string) {
+    await this.features.assertEnabled('subtitle_upload');
     if (!path.startsWith(`${userId}/subtitles/`) || path.includes('..')) throw new BadRequestException('Invalid subtitle file.');
     const url = await this.storage.createSignedDownloadUrl(this.videosBucket(), path, 120);
     if (!url) throw new BadRequestException('Subtitle file not found. Please upload it again.');
@@ -438,6 +477,10 @@ export class VideosService {
     if (video.status && video.status !== 'uploading') {
       throw new BadRequestException('This video is already being processed.');
     }
+
+    // Feature Management: AI work starts here, so clip generation must be on.
+    await this.features.assertEnabled('ai_clip_generation');
+    await this.assertRequestFeatures(dto);
 
     const limits = await this.planLimits(userId);
     // Early, friendly rejection when the browser already measured the file.

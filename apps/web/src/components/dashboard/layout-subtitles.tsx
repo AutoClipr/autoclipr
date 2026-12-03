@@ -96,6 +96,7 @@ export function LayoutBar({
   subtitle,
   onSubtitleChange,
   thumbnail,
+  allowSubtitles = true,
 }: {
   tier: string | null;
   layout: LayoutConfig;
@@ -104,6 +105,8 @@ export function LayoutBar({
   onSubtitleChange: (s: SubtitleInfo | null) => void;
   /** The source video's thumbnail, shown in the layout tiles. */
   thumbnail?: string | null;
+  /** False when Subtitle Upload is switched off in Feature Management. */
+  allowSubtitles?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [upsell, setUpsell] = useState(false);
@@ -148,7 +151,7 @@ export function LayoutBar({
 
         <input ref={srt.input} type="file" accept=".srt,application/x-subrip" className="hidden"
           onChange={(e) => e.target.files?.[0] && srt.upload(e.target.files[0])} />
-        {!subtitle && (
+        {allowSubtitles && !subtitle && (
           <button type="button" onClick={srt.pick} disabled={srt.busy}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-[#94A3B8] hover:bg-white/[0.06] hover:text-white disabled:opacity-60">
             {srt.busy ? "Checking…" : "Upload SRT"}
@@ -157,7 +160,7 @@ export function LayoutBar({
         )}
       </div>
 
-      {subtitle && (
+      {allowSubtitles && subtitle && (
         <div className="flex items-center gap-2.5 rounded-xl border border-[#54D045]/25 bg-[#54D045]/[0.06] px-3 py-2">
           <FileText className="h-4 w-4 shrink-0 text-[#54D045]" />
           <div className="min-w-0 flex-1" title={subtitle.first.map((c) => `${fmtTime(c.start)}  ${c.text}`).join("\n")}>

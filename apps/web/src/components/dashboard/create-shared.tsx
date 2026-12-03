@@ -42,6 +42,7 @@ import { getAccessToken } from "@/lib/auth-token";
 import { formatPipelineError } from "@/lib/pipeline-errors";
 import { CAPTION_STYLES, DURATIONS, EXPORT_QUALITIES, LANGUAGES, PLATFORMS, formatClipLength } from "@/lib/video-sources";
 import { cn } from "@/lib/utils";
+import { useFeatures } from "@/lib/feature-config";
 
 export const PANEL = "rounded-2xl border border-[#253244] bg-[#101824]";
 export const CLIP_COUNTS = [5, 8, 10, 15, 20];
@@ -94,7 +95,13 @@ export function useClipOptions() {
   const [subtitle, setSubtitle] = useState<SubtitleInfo | null>(null);
   const [hook, setHook] = useState<HookSettings>(DEFAULT_HOOK);
   const [enhancements, setEnhancements] = useState<EnhancementSettings>({});
+  // Feature Management: options an admin switched off are left out of the request.
+  const { on } = useFeatures();
+  const customLengths = on("custom_clip_length");
+  const subtitlesOn = on("subtitle_upload");
   return {
+    customLengths,
+    subtitlesOn,
     enhancements,
     setEnhancements,
     hook,
@@ -121,7 +128,8 @@ export function useClipOptions() {
     payload: () => ({
       clip_count: clipCount,
       // Nothing picked: let the AI choose among typical short-form lengths.
-      durations: durations.length ? durations : [30, 45, 60],
+      // Custom lengths off: send none and the server uses its defaults.
+      ...(customLengths ? { durations: durations.length ? durations : [30, 45, 60] } : {}),
       caption_style: captionStyle,
       caption_language: language,
       export_quality: exportQuality,
@@ -135,7 +143,7 @@ export function useClipOptions() {
           ? {}
           : { background: layout.background, ...(layout.background === "color" ? { background_color: layout.background_color } : {}) }),
       },
-      ...(subtitle ? { subtitle_srt_path: subtitle.path } : {}),
+      ...(subtitle && subtitlesOn ? { subtitle_srt_path: subtitle.path } : {}),
       ...(hook.enabled ? { hook: hookPayload(hook) } : {}),
       ...(Object.keys(enhancements).length ? { enhancements } : {}),
     }),
@@ -683,7 +691,8 @@ export function ClipSettingsPanel({ opts, media, children }: { opts: ClipOptions
           </div>
         </div>
 
-        {/* Duration */}
+        {/* Duration (hidden when Custom Clip Length is switched off) */}
+        {opts.customLengths && (
         <div>
           <p className="mb-2.5 text-sm font-medium text-[#F8FAFC]">
             Preferred clip length <span className="font-normal text-[#64748B]">· pick one or more</span>
@@ -716,6 +725,7 @@ export function ClipSettingsPanel({ opts, media, children }: { opts: ClipOptions
             <p className="mt-2 text-xs text-[#94A3B8]">No length picked — the AI will choose 30–60s for each clip.</p>
           )}
         </div>
+        )}
 
         {/* Language + quality */}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -761,7 +771,7 @@ export function ClipSettingsPanel({ opts, media, children }: { opts: ClipOptions
 /** Layout + SRT bar shown under the video in Step 1. */
 export function SourceLayoutBar({ opts, tier, thumbnail }: { opts: ClipOptions; tier: string | null; thumbnail?: string | null }) {
   return (
-    <LayoutBar tier={tier} layout={opts.layout} onLayoutChange={opts.setLayout} subtitle={opts.subtitle} onSubtitleChange={opts.setSubtitle} thumbnail={thumbnail} />
+    <LayoutBar tier={tier} layout={opts.layout} onLayoutChange={opts.setLayout} subtitle={opts.subtitle} onSubtitleChange={opts.setSubtitle} thumbnail={thumbnail} allowSubtitles={opts.subtitlesOn} />
   );
 }
 
@@ -890,7 +900,7 @@ export function SummaryPanel({
         <Row label="Clips" value={`${opts.clipCount}`} />
         <Row
           label="Clip length"
-          value={opts.durations.length ? opts.durations.map(formatClipLength).join(", ") : "Auto"}
+          value={opts.customLengths && opts.durations.length ? opts.durations.map(formatClipLength).join(", ") : "Auto"}
         />
         <Row label="Brand kit" value={opts.brandKit?.name ?? "No brand kit"} />
         {opts.brandKit ? (

@@ -63,8 +63,14 @@ export const TRANSLATE_LANGUAGES = ['en', 'hi', 'es', 'fr', 'de', 'pt', 'it', 'a
  * the user allowed, rounded up to whole minutes. The worker refunds the
  * difference once real clip lengths are known.
  */
-export function estimateEnhancementCredits(ids: EnhancementId[], clipCount: number, maxClipSeconds: number): { perMinute: number; credits: number } {
-  const perMinute = ids.reduce((sum, id) => sum + (enhancement(id)?.creditsPerMinute ?? 0), 0);
+export function estimateEnhancementCredits(
+  ids: EnhancementId[],
+  clipCount: number,
+  maxClipSeconds: number,
+  /** Per-minute rates from Feature Management; falls back to the defaults above. */
+  rates: Record<string, number> = {},
+): { perMinute: number; credits: number } {
+  const perMinute = ids.reduce((sum, id) => sum + (rates[id] ?? enhancement(id)?.creditsPerMinute ?? 0), 0);
   const minutesPerClip = Math.max(1, Math.ceil(maxClipSeconds / 60));
   return { perMinute, credits: perMinute * minutesPerClip * clipCount };
 }

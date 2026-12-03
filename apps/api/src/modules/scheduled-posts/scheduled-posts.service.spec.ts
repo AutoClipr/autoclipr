@@ -1,3 +1,4 @@
+import { allFeaturesOn } from '../features/feature-test-double';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ScheduledPostsService, SCHEDULER_UPGRADE_MESSAGE } from './scheduled-posts.service';
 import { createQueryBuilderMock, createSupabaseAdminServiceMock } from '../../test-utils/supabase-mock';
@@ -24,6 +25,7 @@ describe('ScheduledPostsService', () => {
   let platforms: { listByUser: jest.Mock };
   let storage: { createSignedUploadUrl: jest.Mock; clipsBucket: jest.Mock };
 
+  let features: ReturnType<typeof allFeaturesOn>;
   beforeEach(() => {
     supabase = createSupabaseAdminServiceMock();
     posts = createQueryBuilderMock({ data: post(), error: null });
@@ -51,7 +53,8 @@ describe('ScheduledPostsService', () => {
       createSignedUploadUrl: jest.fn().mockResolvedValue({ signedUrl: 'https://signed', path: 'x' }),
       clipsBucket: jest.fn().mockReturnValue('clips'),
     };
-    service = new ScheduledPostsService(supabase as never, clips as never, platforms as never, storage as never);
+    features = allFeaturesOn();
+    service = new ScheduledPostsService(supabase as never, clips as never, platforms as never, storage as never, features as never);
   });
 
   describe('paid plan gate', () => {
@@ -86,6 +89,21 @@ describe('ScheduledPostsService', () => {
       await expect(
         service.createUploadUrl('u1', { filename: 'a.mp4', mime_type: 'video/mp4', size: 10 } as never),
       ).resolves.toHaveProperty('upload_url');
+    });
+  });
+
+  describe('Feature Management', () => {
+    it('refuses scheduling work when Post Scheduling is off', async () => {
+      features.assertScheduling.mockRejectedValue(new Error('Post Scheduling is currently unavailable.'));
+      await expect(service.createUploadUrl(USER, { filename: 'a.mp4', mime_type: 'video/mp4', size: 10 })).rejects.toThrow('Post Scheduling');
+      await expect(service.create(USER, { targets: [{ platform: 'youtube' }] } as never)).rejects.toThrow('Post Scheduling');
+      expect(storage.createSignedUploadUrl).not.toHaveBeenCalled();
+    });
+
+    it('checks the chosen platforms', async () => {
+      features.assertScheduling.mockRejectedValueOnce(new Error('stop'));
+      await expect(service.create(USER, { targets: [{ platform: 'instagram' }, { platform: 'youtube' }] } as never)).rejects.toThrow('stop');
+      expect(features.assertScheduling).toHaveBeenCalledWith(['instagram', 'youtube']);
     });
   });
 
