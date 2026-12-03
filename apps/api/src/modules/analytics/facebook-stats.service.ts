@@ -40,7 +40,11 @@ export class FacebookStatsService {
       if (insightsRes.ok) {
         const ins = (await insightsRes.json()) as { data?: { name?: string; values?: { value?: number }[] }[] };
         const pick = (name: string) => ins.data?.find((d) => d.name === name)?.values?.[0]?.value;
-        viewCount = pick('blue_reels_play_count') ?? pick('fb_reels_total_plays') ?? 0;
+        // Take the larger: blue_reels_play_count can lag at 0 while total plays already counts.
+        viewCount = Math.max(pick('blue_reels_play_count') ?? 0, pick('fb_reels_total_plays') ?? 0);
+        if (!ins.data?.length) {
+          this.logger.warn(`Facebook insights empty for ${videoId}: ${JSON.stringify(ins).slice(0, 300)}`);
+        }
       } else {
         this.logger.warn(`Facebook insights failed for ${videoId} (status ${insightsRes.status}): ${(await insightsRes.text()).slice(0, 300)}`);
       }

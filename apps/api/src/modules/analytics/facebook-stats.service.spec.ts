@@ -18,7 +18,7 @@ describe('FacebookStatsService', () => {
     fetchMock
       .mockResolvedValueOnce(res(true, { likes: { summary: { total_count: 7 } }, comments: { summary: { total_count: 2 } } }))
       .mockResolvedValueOnce(res(true, { data: [{ name: 'fb_reels_total_plays', values: [{ value: 140 }] }, { name: 'blue_reels_play_count', values: [{ value: 120 }] }] }));
-    expect(await svc.fetchReelStats('tok', ['v1'])).toEqual([{ videoId: 'v1', viewCount: 120, likeCount: 7, commentCount: 2 }]);
+    expect(await svc.fetchReelStats('tok', ['v1'])).toEqual([{ videoId: 'v1', viewCount: 140, likeCount: 7, commentCount: 2 }]);
     expect(String(fetchMock.mock.calls[1][0])).toContain('/v1/video_insights?metric=blue_reels_play_count');
   });
 
