@@ -70,8 +70,9 @@ spec:
                 key: SUPABASE_PUBLIC_URL
           - name: REQUEST_ALLOW_X_FORWARDED_PATH
             value: "true"
+          # 500 MiB. Matches MAX_UPLOAD_BYTES in the web app and the API (500 * 1024 * 1024).
           - name: FILE_SIZE_LIMIT
-            value: "52428800"
+            value: "524288000"
           - name: STORAGE_BACKEND
             valueFrom:
               configMapKeyRef:
