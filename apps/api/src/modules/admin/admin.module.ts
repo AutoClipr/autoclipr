@@ -7,10 +7,12 @@ import { AdminService } from './admin.service';
 import { ContentAnalyticsController } from './content-analytics.controller';
 import { ContentAnalyticsService } from './content-analytics.service';
 import { StorageService } from '../storage/storage.service';
+import { AiUsageAdminController } from './ai-usage.controller';
+import { AiUsageAdminService } from './ai-usage.service';
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [AdminController, ContentAnalyticsController],
-  providers: [AdminRepository, AdminService, ContentAnalyticsService, StorageService, AdminGuard],
+  controllers: [AdminController, ContentAnalyticsController, AiUsageAdminController],
+  providers: [AdminRepository, AdminService, ContentAnalyticsService, StorageService, AiUsageAdminService, AdminGuard],
 })
 export class AdminModule {}

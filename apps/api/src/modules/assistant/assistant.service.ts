@@ -110,6 +110,6 @@ export class AssistantService {
       { role: 'user', content: trimmed },
     ];
 
-    yield* this.llm.streamChat(messages);
+    yield* this.llm.streamChat(messages, { feature: 'assistant', userId });
   }
 }

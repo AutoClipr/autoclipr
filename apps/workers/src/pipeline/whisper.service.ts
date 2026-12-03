@@ -1,5 +1,6 @@
+import { AiUsageService } from './ai-usage.service';
 import { withUserMessage } from './user-error.util';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createReadStream } from 'fs';
 import * as fs from 'fs/promises';
@@ -27,7 +28,10 @@ export class WhisperService {
   private readonly model: string;
   private readonly fallbackOnQuota: boolean;
 
-  constructor(private readonly config: ConfigService) {
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() private readonly usage?: AiUsageService,
+  ) {
     const key = this.config.get<string>('openaiApiKey');
     this.model = this.config.get<string>('whisperModel') ?? 'whisper-1';
     this.fallbackOnQuota = this.config.get<boolean>('openaiFallbackOnQuota') ?? true;
@@ -79,12 +83,14 @@ export class WhisperService {
         });
 
         const verbose = response as unknown as {
+          duration?: number;
           text?: string;
           language?: string;
           segments?: Array<{ start: number; end: number; text: string }>;
           words?: Array<{ start: number; end: number; word: string }>;
         };
 
+        void this.usage?.record({ feature: 'transcription', provider: 'openai', model: this.model, audioSeconds: verbose.duration ?? durationSeconds ?? null });
         const words = verbose.words ?? [];
         const segments: TranscriptSegment[] = (verbose.segments ?? []).map((s) => {
           const inSeg = words

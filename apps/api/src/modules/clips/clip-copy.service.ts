@@ -106,7 +106,7 @@ export class ClipCopyService {
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-        { maxTokens: 600 },
+        { maxTokens: 600, feature: 'copy_suggestions', userId },
       );
     } catch (err) {
       this.logger.warn(`Copy suggestion failed for clip ${clipId}: ${err instanceof Error ? err.message : String(err)}`);

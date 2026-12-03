@@ -1,3 +1,4 @@
+import { aiContext } from '../pipeline/ai-usage.service';
 import { toUserMessage } from '../pipeline/user-error.util';
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
@@ -97,7 +98,11 @@ export class ClipProcessor extends WorkerHost {
     return this.monitoring.withBackgroundTransaction(
       `BullMQ/${job.name}`,
       'BullMQ',
-      () => this.processJob(job),
+      // Every AI call inside this job is attributed to its user, video and job.
+      () => aiContext.run(
+        { userId: job.data.userId as string | undefined, videoId: job.data.video_id as string | undefined, jobId: job.data.jobId as string | undefined },
+        () => this.processJob(job),
+      ),
       traceHeaders,
     );
   }

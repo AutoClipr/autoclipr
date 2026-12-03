@@ -16,6 +16,7 @@ import { UrlPipelineService } from './pipeline/url-pipeline.service';
 import { PublishService } from './publish/publish.service';
 import { ScheduledPublishService } from './publish/scheduled-publish.service';
 import { YoutubePublisherService } from './publish/youtube-publisher.service';
+import { AiUsageService } from './pipeline/ai-usage.service';
 import { FacebookPublisherService } from './publish/facebook-publisher.service';
 import { InstagramPublisherService } from './publish/instagram-publisher.service';
 import { WhisperService } from './pipeline/whisper.service';
@@ -60,6 +61,7 @@ import { EmailModule } from '@autoclipr/emails';
     YoutubePublisherService,
     InstagramPublisherService,
     FacebookPublisherService,
+    AiUsageService,
   ],
 })
 export class WorkersModule {}

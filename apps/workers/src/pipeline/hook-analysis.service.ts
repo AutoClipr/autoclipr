@@ -1,4 +1,5 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { AiUsageService } from './ai-usage.service';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type OpenAI from 'openai';
 import type { TranscriptResult, ViralMoment } from './types';
@@ -12,10 +13,15 @@ export class HookAnalysisService implements OnModuleInit {
   private model = 'gpt-4o';
   private providerLabel = 'OpenAI';
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() private readonly usage?: AiUsageService,
+  ) {}
+  private provider = 'openai';
 
   onModuleInit() {
     const cfg = createHookAnalysisLlmClient(this.config);
+    this.provider = cfg.provider;
     this.llm = cfg.client;
     this.model = cfg.model;
     this.providerLabel = cfg.label;
@@ -107,6 +113,7 @@ ${segmentLines}`;
       max_tokens: 4096,
     });
 
+    void this.usage?.chat('clip_analysis', this.provider, this.model, completion.usage);
     const raw = completion.choices[0]?.message?.content ?? '{}';
     const parsed = JSON.parse(raw) as { clips?: ViralMoment[] } | ViralMoment[];
     const list = Array.isArray(parsed) ? parsed : (parsed.clips ?? []);
@@ -247,6 +254,7 @@ ${segmentLines}`;
         response_format: { type: 'json_object' },
         max_tokens: 80,
       });
+      void this.usage?.chat('hook_generation', this.provider, this.model, completion.usage);
       const parsed = JSON.parse(completion.choices[0]?.message?.content ?? '{}') as { text?: string };
       const text = cleanHookText(String(parsed.text ?? '')).replace(/^["']|["']$/g, '');
       if (!text) return fallback;

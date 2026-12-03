@@ -1,4 +1,5 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { AiUsageService } from './ai-usage.service';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
 import * as fs from 'fs/promises';
@@ -37,10 +38,15 @@ export class EnhanceAiService implements OnModuleInit {
   private tts: OpenAI | null = null;
   private emojiCache = new Map<string, string | null>();
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() private readonly usage?: AiUsageService,
+  ) {}
+  private provider = 'openai';
 
   onModuleInit() {
     const cfg = createHookAnalysisLlmClient(this.config);
+    this.provider = cfg.provider;
     this.llm = cfg.client;
     this.model = cfg.model;
     const key = this.config.get<string>('openaiApiKey');
@@ -79,6 +85,7 @@ export class EnhanceAiService implements OnModuleInit {
         response_format: { type: 'json_object' },
         max_tokens: 4096,
       });
+      void this.usage?.chat('caption_translation', this.provider, this.model, completion.usage);
       const parsed = JSON.parse(completion.choices[0]?.message?.content ?? '{}') as { lines?: unknown };
       const got = Array.isArray(parsed.lines) ? parsed.lines.map((l) => String(l ?? '').trim()) : [];
       if (got.length !== batch.length) throw new Error(`Translation returned ${got.length} of ${batch.length} lines`);
@@ -90,12 +97,14 @@ export class EnhanceAiService implements OnModuleInit {
   /** Speak one line into an mp3 file. */
   async speak(text: string, outPath: string): Promise<void> {
     if (!this.tts) throw new Error('Voice dubbing needs OPENAI_API_KEY on the worker');
+    const ttsModel = this.config.get<string>('ttsModel') || 'gpt-4o-mini-tts';
     const res = await this.tts.audio.speech.create({
-      model: this.config.get<string>('ttsModel') || 'gpt-4o-mini-tts',
+      model: ttsModel,
       voice: (this.config.get<string>('ttsVoice') || 'alloy') as 'alloy',
       input: text.slice(0, 4000),
       response_format: 'mp3',
     });
+    void this.usage?.record({ feature: 'voice_dubbing', provider: 'openai', model: ttsModel, characters: Math.min(text.length, 4000) });
     await fs.writeFile(outPath, Buffer.from(await res.arrayBuffer()));
   }
 
