@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { track } from "@vercel/analytics";
 import {
   ArrowRight, ChevronLeft, ChevronRight, ExternalLink, Eye, Loader2, Search, TrendingUp, Users, Video, X,
 } from "lucide-react";
@@ -217,7 +216,6 @@ function CreatorDrawer({ c, onClose }: { c: CreatorEntry; onClose: () => void })
         <div className="mt-auto space-y-2.5 pt-8">
           <Link
             href="/create"
-            onClick={() => track("creator_clip_cta_clicked", { channel_id: c.channelId })}
             className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#54D045] text-sm font-semibold text-[#070B12] transition-colors hover:bg-[#62dc53]"
           >
             Create shorts from this creator&apos;s videos <ArrowRight className="h-4 w-4" />
@@ -231,7 +229,6 @@ function CreatorDrawer({ c, onClose }: { c: CreatorEntry; onClose: () => void })
               href={youtubeUrl(c)}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => track("creator_channel_opened", { channel_id: c.channelId })}
               className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#253244] text-sm text-[#F8FAFC] hover:bg-white/[0.04]"
             >
               YouTube <ExternalLink className="h-3.5 w-3.5" />
@@ -263,7 +260,6 @@ export function TopCreatorsList() {
   const cache = useRef(new Map<string, Leaderboard>());
   const tableRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { track("top_creators_page_view"); }, []);
 
   // Debounce typing → query.
   useEffect(() => {
@@ -272,7 +268,6 @@ export function TopCreatorsList() {
       if (next === q) return;
       setQ(next);
       setPage(1);
-      if (next.length >= 2) track("creator_search", { length: next.length });
     }, 300);
     return () => clearTimeout(t);
   }, [input, q]);
@@ -317,7 +312,6 @@ export function TopCreatorsList() {
   }, [sort, category, q, page]);
 
   const openCreator = useCallback((c: CreatorEntry, from: string) => {
-    track("creator_card_clicked", { channel_id: c.channelId, from });
     setOpen(c);
   }, []);
 
@@ -335,7 +329,6 @@ export function TopCreatorsList() {
 
   const goPage = (p: number) => {
     setPage(p);
-    track("leaderboard_pagination", { page: p });
     tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -410,7 +403,7 @@ export function TopCreatorsList() {
                   key={key}
                   role="tab"
                   aria-selected={sort === key}
-                  onClick={() => { if (sort === key) return; setSort(key); setPage(1); track("creator_sort_changed", { sort: key }); }}
+                  onClick={() => { if (sort === key) return; setSort(key); setPage(1); }}
                   className={cn(
                     "flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-all",
                     sort === key ? "bg-[#F8FAFC] text-[#070B12] shadow" : "text-[#94A3B8] hover:text-[#F8FAFC]",
@@ -427,7 +420,7 @@ export function TopCreatorsList() {
               <button
                 key={c.name}
                 aria-pressed={category === c.name}
-                onClick={() => { if (category === c.name) return; setCategory(c.name); setPage(1); track("creator_category_selected", { category: c.name }); }}
+                onClick={() => { if (category === c.name) return; setCategory(c.name); setPage(1); }}
                 className={cn(
                   "shrink-0 rounded-full border px-3.5 py-1.5 text-sm transition-colors",
                   category === c.name ? "border-[#54D045]/50 bg-[#54D045]/15 text-[#bdf5b4]" : "border-[#253244] text-[#94A3B8] hover:text-[#F8FAFC]",

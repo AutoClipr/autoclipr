@@ -1,5 +1,4 @@
 import { Inter } from "next/font/google";
-import { Analytics } from "@vercel/analytics/react";
 import { ApiLoadingProvider } from "@/components/providers/api-loading-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { rootMetadata } from "@/lib/seo";
@@ -19,7 +18,6 @@ export default function RootLayout({
       <body className={`${inter.variable} font-sans`}>
         <ApiLoadingProvider>{children}</ApiLoadingProvider>
         <Toaster />
-        <Analytics />
       </body>
     </html>
   );
