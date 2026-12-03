@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, ChevronsLeft, Zap } from "lucide-react";
+import { ArrowLeft, ChevronsLeft } from "lucide-react";
+import { LogoIcon } from "@/components/ui/logo-icon";
 import { isActivePath, type AdminNavGroup } from "./admin-nav";
 import { cn } from "@/lib/utils";
 
@@ -35,9 +36,7 @@ export function AdminSidebar({
       >
         {/* Brand */}
         <div className={cn("flex h-16 shrink-0 items-center gap-2.5 border-b border-[#263449] px-4", collapsed && "lg:justify-center lg:px-0")}>
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#54D045] shadow-[0_0_20px_-4px_rgba(84,208,69,0.6)]">
-            <Zap className="h-4 w-4 text-[#0B1120]" fill="currentColor" />
-          </span>
+          <LogoIcon size={32} className="shrink-0 rounded-lg" />
           <div className={cn("min-w-0", collapsed && "lg:hidden")}>
             <p className="text-sm font-semibold leading-none text-[#F8FAFC]">AutoClipr</p>
             <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#94A3B8]">Admin Panel</p>

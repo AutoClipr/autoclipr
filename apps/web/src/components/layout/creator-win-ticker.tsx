@@ -36,29 +36,30 @@ export function CreatorWinTicker() {
   const text = `${win.creator} · ${win.from} → `;
 
   return (
-    <div className="flex justify-center py-12">
+    <div className="flex justify-center px-4 py-6 sm:py-12">
       <Link
         href="/top-creators"
-        className="group flex items-center gap-0 rounded-full border border-white/[0.08] bg-[#0d0d18]/80 px-1 py-1 pr-3 text-xs backdrop-blur-sm transition hover:border-white/20"
+        aria-label={`Creator win: ${win.creator}, ${win.from} to ${win.highlight} with AutoClipr`}
+        className="group flex min-w-0 max-w-full items-center rounded-full border border-white/[0.08] bg-[#0d0d18]/80 py-1 pl-2 pr-3 text-xs backdrop-blur-sm transition hover:border-white/20"
       >
-        {/* Trophy badge */}
-        <span className="flex items-center gap-1.5 rounded-full px-1 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#A2A7B8]">
-          <Trophy className="h-3 w-3 text-amber-400" />
-          Creator Win
+        {/* Trophy badge: icon only on phones, label from sm up */}
+        <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-1 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#A2A7B8]">
+          <Trophy className="h-3.5 w-3.5 text-amber-400" />
+          <span className="hidden sm:inline">Creator Win</span>
         </span>
-        <span className="mx-2 text-white/30">|</span>
+        <span className="mx-1.5 shrink-0 text-white/30 sm:mx-2">|</span>
 
-        {/* Rotating text */}
+        {/* Rotating text: one line, truncated rather than wrapping */}
         <span
-          className="transition-opacity duration-300"
+          className="min-w-0 truncate transition-opacity duration-300"
           style={{ opacity: fading ? 0 : 1 }}
         >
           <span className="text-white/60">{text}</span>
           <span className="font-semibold text-emerald-400">{win.highlight}</span>
-          <span className="text-white/40"> with AutoClipr</span>
+          <span className="hidden text-white/40 sm:inline"> with AutoClipr</span>
         </span>
 
-        <ArrowRight className="ml-2 h-3 w-3 text-white/30 transition group-hover:translate-x-0.5 group-hover:text-white/60" />
+        <ArrowRight className="ml-2 h-3 w-3 shrink-0 text-white/30 transition group-hover:translate-x-0.5 group-hover:text-white/60" />
       </Link>
     </div>
   );

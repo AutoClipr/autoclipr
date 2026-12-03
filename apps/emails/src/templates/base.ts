@@ -1,3 +1,9 @@
+/**
+ * The logo always loads from the public site: email clients fetch images from
+ * the open internet, so a localhost or staging URL would show a broken image.
+ */
+const LOGO_URL = 'https://autoclipr.com/icons/icon-192.png';
+
 export function baseLayout(content: string, previewText = ''): string {
   return `<!DOCTYPE html>
 <html lang="en" xmlns:v="urn:schemas-microsoft-com:vml">
@@ -43,9 +49,16 @@ export function baseLayout(content: string, previewText = ''): string {
               <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
                 <tr>
                   <td>
-                    <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">
-                      <span style="color:#10b981;">Auto</span>Clipr
-                    </span>
+                    <table cellpadding="0" cellspacing="0" role="presentation"><tr>
+                      <td style="padding-right:10px;vertical-align:middle;">
+                        <img src="${LOGO_URL}" width="32" height="32" alt="AutoClipr" style="display:block;border:0;width:32px;height:32px;" />
+                      </td>
+                      <td style="vertical-align:middle;">
+                        <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">
+                          <span style="color:#10b981;">Auto</span>Clipr
+                        </span>
+                      </td>
+                    </tr></table>
                   </td>
                   <td align="right">
                     <span style="font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:1px;">AI Video Clips</span>

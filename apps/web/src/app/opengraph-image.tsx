@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { SITE_NAME, SITE_TAGLINE } from "@/lib/seo";
+import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/seo";
 
 export const alt = `${SITE_NAME} — ${SITE_TAGLINE}`;
 export const size = { width: 1200, height: 630 };
@@ -30,11 +30,10 @@ export default function OpenGraphImage() {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="https://autoclipr.com/assets/brand/logo.png"
+            src={`${SITE_URL}/icons/icon-512.png`}
             width={96}
             height={96}
             alt="AutoClipr"
-            style={{ borderRadius: 20 }}
           />
           <span style={{ fontSize: 80, fontWeight: 700, color: "#ffffff", letterSpacing: "-2px" }}>
             {SITE_NAME}
