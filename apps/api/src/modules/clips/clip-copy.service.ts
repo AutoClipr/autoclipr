@@ -106,7 +106,7 @@ export class ClipCopyService {
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-        { maxTokens: 600, feature: 'copy_suggestions', userId },
+        { maxTokens: 2000, feature: 'copy_suggestions', userId },
       );
     } catch (err) {
       this.logger.warn(`Copy suggestion failed for clip ${clipId}: ${err instanceof Error ? err.message : String(err)}`);
@@ -114,7 +114,10 @@ export class ClipCopyService {
     }
     const out = parseSuggestion(raw, dto.action);
     if (out.text) out.text = out.text.slice(0, limit);
-    if (!out.text && !out.hashtags?.length) throw new ServiceUnavailableException('AI returned nothing usable. Try again.');
+    if (!out.text && !out.hashtags?.length) {
+      this.logger.warn(`Unusable copy suggestion for clip ${clipId} (${raw.length} chars): ${raw.slice(0, 200)}`);
+      throw new ServiceUnavailableException('AI returned nothing usable. Try again.');
+    }
     return out;
   }
 
