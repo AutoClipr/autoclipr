@@ -9,9 +9,19 @@
 
 export const DAY_MS = 24 * 3600 * 1000;
 
+/** YouTube's public thumbnail for a YouTube URL, or null. */
+export function youtubeThumbnail(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(url);
+  return m ? `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg` : null;
+}
+
+/** A video's stored thumbnail, or YouTube's own one when the import never produced it (e.g. it failed). */
+export const videoThumb = (v: { thumbnail_url: string | null; source_url?: string | null }) => v.thumbnail_url ?? youtubeThumbnail(v.source_url);
+
 export type VideoRow = {
   id: string; user_id: string; title: string; thumbnail_url: string | null; duration_seconds: number | null;
-  file_size_bytes: number | null; status: string; created_at: string; updated_at: string | null;
+  file_size_bytes: number | null; status: string; created_at: string; updated_at: string | null; source_url?: string | null;
 };
 export type ClipRow = { id: string; user_id: string; video_id: string; title: string; status: string; thumbnail_url: string | null; created_at: string };
 export type JobRow = { video_id: string | null; job_type: string; status: string; started_at: string | null; completed_at: string | null; created_at: string };
@@ -116,10 +126,10 @@ export function contentAnalytics(
   const vById = new Map(videos.map((v) => [v.id, v]));
   const who = (uid: string) => { const p = people.get(uid); return { id: uid, name: p?.full_name?.trim() || null, email: p?.email ?? null }; };
   const events = [
-    ...videos.map((v) => ({ id: `v-${v.id}`, type: 'video_uploaded' as const, at: v.created_at, title: v.title, thumbnail: v.thumbnail_url, thumbBucket: 'videos' as const, status: v.status, creator: who(v.user_id), videoId: v.id })),
+    ...videos.map((v) => ({ id: `v-${v.id}`, type: 'video_uploaded' as const, at: v.created_at, title: v.title, thumbnail: videoThumb(v), thumbBucket: 'videos' as const, status: v.status, creator: who(v.user_id), videoId: v.id })),
     ...videos.filter((v) => ['completed', 'failed'].includes(processingState(v.status)) && v.updated_at && v.updated_at !== v.created_at)
-      .map((v) => ({ id: `p-${v.id}`, type: processingState(v.status) === 'failed' ? ('processing_failed' as const) : ('processing_completed' as const), at: v.updated_at!, title: v.title, thumbnail: v.thumbnail_url, thumbBucket: 'videos' as const, status: v.status, creator: who(v.user_id), videoId: v.id })),
-    ...clips.map((c) => ({ id: `c-${c.id}`, type: 'clip_generated' as const, at: c.created_at, title: c.title, thumbnail: c.thumbnail_url ?? vById.get(c.video_id)?.thumbnail_url ?? null, thumbBucket: c.thumbnail_url ? ('clips' as const) : ('videos' as const), status: c.status, creator: who(c.user_id), videoId: c.video_id })),
+      .map((v) => ({ id: `p-${v.id}`, type: processingState(v.status) === 'failed' ? ('processing_failed' as const) : ('processing_completed' as const), at: v.updated_at!, title: v.title, thumbnail: videoThumb(v), thumbBucket: 'videos' as const, status: v.status, creator: who(v.user_id), videoId: v.id })),
+    ...clips.map((c) => ({ id: `c-${c.id}`, type: 'clip_generated' as const, at: c.created_at, title: c.title, thumbnail: c.thumbnail_url ?? (vById.get(c.video_id) ? videoThumb(vById.get(c.video_id)!) : null), thumbBucket: c.thumbnail_url ? ('clips' as const) : ('videos' as const), status: c.status, creator: who(c.user_id), videoId: c.video_id })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 25);
 
   const daysInRange = Math.max(1, Math.round((range.to - from) / DAY_MS));

@@ -13,6 +13,19 @@ const v = (id: string, d: number, over: Partial<VideoRow> = {}): VideoRow => ({
 const c = (id: string, d: number, over: Partial<ClipRow> = {}): ClipRow => ({ id, user_id: 'u1', video_id: 'a', title: `C${id}`, status: 'ready', thumbnail_url: null, created_at: ago(d), ...over });
 const people = new Map([['u1', { id: 'u1', email: 'a@x.com', full_name: 'Ann', avatar_url: null, subscription_tier: 'pro' }]]);
 
+describe('youtube thumbnail fallback', () => {
+  it('builds a thumbnail from YouTube URLs only', async () => {
+    const { youtubeThumbnail, videoThumb } = await import('./content-analytics');
+    expect(youtubeThumbnail('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1')).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+    expect(youtubeThumbnail('https://youtu.be/dQw4w9WgXcQ')).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+    expect(youtubeThumbnail('https://youtube.com/shorts/dQw4w9WgXcQ')).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+    expect(youtubeThumbnail('https://vimeo.com/123')).toBeNull();
+    expect(youtubeThumbnail(null)).toBeNull();
+    expect(videoThumb({ thumbnail_url: 'own.jpg', source_url: 'https://youtu.be/dQw4w9WgXcQ' })).toBe('own.jpg');
+    expect(videoThumb({ thumbnail_url: null, source_url: 'https://youtu.be/dQw4w9WgXcQ' })).toContain('i.ytimg.com');
+  });
+});
+
 describe('processingState', () => {
   it.each([['uploading', 'queued'], ['importing', 'queued'], ['processing', 'processing'], ['ready', 'completed'], ['failed', 'failed'], ['weird', 'other']])('%s -> %s', (s, e) => expect(processingState(s)).toBe(e));
 });

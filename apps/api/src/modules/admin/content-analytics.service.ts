@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { ConfigService } from '@nestjs/config';
 import { SupabaseAdminService } from '../../database/supabase-admin.service';
 import { StorageService } from '../storage/storage.service';
-import { ClipRow, DAY_MS, JobRow, Person, VideoRow, contentAnalytics } from './content-analytics';
+import { ClipRow, DAY_MS, JobRow, Person, VideoRow, contentAnalytics, videoThumb } from './content-analytics';
 
 const PAGE = 1000;
 const CACHE_MS = 60_000;
@@ -60,7 +60,7 @@ export class ContentAnalyticsService {
 
   private async load() {
     const [videos, clips, jobs] = await Promise.all([
-      this.pages<VideoRow>((f, t) => this.db.from('videos').select('id, user_id, title, thumbnail_url, duration_seconds, file_size_bytes, status, created_at, updated_at').order('created_at', { ascending: true }).range(f, t)),
+      this.pages<VideoRow>((f, t) => this.db.from('videos').select('id, user_id, title, thumbnail_url, source_url, duration_seconds, file_size_bytes, status, created_at, updated_at').order('created_at', { ascending: true }).range(f, t)),
       this.pages<ClipRow>((f, t) => this.db.from('clips').select('id, user_id, video_id, title, status, thumbnail_url, created_at').order('created_at', { ascending: true }).range(f, t)),
       this.pages<JobRow>((f, t) => this.db.from('processing_jobs').select('video_id, job_type, status, started_at, completed_at, created_at').order('created_at', { ascending: true }).range(f, t)),
     ]);
@@ -109,14 +109,14 @@ export class ContentAnalyticsService {
     if (!UUID.test(userId)) throw new NotFoundException('Creator not found.');
     const [people, videos, clips] = await Promise.all([
       this.people([userId]),
-      this.db.from('videos').select('id, title, thumbnail_url, duration_seconds, file_size_bytes, status, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(200),
+      this.db.from('videos').select('id, title, thumbnail_url, source_url, duration_seconds, file_size_bytes, status, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(200),
       this.db.from('clips').select('id, video_id, title, status, thumbnail_url, ai_score, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(200),
     ]);
     if (videos.error) throw new Error(videos.error.message);
     if (clips.error) throw new Error(clips.error.message);
     const p = people.get(userId);
     if (!p) throw new NotFoundException('Creator not found.');
-    const signedVideos = await Promise.all((videos.data ?? []).map(async (v) => ({ ...v, thumbnail_url: await this.sign(v.thumbnail_url as string | null, 'videos') })));
+    const signedVideos = await Promise.all((videos.data ?? []).map(async (v) => ({ ...v, thumbnail_url: await this.sign(videoThumb(v as { thumbnail_url: string | null; source_url?: string | null }), 'videos') })));
     const signedClips = await Promise.all((clips.data ?? []).map(async (c) => ({ ...c, thumbnail_url: await this.sign(c.thumbnail_url as string | null, 'clips') })));
     return { creator: { id: userId, name: p.full_name?.trim() || null, email: p.email, avatar_url: p.avatar_url, plan: p.subscription_tier ?? 'starter' }, videos: signedVideos, clips: signedClips };
   }
