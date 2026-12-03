@@ -1,0 +1,14 @@
+# Overrides for the k3s-bundled Traefik. k3s merges these values into its Traefik Helm chart.
+# Applying this restarts Traefik, which briefly interrupts every ingress.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    additionalArguments:
+      # Traefik's default readTimeout is 60s, which cut off video uploads (up to 500 MiB)
+      # on slower connections with a 502. 900s allows 500 MiB at about 4.5 Mbit/s.
+      - "--entryPoints.web.transport.respondingTimeouts.readTimeout=900s"
+      - "--entryPoints.websecure.transport.respondingTimeouts.readTimeout=900s"
