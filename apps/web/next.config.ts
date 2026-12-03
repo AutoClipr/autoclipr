@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
           // credentialless allows cross-origin assets (images/fonts) without
           // requiring them to set CORP headers — safer than require-corp globally
           { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
+          // Load any http:// image or media over https instead. Some stored
+          // thumbnail/avatar URLs are http, which made pages "Not Secure".
+          { key: "Content-Security-Policy", value: "upgrade-insecure-requests" },
         ],
       },
     ];

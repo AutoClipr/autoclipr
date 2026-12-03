@@ -33,6 +33,7 @@ import {
 import { apiFetch, type AnalyticsOverview } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth-token";
 import { cn } from "@/lib/utils";
+import { PLATFORM_GLYPHS } from "@/components/platform-logo";
 
 type Publication = AnalyticsOverview["publications"][number];
 
@@ -90,6 +91,11 @@ function engagement(posts: Publication[]): number | null {
 function PlatformIcon({ platform, className }: { platform: string; className?: string }) {
   if (platform === "youtube") return <Youtube className={cn("text-[#FF4d4d]", className)} />;
   if (platform === "instagram") return <Instagram className={cn("text-pink-400", className)} />;
+  if (platform === "facebook") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden className={cn("fill-[#1877F2]", className)}>{PLATFORM_GLYPHS.facebook}</svg>
+    );
+  }
   return <Share2 className={cn("text-[#94A3B8]", className)} />;
 }
 

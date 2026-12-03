@@ -116,10 +116,10 @@ export function contentAnalytics(
   const vById = new Map(videos.map((v) => [v.id, v]));
   const who = (uid: string) => { const p = people.get(uid); return { id: uid, name: p?.full_name?.trim() || null, email: p?.email ?? null }; };
   const events = [
-    ...videos.map((v) => ({ id: `v-${v.id}`, type: 'video_uploaded' as const, at: v.created_at, title: v.title, thumbnail: v.thumbnail_url, status: v.status, creator: who(v.user_id), videoId: v.id })),
+    ...videos.map((v) => ({ id: `v-${v.id}`, type: 'video_uploaded' as const, at: v.created_at, title: v.title, thumbnail: v.thumbnail_url, thumbBucket: 'videos' as const, status: v.status, creator: who(v.user_id), videoId: v.id })),
     ...videos.filter((v) => ['completed', 'failed'].includes(processingState(v.status)) && v.updated_at && v.updated_at !== v.created_at)
-      .map((v) => ({ id: `p-${v.id}`, type: processingState(v.status) === 'failed' ? ('processing_failed' as const) : ('processing_completed' as const), at: v.updated_at!, title: v.title, thumbnail: v.thumbnail_url, status: v.status, creator: who(v.user_id), videoId: v.id })),
-    ...clips.map((c) => ({ id: `c-${c.id}`, type: 'clip_generated' as const, at: c.created_at, title: c.title, thumbnail: c.thumbnail_url ?? vById.get(c.video_id)?.thumbnail_url ?? null, status: c.status, creator: who(c.user_id), videoId: c.video_id })),
+      .map((v) => ({ id: `p-${v.id}`, type: processingState(v.status) === 'failed' ? ('processing_failed' as const) : ('processing_completed' as const), at: v.updated_at!, title: v.title, thumbnail: v.thumbnail_url, thumbBucket: 'videos' as const, status: v.status, creator: who(v.user_id), videoId: v.id })),
+    ...clips.map((c) => ({ id: `c-${c.id}`, type: 'clip_generated' as const, at: c.created_at, title: c.title, thumbnail: c.thumbnail_url ?? vById.get(c.video_id)?.thumbnail_url ?? null, thumbBucket: c.thumbnail_url ? ('clips' as const) : ('videos' as const), status: c.status, creator: who(c.user_id), videoId: c.video_id })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 25);
 
   const daysInRange = Math.max(1, Math.round((range.to - from) / DAY_MS));

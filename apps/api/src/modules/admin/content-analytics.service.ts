@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SupabaseAdminService } from '../../database/supabase-admin.service';
+import { StorageService } from '../storage/storage.service';
 import { ClipRow, DAY_MS, JobRow, Person, VideoRow, contentAnalytics } from './content-analytics';
 
 const PAGE = 1000;
@@ -15,7 +16,21 @@ export class ContentAnalyticsService {
   constructor(
     private readonly supabase: SupabaseAdminService,
     private readonly config: ConfigService,
+    private readonly storage: StorageService,
   ) {}
+
+  private bucket(kind: 'videos' | 'clips') {
+    return this.config.get<string>(`buckets.${kind}`) ?? kind;
+  }
+
+  /** Thumbnails are stored as storage paths; the browser needs signed URLs. */
+  private async sign(value: string | null, kind: 'videos' | 'clips'): Promise<string | null> {
+    try {
+      return await this.storage.signedUrlFor(value, this.bucket(kind));
+    } catch {
+      return null;
+    }
+  }
 
   private get db() {
     return this.supabase.getClient();
@@ -84,7 +99,9 @@ export class ContentAnalyticsService {
   async analytics(q: { days?: string; range?: string; from?: string; to?: string; fresh?: string }) {
     const now = Date.now();
     const range = ContentAnalyticsService.range(q, now);
-    return contentAnalytics(await this.dataset(q.fresh === '1'), range, now, this.quotaBytes());
+    const out = contentAnalytics(await this.dataset(q.fresh === '1'), range, now, this.quotaBytes());
+    const recent = await Promise.all(out.recent.map(async ({ thumbBucket, ...e }) => ({ ...e, thumbnail: await this.sign(e.thumbnail, thumbBucket) })));
+    return { ...out, recent };
   }
 
   /** One creator's videos and clips, for the creator drawer. */
@@ -99,6 +116,8 @@ export class ContentAnalyticsService {
     if (clips.error) throw new Error(clips.error.message);
     const p = people.get(userId);
     if (!p) throw new NotFoundException('Creator not found.');
-    return { creator: { id: userId, name: p.full_name?.trim() || null, email: p.email, avatar_url: p.avatar_url, plan: p.subscription_tier ?? 'starter' }, videos: videos.data ?? [], clips: clips.data ?? [] };
+    const signedVideos = await Promise.all((videos.data ?? []).map(async (v) => ({ ...v, thumbnail_url: await this.sign(v.thumbnail_url as string | null, 'videos') })));
+    const signedClips = await Promise.all((clips.data ?? []).map(async (c) => ({ ...c, thumbnail_url: await this.sign(c.thumbnail_url as string | null, 'clips') })));
+    return { creator: { id: userId, name: p.full_name?.trim() || null, email: p.email, avatar_url: p.avatar_url, plan: p.subscription_tier ?? 'starter' }, videos: signedVideos, clips: signedClips };
   }
 }

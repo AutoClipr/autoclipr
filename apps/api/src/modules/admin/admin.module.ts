@@ -6,10 +6,11 @@ import { AdminRepository } from './admin.repository';
 import { AdminService } from './admin.service';
 import { ContentAnalyticsController } from './content-analytics.controller';
 import { ContentAnalyticsService } from './content-analytics.service';
+import { StorageService } from '../storage/storage.service';
 
 @Module({
   imports: [DatabaseModule],
   controllers: [AdminController, ContentAnalyticsController],
-  providers: [AdminRepository, AdminService, ContentAnalyticsService, AdminGuard],
+  providers: [AdminRepository, AdminService, ContentAnalyticsService, StorageService, AdminGuard],
 })
 export class AdminModule {}

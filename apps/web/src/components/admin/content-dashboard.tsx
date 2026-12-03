@@ -43,6 +43,9 @@ type RangeKey = "7" | "30" | "90" | "all" | "custom";
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
 
+/** Stored thumbnail/avatar URLs can be http://; serve them over https so the page stays secure. */
+const secure = (url: string | null | undefined) => (url ? url.replace(/^http:\/\//i, "https://") : null);
+
 const C = { bg: "#070D19", surface: "#0D1523", card: "#111B2A", raised: "#152132", border: "rgba(148,163,184,0.14)", green: "#54D045", blue: "#60A5FA", purple: "#A78BFA", amber: "#FBBF24", red: "#F87171" };
 const card = "rounded-xl border border-[rgba(148,163,184,0.14)] bg-[#111B2A] shadow-[0_1px_0_rgba(255,255,255,0.02)_inset]";
 const input = "h-9 rounded-lg border border-[rgba(148,163,184,0.14)] bg-[#0D1523] px-3 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#54D045]/60 focus:outline-none";
@@ -80,7 +83,7 @@ const who = (x: { name: string | null; email: string | null }) => x.name || x.em
 function Avatar({ name, email, url, size = 32 }: { name: string | null; email: string | null; url?: string | null; size?: number }) {
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" referrerPolicy="no-referrer" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
+    return <img src={secure(url) ?? undefined} alt="" referrerPolicy="no-referrer" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
   }
   return <span className="flex shrink-0 items-center justify-center rounded-full bg-[#1E2C42] text-[11px] font-semibold text-[#A5B4FC]" style={{ width: size, height: size }}>{(name || email || "?").slice(0, 2).toUpperCase()}</span>;
 }
@@ -651,7 +654,7 @@ function RecentActivity({ data, onOpen }: { data: Data | null; onOpen: (creatorI
                   <span className="relative h-9 w-14 shrink-0 overflow-hidden rounded-md bg-[#1E2C42]">
                     {e.thumbnail
                       // eslint-disable-next-line @next/next/no-img-element
-                      ? <img src={e.thumbnail} alt="" className="h-full w-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
+                      ? <img src={secure(e.thumbnail) ?? undefined} alt="" className="h-full w-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
                       : <Film className="absolute inset-0 m-auto h-4 w-4 text-[#64748B]" />}
                   </span>
                   <span className="min-w-0 flex-1">
@@ -727,7 +730,7 @@ function CreatorDrawer({ id, initialTab, onClose }: { id: string; initialTab: "v
                 <li key={x.id} className="flex items-center gap-3 rounded-lg bg-[#111B2A] p-2">
                   <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-md bg-[#1E2C42]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {x.thumbnail_url ? <img src={x.thumbnail_url} alt="" className="h-full w-full object-cover" loading="lazy" referrerPolicy="no-referrer" /> : <Film className="absolute inset-0 m-auto h-4 w-4 text-[#64748B]" />}
+                    {x.thumbnail_url ? <img src={secure(x.thumbnail_url) ?? undefined} alt="" className="h-full w-full object-cover" loading="lazy" referrerPolicy="no-referrer" /> : <Film className="absolute inset-0 m-auto h-4 w-4 text-[#64748B]" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-[#F1F5F9]">{x.title}</span>

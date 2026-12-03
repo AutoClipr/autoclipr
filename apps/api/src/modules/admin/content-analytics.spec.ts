@@ -78,7 +78,8 @@ describe('ContentAnalyticsService', () => {
   let client: ReturnType<typeof createMockSupabaseClient>;
   const config = (quota?: string) => ({ get: jest.fn(() => quota) });
   beforeEach(() => { client = createMockSupabaseClient(); });
-  const svc = (quota?: string) => new ContentAnalyticsService(mockSupabaseAdminService(client) as never, config(quota) as never);
+  const storage = { signedUrlFor: jest.fn(async (v: string | null) => (v ? `signed:${v}` : null)) };
+  const svc = (quota?: string) => new ContentAnalyticsService(mockSupabaseAdminService(client) as never, config(quota) as never, storage as never);
 
   it('range', () => {
     expect(ContentAnalyticsService.range({ range: 'all' }, NOW)).toEqual({ from: null, to: NOW });
@@ -108,6 +109,21 @@ describe('ContentAnalyticsService', () => {
     expect(client.from.mock.calls.length).toBeGreaterThan(calls);
   });
 
+  it('signs thumbnails with the right bucket and hides ones that fail to sign', async () => {
+    client.from.mockImplementation((table: string) =>
+      mockQueryBuilder({ data: table === 'videos' ? [v('a', 0, { thumbnail_url: 'u1/a.jpg' })] : table === 'clips' ? [c('1', 0, { thumbnail_url: 'u1/c.jpg' }), c('2', 1)] : [], error: null }));
+    const s = svc();
+    const r = await s.analytics({ days: '7' });
+    expect(r.recent.find((e) => e.id === 'c-1')?.thumbnail).toBe('signed:u1/c.jpg');
+    expect(r.recent.find((e) => e.id === 'c-2')?.thumbnail).toBe('signed:u1/a.jpg');
+    expect(r.recent[0]).not.toHaveProperty('thumbBucket');
+    expect(storage.signedUrlFor).toHaveBeenCalledWith('u1/c.jpg', 'clips');
+    expect(storage.signedUrlFor).toHaveBeenCalledWith('u1/a.jpg', 'videos');
+    storage.signedUrlFor.mockRejectedValueOnce(new Error('storage down'));
+    const again = await s.analytics({ days: '7', fresh: '1' });
+    expect(again.recent.some((e) => e.thumbnail === null)).toBe(true);
+  });
+
   it('drops a failed load from the cache', async () => {
     client.from.mockReturnValue(mockQueryBuilder({ data: null, error: { message: 'down' } as never }));
     const s = svc();
@@ -127,7 +143,7 @@ describe('ContentAnalyticsService', () => {
       mockQueryBuilder({ data: table === 'profiles' ? [...people.values()].map((p) => ({ ...p, id: '11111111-1111-4111-8111-111111111111' })) : [{ id: 'x' }], error: null }));
     const r = await svc().creator('11111111-1111-4111-8111-111111111111');
     expect(r.creator).toMatchObject({ name: 'Ann', plan: 'pro' });
-    expect(r.videos).toEqual([{ id: 'x' }]);
+    expect(r.videos).toEqual([{ id: 'x', thumbnail_url: null }]);
     await expect(svc().creator('bad')).rejects.toBeInstanceOf(NotFoundException);
     client.from.mockImplementation(() => mockQueryBuilder({ data: [], error: null }));
     await expect(svc().creator('11111111-1111-4111-8111-111111111111')).rejects.toBeInstanceOf(NotFoundException);
