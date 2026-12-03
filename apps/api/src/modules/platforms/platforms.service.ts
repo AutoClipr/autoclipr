@@ -31,7 +31,7 @@ export const FACEBOOK_GRAPH = 'https://graph.facebook.com/v21.0';
 export const facebookPagePicture = (pageId: string) => `${FACEBOOK_GRAPH}/${encodeURIComponent(pageId)}/picture?type=square&width=96&height=96`;
 
 /** What publishing Reels to a Page needs. */
-const FACEBOOK_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management'];
+const FACEBOOK_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'read_insights', 'business_management'];
 
 const YOUTUBE_SCOPES = [
   'https://www.googleapis.com/auth/youtube.upload',

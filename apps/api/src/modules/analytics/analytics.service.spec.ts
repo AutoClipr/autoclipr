@@ -73,6 +73,7 @@ describe('AnalyticsService', () => {
   let storage: jest.Mocked<StorageService>;
   let youtubeStats: jest.Mocked<YoutubeStatsService>;
   let instagramStats: jest.Mocked<InstagramStatsService>;
+  let facebookStats: { fetchReelStats: jest.Mock };
   let service: AnalyticsService;
 
   beforeEach(() => {
@@ -81,11 +82,13 @@ describe('AnalyticsService', () => {
     storage = makeStorage();
     youtubeStats = makeYoutubeStats();
     instagramStats = makeInstagramStats();
+    facebookStats = { fetchReelStats: jest.fn().mockResolvedValue([]) };
     service = new AnalyticsService(
       publicationsRepo,
       platformsRepo,
       youtubeStats,
       instagramStats,
+      facebookStats as never,
       storage,
     );
   });
@@ -297,6 +300,28 @@ describe('AnalyticsService', () => {
   });
 
   describe('refreshMetrics', () => {
+    it('refreshes Facebook Reels with the Page token', async () => {
+      publicationsRepo.listPostedByUser.mockResolvedValue([
+        makePublication({ id: 'fb1', platform: 'facebook', platform_post_id: 'r1' }),
+        makePublication({ id: 'fb2', platform: 'facebook', platform_post_id: 'r2' }),
+      ]);
+      platformsRepo.getByPlatform.mockImplementation(async (_u, platform) => (platform === 'facebook' ? ({ access_token: 'page-tok' } as never) : null));
+      facebookStats.fetchReelStats.mockResolvedValue([{ videoId: 'r1', viewCount: 50, likeCount: 3, commentCount: 1 }]);
+      expect(await service.refreshMetrics('u1')).toEqual({ refreshed: 1 });
+      expect(facebookStats.fetchReelStats).toHaveBeenCalledWith('page-tok', ['r1', 'r2']);
+      expect(publicationsRepo.updateMetrics).toHaveBeenCalledWith('fb1', { view_count: 50, like_count: 3, comment_count: 1 }, 'clip');
+    });
+
+    it('skips Facebook without a connection or posts', async () => {
+      publicationsRepo.listPostedByUser.mockResolvedValue([makePublication({ id: 'fb1', platform: 'facebook', platform_post_id: 'r1' })]);
+      platformsRepo.getByPlatform.mockResolvedValue(null);
+      expect(await service.refreshMetrics('u1')).toEqual({ refreshed: 0 });
+      publicationsRepo.listPostedByUser.mockResolvedValue([]);
+      platformsRepo.getByPlatform.mockResolvedValue({ access_token: 't' } as never);
+      expect(await service.refreshMetrics('u1')).toEqual({ refreshed: 0 });
+      expect(facebookStats.fetchReelStats).not.toHaveBeenCalled();
+    });
+
     it('returns the sum of youtube and instagram refreshed counts', async () => {
       publicationsRepo.listPostedByUser.mockResolvedValue([
         makePublication({ id: 'yt1', platform: 'youtube', platform_post_id: 'v1' }),

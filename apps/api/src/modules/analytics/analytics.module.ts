@@ -8,6 +8,7 @@ import { AnalyticsController } from './analytics.controller';
 import { AnalyticsService } from './analytics.service';
 import { YoutubeStatsService } from './youtube-stats.service';
 import { InstagramStatsService } from './instagram-stats.service';
+import { FacebookStatsService } from './facebook-stats.service';
 
 @Module({
   imports: [PlatformsModule, UsersModule],
@@ -16,6 +17,7 @@ import { InstagramStatsService } from './instagram-stats.service';
     AnalyticsService,
     YoutubeStatsService,
     InstagramStatsService,
+    FacebookStatsService,
     PublicationsRepository,
     StorageService,
   ],

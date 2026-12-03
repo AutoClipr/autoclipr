@@ -4,6 +4,7 @@ import { PlatformsRepository } from '../platforms/platforms.repository';
 import { StorageService } from '../storage/storage.service';
 import { YoutubeStatsService } from './youtube-stats.service';
 import { InstagramStatsService } from './instagram-stats.service';
+import { FacebookStatsService } from './facebook-stats.service';
 
 const PLATFORM_LABELS: Record<string, string> = {
   youtube: 'YouTube Shorts',
@@ -19,6 +20,7 @@ export class AnalyticsService {
     private readonly platformsRepo: PlatformsRepository,
     private readonly youtubeStats: YoutubeStatsService,
     private readonly instagramStats: InstagramStatsService,
+    private readonly facebookStats: FacebookStatsService,
     private readonly storage: StorageService,
   ) {}
 
@@ -72,7 +74,7 @@ export class AnalyticsService {
         account_name: p.account_name,
         auth_status: p.auth_status,
         can_post: p.auth_status === 'authorized' && p.has_tokens,
-        metrics_supported: p.platform === 'youtube' || p.platform === 'instagram',
+        metrics_supported: p.platform === 'youtube' || p.platform === 'instagram' || p.platform === 'facebook',
       })),
       by_platform: byPlatform,
       publications: enrichedPublications,
@@ -109,12 +111,13 @@ export class AnalyticsService {
   async refreshMetrics(userId: string) {
     const publications = await this.listAllPosted(userId, 200);
 
-    const [youtubeRefreshed, instagramRefreshed] = await Promise.all([
+    const [youtubeRefreshed, instagramRefreshed, facebookRefreshed] = await Promise.all([
       this.refreshYoutubeMetrics(userId, publications),
       this.refreshInstagramMetrics(userId, publications),
+      this.refreshFacebookMetrics(userId, publications),
     ]);
 
-    return { refreshed: youtubeRefreshed + instagramRefreshed };
+    return { refreshed: youtubeRefreshed + instagramRefreshed + facebookRefreshed };
   }
 
   private async refreshYoutubeMetrics(
@@ -207,6 +210,27 @@ export class AnalyticsService {
     return updates.length;
   }
 
+  private async refreshFacebookMetrics(userId: string, publications: PostedPublicationRow[]): Promise<number> {
+    const fbConn = await this.platformsRepo.getByPlatform(userId, 'facebook');
+    if (!fbConn?.access_token) return 0;
+    const fbPosts = publications.filter((p) => p.platform === 'facebook' && p.platform_post_id);
+    if (!fbPosts.length) return 0;
+
+    const stats = await this.facebookStats.fetchReelStats(fbConn.access_token, fbPosts.map((p) => p.platform_post_id!));
+    const statsMap = new Map(stats.map((s) => [s.videoId, s]));
+    const updates = fbPosts.map((pub) => ({ pub, stat: statsMap.get(pub.platform_post_id!) })).filter((e) => e.stat);
+    await Promise.all(
+      updates.map(({ pub, stat }) =>
+        this.publicationsRepo.updateMetrics(
+          pub.id,
+          { view_count: stat!.viewCount, like_count: stat!.likeCount, comment_count: stat!.commentCount },
+          pub.source === 'scheduler' ? 'scheduler' : 'clip',
+        ),
+      ),
+    );
+    return updates.length;
+  }
+
   private async enrichPublication(pub: PostedPublicationRow) {
     const bucket = this.storage.clipsBucket();
     let thumbnail_url: string | null = null;
@@ -254,7 +278,7 @@ export class AnalyticsService {
       like_count: Number(pub.like_count ?? 0),
       comment_count: Number(pub.comment_count ?? 0),
       metrics_updated_at: pub.metrics_updated_at,
-      metrics_supported: pub.platform === 'youtube' || pub.platform === 'instagram',
+      metrics_supported: pub.platform === 'youtube' || pub.platform === 'instagram' || pub.platform === 'facebook',
       thumbnail_url,
       preview_url,
     };
