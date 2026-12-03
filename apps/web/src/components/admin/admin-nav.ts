@@ -1,6 +1,6 @@
 import {
   Activity, BarChart2, Bell, Bot, ClipboardList, CreditCard, DollarSign, Globe, LayoutDashboard, Link2,
-  KeyRound, Mail, Settings, ShieldCheck, Ticket, Trophy, Users, Video, XCircle, type LucideIcon,
+  KeyRound, Mail, Settings, ShieldCheck, SlidersHorizontal, Ticket, Trophy, Users, Video, XCircle, type LucideIcon,
 } from "lucide-react";
 
 /** `perm`: permission needed to open the page (the API enforces the same). */
@@ -48,6 +48,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     label: "Administration",
     items: [
+      { href: "/admin/feature-management", icon: SlidersHorizontal, label: "Feature Management", keywords: "flags toggles url upload video sources", perm: "settings.manage" },
       { href: "/admin/settings", icon: Settings, label: "Settings", keywords: "config", perm: "settings.manage" },
       { href: "/admin/team", icon: ShieldCheck, label: "Admin Team", keywords: "roles permissions invite", perm: "team.manage" },
       { href: "/admin/security", icon: KeyRound, label: "Security", keywords: "2fa two-factor mfa authenticator" },

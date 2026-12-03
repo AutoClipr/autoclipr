@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, Link2, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth-token";
-import { SUPPORTED_SOURCES } from "@/lib/video-sources";
+import { PROVIDER_BY_LABEL, PROVIDER_LABEL, type UrlProvider } from "@/lib/feature-config";
 import { cn } from "@/lib/utils";
 import {
   ClipSettingsPanel,
@@ -53,7 +53,8 @@ function sourceLabel(raw: string): string | null {
   }
 }
 
-export function CreateFromUrl() {
+/** `providers`: admin switches per URL source (Admin → Feature Management); the API enforces the same. */
+export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, boolean> }) {
   const opts = useClipOptions();
   const { credits, costPerClip, tier } = useCredits();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -73,8 +74,13 @@ export function CreateFromUrl() {
   const ytId = youtubeId(url);
   const thumbnail = ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null;
   const source = trimmed ? sourceLabel(url) : null;
-  const validUrl = !!source;
-  const invalid = trimmed.length > 0 && !validUrl;
+  const providerKey = source ? PROVIDER_BY_LABEL[source] : undefined;
+  const providerOff = !!(providerKey && providers && !providers[providerKey]);
+  const validUrl = !!source && !providerOff;
+  const invalid = trimmed.length > 0 && !source;
+  const enabledLabels = (Object.keys(PROVIDER_LABEL) as UrlProvider[])
+    .filter((p) => !providers || providers[p])
+    .map((p) => PROVIDER_LABEL[p]);
 
   async function pasteFromClipboard() {
     try {
@@ -186,14 +192,14 @@ export function CreateFromUrl() {
                   </button>
                 )}
               </div>
-              <p id="video-url-help" className={cn("mt-2 text-xs", invalid ? "text-[#fca5a5]" : "text-[#64748B]")}>
+              <p id="video-url-help" className={cn("mt-2 text-xs", invalid || providerOff ? "text-[#fca5a5]" : "text-[#64748B]")}>
                 {invalid
                   ? "That doesn't look like a valid link. It should start with https://"
+                  : providerOff
+                    ? `${source} links are currently disabled. Supported now: ${enabledLabels.join(" · ") || "none"}.`
                   : validUrl
                     ? `${source} link detected. Title and length are read when the import starts.`
-                    : `Supported: ${SUPPORTED_SOURCES.filter((s) => s.id !== "upload")
-                        .map((s) => s.label)
-                        .join(" · ")}`}
+                    : `Supported: ${enabledLabels.join(" · ")}`}
               </p>
               <div className="mt-4"><SourceLayoutBar opts={opts} tier={tier} thumbnail={thumbnail} /></div>
             </div>

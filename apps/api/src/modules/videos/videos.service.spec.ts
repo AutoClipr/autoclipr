@@ -19,6 +19,7 @@ describe('VideosService', () => {
   let usersRepo: jest.Mocked<UsersRepository>;
   let monitoring: { recordEvent: jest.Mock; noticeError: jest.Mock };
   let config: { get: jest.Mock };
+  let features: { assertLocalUploadEnabled: jest.Mock; assertUrlImportAllowed: jest.Mock };
 
   beforeEach(() => {
     videosRepo = {
@@ -73,6 +74,7 @@ describe('VideosService', () => {
     monitoring = { recordEvent: jest.fn(), noticeError: jest.fn() };
     brandKits = { renderConfig: jest.fn().mockResolvedValue({ kit_id: 'bk1', name: 'My brand' }) };
     config = { get: jest.fn() };
+    features = { assertLocalUploadEnabled: jest.fn().mockResolvedValue(undefined), assertUrlImportAllowed: jest.fn().mockResolvedValue(undefined) };
 
     service = new VideosService(
       videosRepo,
@@ -85,10 +87,18 @@ describe('VideosService', () => {
       monitoring as any,
       config as any,
       brandKits as any,
+      features as any,
     );
   });
 
   describe('initUpload', () => {
+    it('refuses before signing anything when uploads are disabled', async () => {
+      features.assertLocalUploadEnabled.mockRejectedValueOnce(new Error('Uploading files is currently disabled.'));
+      await expect(service.initUpload('user-1', { title: 't', filename: 'a.mp4' })).rejects.toThrow('Uploading files is currently disabled.');
+      expect(storage.createSignedUploadUrl).not.toHaveBeenCalled();
+      expect(videosRepo.create).not.toHaveBeenCalled();
+    });
+
     it('uses the configured bucket and returns upload info', async () => {
       config.get.mockReturnValue('custom-videos-bucket');
       storage.createUploadPath.mockReturnValue('u1/123_file.mp4');
@@ -174,6 +184,14 @@ describe('VideosService', () => {
 
   describe('importFromUrl', () => {
     const dto = { url: 'https://www.youtube.com/watch?v=abc123' };
+
+    it('refuses a disabled source before charging or creating a row', async () => {
+      features.assertUrlImportAllowed.mockRejectedValueOnce(new Error('Loom links are currently disabled.'));
+      await expect(service.importFromUrl('user-1', { url: 'https://www.loom.com/share/abc' })).rejects.toThrow('Loom links are currently disabled.');
+      expect(features.assertUrlImportAllowed).toHaveBeenCalledWith('loom');
+      expect(usersRepo.deductCredits).not.toHaveBeenCalled();
+      expect(videosRepo.create).not.toHaveBeenCalled();
+    });
 
     it('throws BadRequestException for an unsupported URL', async () => {
       await expect(

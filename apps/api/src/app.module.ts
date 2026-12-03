@@ -31,6 +31,7 @@ import { CampaignsModule } from './modules/campaigns/campaigns.module';
 import { CreatorsModule } from './modules/creators/creators.module';
 import { BrandKitsModule } from './modules/brand-kits/brand-kits.module';
 import { AssistantModule } from './modules/assistant/assistant.module';
+import { FeaturesModule } from './modules/features/features.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { EmailModule } from '@autoclipr/emails';
 import { HttpLoggingInterceptor } from './common/interceptors/http-logging.interceptor';
@@ -77,6 +78,7 @@ import { ActionLoggingInterceptor } from './common/interceptors/action-logging.i
     BrandKitsModule,
     CampaignsModule,
     AssistantModule,
+    FeaturesModule,
   ],
   providers: [
     RedisHealthService,

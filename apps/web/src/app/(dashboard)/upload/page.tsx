@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Link2, Sparkles, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link2, PauseCircle, Sparkles, Upload } from "lucide-react";
+import { useVideoSourceAvailability } from "@/lib/feature-config";
 import { UploadForm } from "@/components/dashboard/upload-form";
 import { CreateFromUrl } from "@/components/dashboard/create-from-url";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,18 @@ const tabs = [
 
 export default function UploadPage() {
   const [tab, setTab] = useState<"url" | "file">("url");
+  // Admin switches (Feature Management). Until loaded, or if the call fails,
+  // show both: the API refuses a disabled source anyway.
+  const { config, loading } = useVideoSourceAvailability();
+  const urlOn = config ? config.urlImport.enabled : true;
+  const fileOn = config ? config.localUpload.enabled : true;
+  const visibleTabs = tabs.filter((t) => (t.id === "url" ? urlOn : fileOn));
+
+  // If the open tab gets switched off while the page is open, move to the other one.
+  useEffect(() => {
+    if (tab === "url" && !urlOn && fileOn) setTab("file");
+    if (tab === "file" && !fileOn && urlOn) setTab("url");
+  }, [tab, urlOn, fileOn]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -34,12 +47,24 @@ export default function UploadPage() {
         </div>
       </header>
 
+      {loading ? (
+        <div className="h-[50px] animate-pulse rounded-xl border border-[#253244] bg-[#0B1220]" aria-hidden />
+      ) : !urlOn && !fileOn ? (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#253244] bg-[#0B1220] px-6 py-16 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1A2739] text-[#94A3B8]">
+            <PauseCircle className="h-6 w-6" />
+          </span>
+          <p className="text-base font-semibold text-[#F8FAFC]">Video creation is temporarily unavailable</p>
+          <p className="max-w-sm text-sm text-[#94A3B8]">Video creation is temporarily unavailable. Please check back later.</p>
+        </div>
+      ) : (
+      <>
       <div
         role="tablist"
         aria-label="Video source"
         className="flex gap-1 rounded-xl border border-[#253244] bg-[#0B1220] p-1"
       >
-        {tabs.map((t) => {
+        {visibleTabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
           return (
@@ -63,7 +88,9 @@ export default function UploadPage() {
         })}
       </div>
 
-      {tab === "url" ? <CreateFromUrl /> : <UploadForm />}
+      {tab === "url" && urlOn ? <CreateFromUrl providers={config?.urlImport.providers} /> : <UploadForm />}
+      </>
+      )}
     </div>
   );
 }

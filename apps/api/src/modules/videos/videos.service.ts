@@ -20,6 +20,7 @@ import { InitUploadDto } from './dto/init-upload.dto';
 import { ImportUrlDto } from './dto/import-url.dto';
 import { CompleteUploadDto } from './dto/complete-upload.dto';
 import { getSourceLabel, parseVideoUrl } from './utils/video-url.util';
+import { FeatureSettingsService } from '../features/feature-settings.service';
 import { formatMinutes, planFor } from '../../common/plans';
 import { BrandKitsService } from '../brand-kits/brand-kits.service';
 
@@ -37,9 +38,11 @@ export class VideosService {
     private readonly monitoring: MonitoringService,
     private readonly config: ConfigService,
     private readonly brandKits: BrandKitsService,
+    private readonly features: FeatureSettingsService,
   ) {}
 
   async initUpload(userId: string, dto: InitUploadDto) {
+    await this.features.assertLocalUploadEnabled();
     const bucket =
       this.config.get<string>('buckets.videos') ??
       process.env.STORAGE_BUCKET_VIDEOS ??
@@ -97,6 +100,8 @@ export class VideosService {
         'Unsupported URL. Use YouTube, Vimeo, Loom, Google Drive, or a direct MP4 link.',
       );
     }
+    // Admin switches (Feature Management): URL import on, and this provider on.
+    await this.features.assertUrlImportAllowed(parsed.sourceType);
 
     const limits = await this.planLimits(userId);
     // Before charging: an unknown/foreign kit or a Starter plan fails here.
