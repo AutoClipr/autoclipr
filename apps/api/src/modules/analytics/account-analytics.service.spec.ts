@@ -111,7 +111,9 @@ describe('AccountAnalyticsService', () => {
     expect(res.accounts).toHaveLength(2);
     const yt = res.accounts.find((a) => a.platform === 'youtube')!;
     expect(yt.health).toBe('healthy');
-    expect(yt.analytics.averageViews).toEqual({ value: 100, available: true, source: 'account' });
+    expect(yt.analytics.averageViews).toEqual({ value: 100, available: true, status: 'ok', source: 'account' });
+    expect(res.summary).toMatchObject({ healthy: 2, needsAttention: 0 });
+    expect(res.summary.lastSyncedAt).toBeTruthy();
     const ig = res.accounts.find((a) => a.platform === 'instagram')!;
     expect(ig.analytics.followers).toMatchObject({ value: null, available: false, note: 'hidden' });
     expect(ig.username).toBe('@ig');
@@ -293,6 +295,53 @@ describe('AccountAnalyticsService', () => {
     const { svc } = setup({ rows: [] });
     await expect(svc.sync('u1', 'youtube')).rejects.toBeInstanceOf(NotFoundException);
     await expect(svc.getOne('u1', 'youtube')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('labels each missing metric with why it is missing', async () => {
+    const { svc } = setup({
+      rows: [conn('youtube'), conn('instagram'), conn('facebook', { auth_status: 'pending' }), conn('tiktok')],
+      snapshots: [
+        snap('youtube', { followers: null, published_videos: 0, details: { sources: { published_videos: 'account', lifetime_views: 'account' }, statuses: { followers: 'unavailable' } } }),
+        snap('instagram', { followers: null, lifetime_views: null, details: { statuses: { followers: 'permission' } } }),
+      ],
+    });
+    const res = await svc.getAll('u1');
+    const by = Object.fromEntries(res.accounts.map((a) => [a.platform, a.analytics]));
+    expect(by.youtube.followers.status).toBe('unavailable');
+    expect(by.youtube.publishedVideos).toMatchObject({ value: 0, status: 'ok' });
+    expect(by.youtube.averageViews).toMatchObject({ status: 'ok', note: 'Nothing published yet.' });
+    expect(by.instagram.followers.status).toBe('permission');
+    expect(by.instagram.lifetimeViews.status).toBe('unsupported');
+    expect(by.instagram.averageViews.status).toBe('unsupported');
+    expect(by.facebook.followers.status).toBe('reconnect');
+    expect(by.facebook.averageViews.status).toBe('reconnect');
+  });
+
+  it('shows syncing for an account with no snapshot yet', async () => {
+    const { svc } = setup({ rows: [conn('youtube', { metadata: { analytics_error: { kind: 'error', at: ago(1000) } } })] });
+    const a = (await svc.getAll('u1')).accounts[0].analytics;
+    expect(a.followers.status).toBe('syncing');
+    expect(a.averageViews.status).toBe('syncing');
+  });
+
+  it('computes 30-day growth from the oldest snapshot in range', async () => {
+    const { svc, client } = setup({ rows: [conn('youtube')], snapshots: [snap('youtube')] });
+    const base = snap('youtube', { followers: 80, lifetime_views: 0, captured_at: ago(HOUR * 24 * 10) });
+    const latestB = mockQueryBuilder({ data: [snap('youtube')], error: null });
+    client.from
+      .mockImplementationOnce(() => latestB)
+      .mockImplementationOnce(() => mockQueryBuilder({ data: [base, snap('youtube')], error: null }));
+    const a = (await svc.getAll('u1')).accounts[0].analytics;
+    expect(a.followers.growth).toBe(25);
+    expect(a.lifetimeViews.growth).toBeNull();
+  });
+
+  it('skips growth when the baseline query fails', async () => {
+    const { svc, client } = setup({ rows: [conn('youtube')], snapshots: [snap('youtube')] });
+    client.from
+      .mockImplementationOnce(() => mockQueryBuilder({ data: [snap('youtube')], error: null }))
+      .mockImplementationOnce(() => mockQueryBuilder({ data: null, error: { message: 'x' } }));
+    expect((await svc.getAll('u1')).accounts[0].analytics.followers.growth).toBeNull();
   });
 
   it('returns one account', async () => {

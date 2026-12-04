@@ -28,7 +28,9 @@ import { getConnectedPlatforms, setConnectedPlatforms } from "@/lib/platforms-st
 import { markOnboardingComplete } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 import { isPaidTier } from "@/lib/plans";
-import { AccountMetrics, AnalyticsSummary, AnalyticsTrends, useSocialAnalytics, type AccountAnalytics } from "@/components/social/social-analytics";
+import { AnalyticsSummary, AnalyticsTrends, useAnalyticsHistory, useSocialAnalytics } from "@/components/social/social-analytics";
+import { ConnectedAccountCard, ConnectedAccountCardSkeleton } from "@/components/social/connected-account-card";
+import { ConnectionOverview, type OverviewPlatform } from "@/components/social/connection-overview";
 
 type Platform = {
   id: string;
@@ -220,6 +222,8 @@ export function PlatformConnectionSetup({
   // Account analytics live on the dashboard Social Accounts page only.
   const analytics = useSocialAnalytics(embedded);
   const reloadAnalytics = analytics.reload;
+  const syncVersion = analytics.data?.accounts.map((a) => a.lastSyncedAt).join("|") ?? "";
+  const history = useAnalyticsHistory(embedded, syncVersion);
 
   const refresh = useCallback(async () => {
     const token = await accessToken();
@@ -388,12 +392,12 @@ export function PlatformConnectionSetup({
 
   return (
     <div className="relative mx-auto max-w-5xl">
-      {/* Ambient glow */}
-      <div
+      {/* Ambient glow (onboarding only; the dashboard page stays flat) */}
+      {!embedded && <div
         className="pointer-events-none absolute -top-32 left-1/2 h-80 w-[720px] max-w-full -translate-x-1/2 rounded-full blur-3xl"
         style={{ background: "radial-gradient(closest-side, rgba(84,208,69,0.16), rgba(53,214,232,0.06), transparent)" }}
         aria-hidden
-      />
+      />}
 
       {/* Hero */}
       <header className="relative text-center">
@@ -467,85 +471,129 @@ export function PlatformConnectionSetup({
         {/* Cards */}
         <div className="grid gap-4 sm:grid-cols-2">
           {/* Not-yet-available platforms are hidden for paid plans (nothing to connect yet). */}
-          {platforms.filter((p) => p.available || freePlan).map((platform) => (
-            <PlatformCard
-              key={platform.id}
-              platform={platform}
-              state={loaded || !platform.available ? stateFor(platform) : "loading"}
-              accountName={platformRows.find((r) => r.platform === platform.id)?.account_name ?? null}
-              avatarUrl={platformRows.find((r) => r.platform === platform.id)?.avatar_url ?? null}
-              disabled={regionLoading || !loaded || (connecting !== null && connecting !== platform.id)}
-              onConnect={() => {
-                setFailed(null);
-                setPendingPlatform(platform);
-              }}
-              onDisconnect={() => setDisconnectTarget(platform)}
-              onReconnect={() => reauthorize(platform.id)}
-              analytics={
-                embedded && ANALYTICS_PLATFORMS.has(platform.id)
-                  ? {
-                      account: analytics.data?.accounts.find((a) => a.platform === platform.id),
-                      loading: analytics.loading,
-                      syncing: analytics.syncing.has(platform.id) || analytics.syncing.has("all"),
-                      onRefresh: () => void analytics.sync(platform.id),
-                    }
-                  : undefined
+          {platforms.filter((p) => p.available || freePlan).map((platform) => {
+              const st = loaded || !platform.available ? stateFor(platform) : "loading";
+              const row = platformRows.find((r) => r.platform === platform.id);
+              const withStats = embedded && ANALYTICS_PLATFORMS.has(platform.id) && (st === "connected" || st === "reconnect");
+              const account = analytics.data?.accounts.find((x) => x.platform === platform.id);
+              if (withStats && account) {
+                return (
+                  <ConnectedAccountCard
+                    key={platform.id}
+                    name={platform.name}
+                    icon={platform.icon}
+                    tint={`linear-gradient(145deg, ${platform.tint}, rgba(11,18,32,0.9))`}
+                    account={account}
+                    avatarUrl={row?.avatar_url ?? null}
+                    history={history?.series[platform.id] ?? []}
+                    syncing={analytics.syncing.has(platform.id) || analytics.syncing.has("all")}
+                    disabled={!loaded || (connecting !== null && connecting !== platform.id)}
+                    onRefresh={() => analytics.sync(platform.id)}
+                    onDisconnect={() => setDisconnectTarget(platform)}
+                    onReconnect={() => reauthorize(platform.id)}
+                  />
+                );
               }
-            />
-          ))}
+              if (withStats && analytics.loading) return <ConnectedAccountCardSkeleton key={platform.id} />;
+              if (embedded && st === "loading" && ANALYTICS_PLATFORMS.has(platform.id)) return <ConnectedAccountCardSkeleton key={platform.id} />;
+              return (
+              <PlatformCard
+                key={platform.id}
+                platform={platform}
+                state={loaded || !platform.available ? stateFor(platform) : "loading"}
+                accountName={platformRows.find((r) => r.platform === platform.id)?.account_name ?? null}
+                avatarUrl={platformRows.find((r) => r.platform === platform.id)?.avatar_url ?? null}
+                disabled={regionLoading || !loaded || (connecting !== null && connecting !== platform.id)}
+                onConnect={() => {
+                  setFailed(null);
+                  setPendingPlatform(platform);
+                }}
+                onDisconnect={() => setDisconnectTarget(platform)}
+                onReconnect={() => reauthorize(platform.id)}
+              />
+              );
+            })}
         </div>
 
         {/* Overview */}
-        <aside className="rounded-[20px] border border-[#253244] bg-[#101824] p-5">
-          <h2 className="text-sm font-semibold text-[#F8FAFC]">Connection overview</h2>
+        {embedded ? (
+          <ConnectionOverview
+            loading={!loaded}
+            analytics={analytics.data}
+            platforms={platforms
+              .filter((p) => p.available)
+              .map((p): OverviewPlatform => {
+                const st = stateFor(p);
+                const acc = analytics.data?.accounts.find((x) => x.platform === p.id);
+                const status: OverviewPlatform["status"] =
+                  st === "unavailable" || st === "locked" || st === "coming_soon"
+                    ? "unavailable"
+                    : st === "reconnect" || st === "failed"
+                      ? "needs_attention"
+                      : st !== "connected"
+                        ? "not_connected"
+                        : !acc
+                          ? "connected"
+                          : acc.health === "healthy"
+                            ? "connected"
+                            : acc.health === "never_synced"
+                              ? "syncing"
+                              : "needs_attention";
+                return { id: p.id, name: p.name, icon: p.icon, tint: `linear-gradient(145deg, ${p.tint}, rgba(11,18,32,0.9))`, status };
+              })}
+          />
+        ) : (
+          <aside className="rounded-[20px] border border-[#253244] bg-[#101824] p-5">
+            <h2 className="text-sm font-semibold text-[#F8FAFC]">Connection overview</h2>
 
-          <div className="mt-5">
-            <div className="flex items-baseline justify-between">
-              <span className="text-3xl font-bold tabular-nums text-[#F8FAFC]">{percent}%</span>
-              <span className="text-xs text-[#94A3B8]">complete</span>
-            </div>
-            <div
-              className="mt-3 h-2 overflow-hidden rounded-full bg-[#0B1220]"
-              role="progressbar"
-              aria-valuenow={percent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Connection progress"
-            >
+            <div className="mt-5">
+              <div className="flex items-baseline justify-between">
+                <span className="text-3xl font-bold tabular-nums text-[#F8FAFC]">{percent}%</span>
+                <span className="text-xs text-[#94A3B8]">complete</span>
+              </div>
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#54D045] to-[#35D6E8] transition-[width] duration-700 ease-out"
-                style={{ width: `${percent}%` }}
-              />
+                className="mt-3 h-2 overflow-hidden rounded-full bg-[#0B1220]"
+                role="progressbar"
+                aria-valuenow={percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Connection progress"
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#54D045] to-[#35D6E8] transition-[width] duration-700 ease-out"
+                  style={{ width: `${percent}%` }}
+                />
+              </div>
             </div>
-          </div>
 
-          <dl className="mt-6 space-y-3 text-sm">
-            <OverviewRow label="Connected" value={`${connectedCount} of ${total}`} />
-            <OverviewRow label="Available platforms" value={String(total)} />
-            <OverviewRow
-              label="Connection health"
-              value={
-                connectedCount === 0 ? (
-                  <span className="text-[#94A3B8]">–</span>
-                ) : needsAttention > 0 ? (
-                  <span className="text-amber-300">{needsAttention} need attention</span>
-                ) : (
-                  <span className="text-[#54D045]">{healthyCount === connectedCount ? "Healthy" : "OK"}</span>
-                )
-              }
-            />
-          </dl>
+            <dl className="mt-6 space-y-3 text-sm">
+              <OverviewRow label="Connected" value={`${connectedCount} of ${total}`} />
+              <OverviewRow label="Available platforms" value={String(total)} />
+              <OverviewRow
+                label="Connection health"
+                value={
+                  connectedCount === 0 ? (
+                    <span className="text-[#94A3B8]">–</span>
+                  ) : needsAttention > 0 ? (
+                    <span className="text-amber-300">{needsAttention} need attention</span>
+                  ) : (
+                    <span className="text-[#54D045]">{healthyCount === connectedCount ? "Healthy" : "OK"}</span>
+                  )
+                }
+              />
+            </dl>
 
-          <div className="mt-6 flex items-start gap-2 rounded-xl border border-[#253244] bg-[#0B1220] p-3 text-xs leading-relaxed text-[#94A3B8]">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#35D6E8]" />
-            <span>
-              Use <span className="font-medium text-[#F8FAFC]">business or creator accounts</span> for the smoothest connection.
-            </span>
-          </div>
-        </aside>
+            <div className="mt-6 flex items-start gap-2 rounded-xl border border-[#253244] bg-[#0B1220] p-3 text-xs leading-relaxed text-[#94A3B8]">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#35D6E8]" />
+              <span>
+                Use <span className="font-medium text-[#F8FAFC]">business or creator accounts</span> for the smoothest connection.
+              </span>
+            </div>
+          </aside>
+        )}
       </div>
 
-      {embedded && <AnalyticsTrends version={analytics.data?.accounts.map((a) => a.lastSyncedAt).join("|") ?? ""} />}
+      {embedded && <AnalyticsTrends version={syncVersion} />}
 
       {/* Footer actions */}
       {!embedded && (<>
@@ -635,7 +683,8 @@ export function PlatformConnectionSetup({
             Disconnect {disconnectTarget.name}?
           </h3>
           <p className="mt-3 text-center text-sm leading-relaxed text-[#94A3B8]">
-            AutoClipr won&apos;t be able to publish clips to {disconnectTarget.name} until you connect it again.
+            AutoClipr won&apos;t be able to publish clips to {disconnectTarget.name} until you connect it again. Your past
+            publications and their stats stay in AutoClipr.
           </p>
           <div className="mt-7 flex gap-3">
             <Button
@@ -728,9 +777,7 @@ function PlatformCard({
   onConnect,
   onDisconnect,
   onReconnect,
-  analytics,
 }: {
-  analytics?: { account?: AccountAnalytics; loading: boolean; syncing: boolean; onRefresh: () => void };
   platform: Platform;
   state: CardState;
   accountName: string | null;
@@ -788,9 +835,6 @@ function PlatformCard({
             )}
             <span className="truncate text-[#F8FAFC]">{accountName}</span>
           </div>
-        )}
-        {live && analytics && (analytics.account || analytics.loading) && (
-          <AccountMetrics account={analytics.account} syncing={analytics.syncing} onRefresh={analytics.onRefresh} />
         )}
         {state === "reconnect" && (
           <p className="mt-2 text-xs text-amber-200/80">Authorization is missing or expired. Reconnect to keep publishing.</p>

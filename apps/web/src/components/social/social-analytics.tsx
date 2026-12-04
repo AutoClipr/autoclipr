@@ -8,14 +8,14 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, BarChart3, ExternalLink, Eye, Film, Info, Loader2, PlugZap, RefreshCw, Users } from "lucide-react";
+import { AlertTriangle, Eye, Film, Info, PlugZap, RefreshCw, Users } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-export type Metric = { value: number | null; available: boolean; source: "account" | "autoclipr" | null; note?: string };
+export type MetricStatus = "ok" | "unavailable" | "permission" | "unsupported" | "syncing" | "reconnect";
+export type Metric = { value: number | null; available: boolean; status?: MetricStatus; source: "account" | "autoclipr" | null; note?: string; growth?: number | null };
 export type AccountAnalytics = {
   platform: string;
   accountId: string | null;
@@ -37,13 +37,15 @@ export type AccountAnalytics = {
 };
 type Total = { value: number | null; accounts: number };
 export type AnalyticsOverview = {
-  summary: { totalFollowers: Total; totalPublished: Total; lifetimeViews: Total; connectedPlatforms: number; totalAccounts: number };
+  summary: {
+    totalFollowers: Total; totalPublished: Total; lifetimeViews: Total; connectedPlatforms: number; totalAccounts: number;
+    healthy?: number; needsAttention?: number; lastSyncedAt?: string | null;
+  };
   accounts: AccountAnalytics[];
 };
 
-const UNAVAILABLE = "Not available through this platform's API";
 
-async function token() {
+export async function token() {
   const { data } = await createClient().auth.getSession();
   return data.session?.access_token ?? null;
 }
@@ -70,22 +72,23 @@ export function useSocialAnalytics(enabled: boolean) {
     if (enabled) void load();
   }, [enabled, load]);
 
-  const sync = useCallback(async (platform?: string) => {
+  const sync = useCallback(async (platform?: string): Promise<boolean> => {
     const key = platform ?? "all";
     setSyncing((s) => new Set(s).add(key));
     try {
       const t = await token();
-      if (!t) return;
+      if (!t) return false;
       const path = platform ? `/api/v1/social-accounts/${platform}/analytics/sync` : "/api/v1/social-accounts/analytics/sync";
       const res = await apiFetch<AccountAnalytics | AnalyticsOverview>(path, { method: "POST", token: t, skipGlobalLoader: true });
       if (!res.success) {
         setError(res.error?.message ?? "Refresh failed. Try again in a minute.");
-        return;
+        return false;
       }
       // The per-platform call returns just that account; reload for fresh totals.
       if (platform) await load();
       else if (res.data) setData(res.data as AnalyticsOverview);
       setError(null);
+      return true;
     } finally {
       setSyncing((s) => {
         const n = new Set(s);
@@ -189,133 +192,10 @@ export function AnalyticsSummary({
   );
 }
 
-// ── per-account metrics (inside a platform card) ─────────────
-
-const LABELS: Record<string, { followers: string; published: string }> = {
-  youtube: { followers: "Subscribers", published: "Videos" },
-  instagram: { followers: "Followers", published: "Reels" },
-  facebook: { followers: "Followers", published: "Reels" },
-};
-
-function manageUrl(a: AccountAnalytics) {
-  if (a.platform === "youtube") return "https://studio.youtube.com";
-  if (a.platform === "instagram") return a.username ? `https://www.instagram.com/${a.username.replace(/^@/, "")}/` : "https://www.instagram.com";
-  if (a.platform === "facebook") return a.accountId ? `https://www.facebook.com/${a.accountId}` : "https://www.facebook.com";
-  return null;
-}
-
-function MetricTile({ label, metric }: { label: string; metric: Metric }) {
-  const tip = metric.available ? metric.note : (metric.note ?? UNAVAILABLE);
-  return (
-    <div className="min-w-0 rounded-xl border border-[#253244] bg-[#0B1220] px-2.5 py-2" title={tip}>
-      <div className="truncate text-[10px] uppercase tracking-wide text-[#94A3B8]">{label}</div>
-      {metric.available ? (
-        <div className="mt-0.5 flex items-center gap-1 text-base font-semibold tabular-nums text-[#F8FAFC]">
-          {compact(metric.value!)}
-          {metric.note && <Info className="h-3 w-3 shrink-0 text-[#94A3B8]/70" aria-label={metric.note} />}
-        </div>
-      ) : (
-        <div className="mt-0.5 text-[10px] leading-tight text-[#94A3B8]/80">{metric.note ?? UNAVAILABLE}</div>
-      )}
-    </div>
-  );
-}
-
-const HEALTH: Record<AccountAnalytics["health"], { label: string; className: string }> = {
-  healthy: { label: "Healthy", className: "text-[#8fe383]" },
-  never_synced: { label: "Not synced yet", className: "text-[#94A3B8]" },
-  sync_failed: { label: "Sync failed", className: "text-amber-300" },
-  needs_reconnect: { label: "Reconnect needed", className: "text-rose-300" },
-};
-
-export function AccountMetrics({
-  account,
-  syncing,
-  onRefresh,
-}: {
-  account: AccountAnalytics | undefined;
-  syncing: boolean;
-  onRefresh: () => void;
-}) {
-  if (!account) {
-    return <div className="mt-3 h-[92px] animate-pulse rounded-xl bg-[#0B1220]" />;
-  }
-  const a = account.analytics;
-  const l = LABELS[account.platform] ?? { followers: "Followers", published: "Published" };
-  const health = HEALTH[account.health];
-  const manage = manageUrl(account);
-
-  return (
-    <div className="mt-3 space-y-2.5">
-      {(account.username || account.accountType) && (
-        <p className="truncate text-[11px] text-[#94A3B8]">{[account.username, account.accountType].filter(Boolean).join(" · ")}</p>
-      )}
-      <div className="grid grid-cols-3 gap-2">
-        <MetricTile label={l.followers} metric={a.followers} />
-        <MetricTile label={l.published} metric={a.publishedVideos} />
-        <MetricTile label="Views" metric={a.lifetimeViews} />
-      </div>
-      <dl className="space-y-1 text-[11px]">
-        <div className="flex justify-between gap-2">
-          <dt className="text-[#94A3B8]">Avg views / video</dt>
-          <dd className="text-[#F8FAFC]">{a.averageViews.available ? compact(a.averageViews.value!) : <span className="text-[#94A3B8]/80">Not available</span>}</dd>
-        </div>
-        {a.publishedViaAutoclipr != null && account.platform === "youtube" && (
-          <div className="flex justify-between gap-2">
-            <dt className="text-[#94A3B8]">Published via AutoClipr</dt>
-            <dd className="text-[#F8FAFC]">{compact(a.publishedViaAutoclipr)}</dd>
-          </div>
-        )}
-        {a.accountPosts != null && (
-          <div className="flex justify-between gap-2">
-            <dt className="text-[#94A3B8]">All posts on account</dt>
-            <dd className="text-[#F8FAFC]">{compact(a.accountPosts)}</dd>
-          </div>
-        )}
-        <div className="flex justify-between gap-2">
-          <dt className="text-[#94A3B8]">Last synced</dt>
-          <dd className="text-[#F8FAFC]">{timeAgo(account.lastSyncedAt)}</dd>
-        </div>
-        <div className="flex justify-between gap-2">
-          <dt className="text-[#94A3B8]">Health</dt>
-          <dd className={health.className}>{health.label}</dd>
-        </div>
-      </dl>
-      {account.healthMessage && <p className="text-[11px] text-amber-200/80">{account.healthMessage}</p>}
-      <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={syncing || account.connectionStatus !== "connected"}
-          className="inline-flex items-center gap-1 rounded-full border border-[#253244] px-2.5 py-1 text-[11px] text-[#cbd5e1] hover:border-[#54D045]/40 disabled:opacity-50"
-        >
-          {syncing ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} Refresh
-        </button>
-        <Link
-          href="/analytics"
-          className="inline-flex items-center gap-1 rounded-full border border-[#253244] px-2.5 py-1 text-[11px] text-[#cbd5e1] hover:border-[#54D045]/40"
-        >
-          <BarChart3 className="h-3 w-3" /> View analytics
-        </Link>
-        {manage && (
-          <a
-            href={manage}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-full border border-[#253244] px-2.5 py-1 text-[11px] text-[#cbd5e1] hover:border-[#54D045]/40"
-          >
-            <ExternalLink className="h-3 w-3" /> Manage account
-          </a>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ── growth charts ────────────────────────────────────────────
 
-type Point = { date: string; followers: number | null; views: number | null; published: number | null };
-type History = { range: string; available: boolean; series: Record<string, Point[]> };
+export type Point = { date: string; followers: number | null; views: number | null; published: number | null };
+export type History = { range: string; available: boolean; series: Record<string, Point[]> };
 const RANGES = [
   { id: "7d", label: "7 days" },
   { id: "30d", label: "30 days" },
@@ -327,7 +207,7 @@ const METRICS = [
   { id: "views", label: "Views" },
   { id: "published", label: "Published" },
 ] as const;
-const COLORS: Record<string, string> = { youtube: "#FF4D4D", instagram: "#E1306C", facebook: "#4C8DFF" };
+export const COLORS: Record<string, string> = { youtube: "#FF4D4D", instagram: "#E1306C", facebook: "#4C8DFF" };
 const NAMES: Record<string, string> = { youtube: "YouTube", instagram: "Instagram", facebook: "Facebook" };
 
 export function AnalyticsTrends({ version }: { version: string }) {
@@ -425,4 +305,23 @@ function Segmented<T extends string>({
       ))}
     </div>
   );
+}
+
+/** 90 days of daily snapshots per platform, for the per-card mini charts. */
+export function useAnalyticsHistory(enabled: boolean, version: string) {
+  const [history, setHistory] = useState<History | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    (async () => {
+      const t = await token();
+      if (!t) return;
+      const res = await apiFetch<History>("/api/v1/social-accounts/analytics/history?range=90d", { token: t, skipGlobalLoader: true });
+      if (!cancelled && res.success && res.data) setHistory(res.data);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, version]);
+  return history;
 }

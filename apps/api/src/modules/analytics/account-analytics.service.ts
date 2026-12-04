@@ -15,7 +15,21 @@ export const isAnalyticsPlatform = (p: string): p is AnalyticsPlatform =>
 
 /** Where a number came from: the platform's own account totals, or posts AutoClipr published. */
 export type MetricSource = 'account' | 'autoclipr';
-export type Metric = { value: number | null; available: boolean; source: MetricSource | null; note?: string };
+/**
+ * ok: a real value (0 included). unavailable: the account hides it.
+ * permission: the granted scopes don't cover it. unsupported: the platform has no API for it.
+ * syncing: no sync has finished yet. reconnect: no data and the connection needs re-authorizing.
+ */
+export type MetricStatus = 'ok' | 'unavailable' | 'permission' | 'unsupported' | 'syncing' | 'reconnect';
+export type Metric = {
+  value: number | null;
+  available: boolean;
+  status: MetricStatus;
+  source: MetricSource | null;
+  note?: string;
+  /** % change over the last 30 days, from stored snapshots; null without enough history. */
+  growth?: number | null;
+};
 export type Health = 'healthy' | 'needs_reconnect' | 'sync_failed' | 'never_synced';
 
 type Snapshot = {
@@ -27,7 +41,7 @@ type Snapshot = {
   account_posts: number | null;
   autoclipr_published: number | null;
   autoclipr_views: number | null;
-  details: { sources?: Record<string, MetricSource>; notes?: Record<string, string>; username?: string; account_type?: string };
+  details: { sources?: Record<string, MetricSource>; notes?: Record<string, string>; statuses?: Record<string, MetricStatus>; username?: string; account_type?: string };
   sync_status: string;
   captured_at: string;
 };
@@ -204,6 +218,21 @@ export class AccountAnalyticsService {
     return map;
   }
 
+  /** Oldest snapshot per platform within the last 30 days: the base for growth %. */
+  private async baselineSnapshots(userId: string): Promise<Map<string, Snapshot>> {
+    const { data, error } = await this.db()
+      .from('social_account_snapshots')
+      .select('*')
+      .eq('user_id', userId)
+      .gte('captured_at', new Date(Date.now() - 30 * 86_400_000).toISOString())
+      .order('captured_at', { ascending: true })
+      .limit(500);
+    const map = new Map<string, Snapshot>();
+    if (error) return map; // growth is optional
+    for (const s of (data ?? []) as Snapshot[]) if (!map.has(s.platform)) map.set(s.platform, s);
+    return map;
+  }
+
   /** One sync per user+platform at a time; concurrent callers share it. */
   private syncOne(userId: string, platform: AnalyticsPlatform): Promise<void> {
     const key = `${userId}:${platform}`;
@@ -286,7 +315,11 @@ export class AccountAnalyticsService {
     const notes: Record<string, string> = {
       published_videos: "All public videos on the channel. YouTube's API doesn't count Shorts separately.",
     };
-    if (st.hiddenSubscriberCount) notes.followers = 'This channel hides its subscriber count.';
+    const statuses: Record<string, MetricStatus> = {};
+    if (st.hiddenSubscriberCount) {
+      notes.followers = 'This channel hides its subscriber count.';
+      statuses.followers = 'unavailable';
+    }
     return {
       followers: st.hiddenSubscriberCount || st.subscriberCount == null ? null : Number(st.subscriberCount),
       published_videos: st.videoCount == null ? null : Number(st.videoCount),
@@ -297,6 +330,7 @@ export class AccountAnalyticsService {
       details: {
         sources: { followers: 'account', published_videos: 'account', lifetime_views: 'account' },
         notes,
+        statuses,
         username: ch.snippet?.customUrl ?? undefined,
         account_type: 'Channel',
       },
@@ -314,7 +348,11 @@ export class AccountAnalyticsService {
       published_videos: 'Reels published through AutoClipr.',
       lifetime_views: "Instagram doesn't expose lifetime account views. This is the total for Reels published through AutoClipr.",
     };
-    if (me.followers_count == null) notes.followers = UNAVAILABLE;
+    const statuses: Record<string, MetricStatus> = {};
+    if (me.followers_count == null) {
+      notes.followers = 'Instagram returns follower counts only for Business and Creator accounts with the basic permission.';
+      statuses.followers = 'permission';
+    }
     return {
       followers: me.followers_count ?? null,
       published_videos: own.count,
@@ -325,6 +363,7 @@ export class AccountAnalyticsService {
       details: {
         sources: { followers: 'account', published_videos: 'autoclipr', lifetime_views: 'autoclipr' },
         notes,
+        statuses,
         username: me.username ? `@${me.username}` : undefined,
         account_type: me.account_type ? titleCase(me.account_type) : undefined,
       },
@@ -344,7 +383,11 @@ export class AccountAnalyticsService {
       published_videos: 'Reels published through AutoClipr.',
       lifetime_views: "Facebook doesn't expose lifetime Page Reel views. This is the total for Reels published through AutoClipr.",
     };
-    if (followers === null) notes.followers = UNAVAILABLE;
+    const statuses: Record<string, MetricStatus> = {};
+    if (followers === null) {
+      notes.followers = 'Facebook did not return a follower count for this Page. Reconnecting with Page permissions may fix it.';
+      statuses.followers = 'permission';
+    }
     return {
       followers,
       published_videos: own.count,
@@ -355,6 +398,7 @@ export class AccountAnalyticsService {
       details: {
         sources: { followers: 'account', published_videos: 'autoclipr', lifetime_views: 'autoclipr' },
         notes,
+        statuses,
         account_type: page.category ? `Page · ${page.category}` : 'Page',
       },
     };
@@ -396,6 +440,7 @@ export class AccountAnalyticsService {
   ) {
     const rows = rowsIn ?? (await this.platformsRepo.listByUser(userId)).filter((r) => isAnalyticsPlatform(r.platform));
     const latest = latestIn ?? (await this.latestSnapshots(userId));
+    const baseline = await this.baselineSnapshots(userId);
 
     const accounts = rows.map((row) => {
       const s = latest.get(row.platform);
@@ -410,15 +455,35 @@ export class AccountAnalyticsService {
       const metric = (key: 'followers' | 'published_videos' | 'lifetime_views'): Metric => {
         const value = s ? s[key] : null;
         const source = s?.details?.sources?.[key] ?? null;
-        const note = s?.details?.notes?.[key] ?? (s && value === null ? UNAVAILABLE : undefined);
-        return { value: value === null || value === undefined ? null : Number(value), available: value !== null && value !== undefined, source, note };
+        const available = value !== null && value !== undefined;
+        const status: MetricStatus = available
+          ? 'ok'
+          : !s
+            ? health === 'needs_reconnect' ? 'reconnect' : 'syncing'
+            : s.details?.statuses?.[key] ?? 'unsupported';
+        const note = s?.details?.notes?.[key] ?? (s && !available ? UNAVAILABLE : undefined);
+        const num = available ? Number(value) : null;
+        const base = baseline.get(row.platform);
+        const baseVal = base ? base[key] : null;
+        const growth =
+          num !== null && base && baseVal != null && Number(baseVal) > 0 && (base.details?.sources?.[key] ?? null) === source &&
+          Date.parse(s!.captured_at) - Date.parse(base.captured_at) >= 86_400_000
+            ? Math.round(((num - Number(baseVal)) / Number(baseVal)) * 1000) / 10
+            : null;
+        return { value: num, available, status, source, note, growth };
       };
       const published = metric('published_videos');
       const views = metric('lifetime_views');
       const average: Metric =
         published.available && views.available && published.value! > 0 && published.source === views.source
-          ? { value: Math.round(views.value! / published.value!), available: true, source: views.source }
-          : { value: null, available: false, source: null, note: s ? UNAVAILABLE : undefined };
+          ? { value: Math.round(views.value! / published.value!), available: true, status: 'ok', source: views.source }
+          : {
+              value: null,
+              available: false,
+              status: !s ? (health === 'needs_reconnect' ? 'reconnect' : 'syncing') : published.available && published.value === 0 ? 'ok' : 'unsupported',
+              source: null,
+              note: s ? (published.available && published.value === 0 ? 'Nothing published yet.' : UNAVAILABLE) : undefined,
+            };
       return {
         platform: row.platform as PlatformId,
         accountId: row.account_id,
@@ -461,6 +526,9 @@ export class AccountAnalyticsService {
         lifetimeViews: sum((a) => a.analytics.lifetimeViews),
         connectedPlatforms: unique.filter((a) => a.connectionStatus === 'connected').length,
         totalAccounts: unique.length,
+        healthy: unique.filter((a) => a.health === 'healthy').length,
+        needsAttention: unique.filter((a) => a.health === 'needs_reconnect' || a.health === 'sync_failed').length,
+        lastSyncedAt: unique.map((a) => a.lastSyncedAt).filter((d): d is string => !!d).sort().pop() ?? null,
       },
       accounts,
     };
