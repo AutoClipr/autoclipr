@@ -28,6 +28,7 @@ import { getConnectedPlatforms, setConnectedPlatforms } from "@/lib/platforms-st
 import { markOnboardingComplete } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 import { isPaidTier } from "@/lib/plans";
+import { AccountMetrics, AnalyticsSummary, AnalyticsTrends, useSocialAnalytics, type AccountAnalytics } from "@/components/social/social-analytics";
 
 type Platform = {
   id: string;
@@ -177,6 +178,9 @@ async function accessToken(): Promise<string | null> {
 }
 
 /** Where the OAuth round-trip should land when it started from the Social accounts page. */
+/** Platforms whose account statistics the API can read. */
+const ANALYTICS_PLATFORMS = new Set(["youtube", "instagram", "facebook"]);
+
 const OAUTH_RETURN_KEY = "autoclipr_oauth_return";
 
 export function PlatformConnectionSetup({
@@ -213,6 +217,9 @@ export function PlatformConnectionSetup({
   const [disconnectTarget, setDisconnectTarget] = useState<Platform | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  // Account analytics live on the dashboard Social Accounts page only.
+  const analytics = useSocialAnalytics(embedded);
+  const reloadAnalytics = analytics.reload;
 
   const refresh = useCallback(async () => {
     const token = await accessToken();
@@ -253,6 +260,7 @@ export function PlatformConnectionSetup({
     if (oauthStatus === "success" && platform) {
       setNotice({ tone: "success", text: `${name} is connected. You can now publish clips directly.` });
       refresh();
+      if (embedded) void reloadAnalytics();
     } else if (oauthStatus === "error") {
       if (platform) setFailed(platform);
       if (platform === "facebook" && searchParams.get("reason") === "no_page") {
@@ -264,7 +272,7 @@ export function PlatformConnectionSetup({
         text: `${name} authorization didn't complete. Please try again — use a business or creator account if it keeps failing.`,
       });
     }
-  }, [searchParams, refresh, embedded, router]);
+  }, [searchParams, refresh, embedded, router, reloadAnalytics]);
 
   async function confirmConnect() {
     if (!pendingPlatform) return;
@@ -325,6 +333,7 @@ export function PlatformConnectionSetup({
       return next;
     });
     setPlatformRows((prev) => prev.filter((p) => p.platform !== id));
+    if (embedded) void analytics.reload();
     setNotice({ tone: "success", text: `${disconnectTarget.name} disconnected.` });
     setDisconnecting(false);
     setDisconnectTarget(null);
@@ -401,7 +410,7 @@ export function PlatformConnectionSetup({
           <span className="bg-gradient-to-r from-[#54D045] to-[#35D6E8] bg-clip-text text-transparent">ecosystem.</span>
         </h1>
         <p className="mx-auto mt-4 max-w-md text-[15px] text-[#94A3B8]">
-          Connect your channels. Publish your clips. Grow everywhere.
+          {embedded ? "Connect your channels. Publish your clips. Track your growth." : "Connect your channels. Publish your clips. Grow everywhere."}
         </p>
         <div className="mx-auto mt-6 inline-flex items-center gap-2.5 rounded-full border border-[#253244] bg-[#0B1220]/80 px-4 py-2 text-sm">
           <span className="relative flex h-2 w-2">
@@ -420,6 +429,16 @@ export function PlatformConnectionSetup({
           </p>
         )}
       </header>
+
+      {embedded && (
+        <AnalyticsSummary
+          data={analytics.data}
+          loading={analytics.loading}
+          syncing={analytics.syncing}
+          error={analytics.error}
+          onRefreshAll={() => void analytics.sync()}
+        />
+      )}
 
       {/* Feedback */}
       {notice && (
@@ -462,6 +481,16 @@ export function PlatformConnectionSetup({
               }}
               onDisconnect={() => setDisconnectTarget(platform)}
               onReconnect={() => reauthorize(platform.id)}
+              analytics={
+                embedded && ANALYTICS_PLATFORMS.has(platform.id)
+                  ? {
+                      account: analytics.data?.accounts.find((a) => a.platform === platform.id),
+                      loading: analytics.loading,
+                      syncing: analytics.syncing.has(platform.id) || analytics.syncing.has("all"),
+                      onRefresh: () => void analytics.sync(platform.id),
+                    }
+                  : undefined
+              }
             />
           ))}
         </div>
@@ -515,6 +544,8 @@ export function PlatformConnectionSetup({
           </div>
         </aside>
       </div>
+
+      {embedded && <AnalyticsTrends version={analytics.data?.accounts.map((a) => a.lastSyncedAt).join("|") ?? ""} />}
 
       {/* Footer actions */}
       {!embedded && (<>
@@ -697,7 +728,9 @@ function PlatformCard({
   onConnect,
   onDisconnect,
   onReconnect,
+  analytics,
 }: {
+  analytics?: { account?: AccountAnalytics; loading: boolean; syncing: boolean; onRefresh: () => void };
   platform: Platform;
   state: CardState;
   accountName: string | null;
@@ -755,6 +788,9 @@ function PlatformCard({
             )}
             <span className="truncate text-[#F8FAFC]">{accountName}</span>
           </div>
+        )}
+        {live && analytics && (analytics.account || analytics.loading) && (
+          <AccountMetrics account={analytics.account} syncing={analytics.syncing} onRefresh={analytics.onRefresh} />
         )}
         {state === "reconnect" && (
           <p className="mt-2 text-xs text-amber-200/80">Authorization is missing or expired. Reconnect to keep publishing.</p>

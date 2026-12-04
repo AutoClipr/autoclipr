@@ -9,6 +9,8 @@ import { AnalyticsService } from './analytics.service';
 import { YoutubeStatsService } from './youtube-stats.service';
 import { InstagramStatsService } from './instagram-stats.service';
 import { FacebookStatsService } from './facebook-stats.service';
+import { AccountAnalyticsService } from './account-analytics.service';
+import { SocialAccountsController } from './social-accounts.controller';
 
 @Module({
   imports: [PlatformsModule, UsersModule],
@@ -18,9 +20,10 @@ import { FacebookStatsService } from './facebook-stats.service';
     YoutubeStatsService,
     InstagramStatsService,
     FacebookStatsService,
+    AccountAnalyticsService,
     PublicationsRepository,
     StorageService,
   ],
-  controllers: [AnalyticsController],
+  controllers: [AnalyticsController, SocialAccountsController],
 })
 export class AnalyticsModule {}
