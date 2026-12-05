@@ -82,7 +82,7 @@ function Tip({ text, children }: { text: string; children: React.ReactNode }) {
       <span
         id={id}
         role="tooltip"
-        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-56 -translate-x-1/2 rounded-lg border border-[#253244] bg-[#0B1220] px-3 py-2 text-[11px] font-normal normal-case leading-relaxed tracking-normal text-[#cbd5e1] opacity-0 shadow-xl transition-opacity group-hover/tip:opacity-100 group-focus-within/tip:opacity-100"
+        className="pointer-events-none invisible absolute bottom-full right-0 z-50 mb-2 w-60 rounded-lg border border-[#253244] bg-[#0B1220] px-3 py-2 text-[11px] font-normal normal-case leading-relaxed tracking-normal text-[#cbd5e1] opacity-0 shadow-xl shadow-black/60 transition-opacity group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100"
       >
         {text}
       </span>
@@ -115,12 +115,12 @@ function MetricCard({
   const g = metric.growth;
   return (
     <div
-      className="group/metric relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#1f2a3a] bg-[#0B1220] p-4 transition-colors duration-300 hover:border-[color:var(--accent-border)]"
+      className="group/metric relative isolate flex min-w-0 flex-col rounded-2xl border border-[#1f2a3a] bg-[#0B1220] p-4 transition-colors duration-300 hover:border-[color:var(--accent-border)]"
       style={{ ["--accent-border" as string]: `${accent}55` }}
     >
       {/* Brand wash + accent rail */}
       <div
-        className="pointer-events-none absolute inset-0 -z-10 opacity-70 transition-opacity duration-300 group-hover/metric:opacity-100"
+        className="pointer-events-none absolute inset-0 -z-10 rounded-2xl opacity-70 transition-opacity duration-300 group-hover/metric:opacity-100"
         style={{ background: `radial-gradient(120% 140% at 100% 0%, ${accent}26, transparent 55%)` }}
         aria-hidden
       />

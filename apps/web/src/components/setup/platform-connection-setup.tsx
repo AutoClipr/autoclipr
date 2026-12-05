@@ -404,9 +404,11 @@ export function PlatformConnectionSetup({
             FREE TRIAL
           </span>
         )}
-        <p className="mx-auto mb-5 w-fit rounded-full border border-[#253244] bg-[#0B1220] px-3 py-1 text-[11px] font-semibold tracking-[0.18em] text-[#94A3B8]">
-          SOCIAL INTEGRATIONS
-        </p>
+        {!embedded && (
+          <p className="mx-auto mb-5 w-fit rounded-full border border-[#253244] bg-[#0B1220] px-3 py-1 text-[11px] font-semibold tracking-[0.18em] text-[#94A3B8]">
+            SOCIAL INTEGRATIONS
+          </p>
+        )}
         <h1 className="text-balance text-4xl font-bold tracking-tight text-[#F8FAFC] sm:text-5xl">
           Your social{" "}
           <span className="bg-gradient-to-r from-[#54D045] to-[#35D6E8] bg-clip-text text-transparent">ecosystem.</span>

@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AlertTriangle, Info, PlugZap, RefreshCw, Users } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
@@ -211,6 +211,15 @@ const NAMES: Record<string, string> = { youtube: "YouTube", instagram: "Instagra
 export function AnalyticsTrends({ version }: { version: string }) {
   const [range, setRange] = useState<(typeof RANGES)[number]["id"]>("30d");
   const [metric, setMetric] = useState<(typeof METRICS)[number]["id"]>("followers");
+  /** Platforms switched off via the legend. */
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const toggle = (p: string) =>
+    setHidden((h) => {
+      const n = new Set(h);
+      if (n.has(p)) n.delete(p);
+      else n.add(p);
+      return n;
+    });
   const [history, setHistory] = useState<History | null>(null);
 
   useEffect(() => {
@@ -265,13 +274,34 @@ export function AnalyticsTrends({ version }: { version: string }) {
                   contentStyle={{ background: "#0B1220", border: "1px solid #253244", borderRadius: 12, fontSize: 12 }}
                   formatter={(v) => (typeof v === "number" ? v.toLocaleString() : String(v ?? "–"))}
                 />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
                 {platforms.map((p) => (
-                  <Bar key={p} dataKey={p} name={NAMES[p] ?? p} fill={COLORS[p] ?? "#54D045"} radius={[4, 4, 0, 0]} maxBarSize={28} />
+                  <Bar key={p} hide={hidden.has(p)} dataKey={p} name={NAMES[p] ?? p} fill={COLORS[p] ?? "#54D045"} radius={[4, 4, 0, 0]} maxBarSize={28} />
                 ))}
               </BarChart>
             </ResponsiveContainer>
           </div>
+        </div>
+      )}
+      {rows.length >= 2 && (
+        <div className="mt-3 flex flex-wrap justify-center gap-2" role="group" aria-label="Show or hide platforms">
+          {platforms.map((p) => {
+            const off = hidden.has(p);
+            return (
+              <button
+                key={p}
+                type="button"
+                onClick={() => toggle(p)}
+                aria-pressed={!off}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#54D045]",
+                  off ? "border-[#253244] text-[#94A3B8]/60 line-through" : "border-[#253244] bg-[#0B1220] text-[#F8FAFC] hover:border-[#35445a]",
+                )}
+              >
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: COLORS[p] ?? "#54D045", opacity: off ? 0.3 : 1 }} />
+                {NAMES[p] ?? p}
+              </button>
+            );
+          })}
         </div>
       )}
     </section>
