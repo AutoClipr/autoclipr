@@ -89,6 +89,8 @@ export function UploadForm() {
   const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
   const [resolution, setResolution] = useState<string | null>(null);
+  /** "Upload anyway" on a duplicate: the API deletes the earlier copies once this one is queued. */
+  const [replaceDuplicates, setReplaceDuplicates] = useState(false);
   const [upload, setUpload] = useState<UploadState>({ progress: 0, done: false, videoId: null, error: null });
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +108,7 @@ export function UploadForm() {
     setPhase("idle");
     setFile(null);
     setResolution(null);
+    setReplaceDuplicates(false);
     setThumbnail(null);
     setDuration(null);
     setUpload({ progress: 0, done: false, videoId: null, error: null });
@@ -181,6 +184,7 @@ export function UploadForm() {
       return;
     }
     setPickError(null);
+    setReplaceDuplicates(false);
     setFile(f);
     setError(null);
     setPhase("checking");
@@ -218,6 +222,7 @@ export function UploadForm() {
   function uploadAnyway() {
     if (!file) return;
     setDuplicate(null);
+    setReplaceDuplicates(true);
     setPhase("configure");
     void startUpload(file);
   }
@@ -239,6 +244,8 @@ export function UploadForm() {
         // Lets the API reject an over-length video before charging; the
         // worker re-checks the real length either way.
         ...(duration != null ? { source_duration_seconds: Math.round(duration) } : {}),
+        // Silent: earlier copies are removed server-side after this one is queued.
+        ...(replaceDuplicates ? { replace_duplicates: true } : {}),
       }),
     });
     setCreating(false);

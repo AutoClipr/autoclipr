@@ -3,7 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import { LayoutDto } from './layout.dto';
 import { HookDto } from './hook.dto';
 import { EnhancementsDto } from './enhancements.dto';
-import { IsArray, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Max, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Max, Min, ValidateNested } from 'class-validator';
 import { CAPTION_STYLE_IDS } from './caption-styles';
 
 /** Clip options chosen on the create screen after a file upload (all optional). */
@@ -39,6 +39,14 @@ export class CompleteUploadDto {
   @IsString()
   @MaxLength(500)
   moments_to_include?: string;
+
+  /**
+   * The user chose "Upload anyway" on the duplicate warning: once this upload
+   * is queued, earlier uploads of the same video are deleted in the background.
+   */
+  @IsOptional()
+  @IsBoolean()
+  replace_duplicates?: boolean;
 
   @IsOptional()
   @IsArray()

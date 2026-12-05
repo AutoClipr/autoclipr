@@ -1064,6 +1064,53 @@ describe('VideosService', () => {
     });
   });
 
+  describe('replace_duplicates', () => {
+    const flush = () => new Promise((r) => setImmediate(r));
+    const newVideo = { id: 'v-new', title: 'Talk', status: 'uploading', duration_seconds: null, file_size_bytes: '100' };
+
+    beforeEach(() => {
+      videosRepo.getById.mockResolvedValue(newVideo as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+    });
+
+    it('deletes earlier finished copies after queuing, skipping itself and ones still processing', async () => {
+      videosRepo.findByTitle.mockResolvedValue([
+        { id: 'v-new', title: 'Talk', status: 'uploading', duration_seconds: 60 },
+        { id: 'old1', title: 'Talk', status: 'completed', duration_seconds: 60 },
+        { id: 'old2', title: 'Talk', status: 'processing', duration_seconds: 60 },
+        { id: 'other', title: 'Talk', status: 'completed', duration_seconds: 300 },
+      ] as never);
+      const del = jest.spyOn(service, 'delete').mockResolvedValue({} as never);
+      await service.completeUpload('u1', 'v-new', { replace_duplicates: true, source_duration_seconds: 60 });
+      await flush();
+      expect(del.mock.calls.map((c) => c[1])).toEqual(['old1']);
+      expect(del).toHaveBeenCalledWith('u1', 'old1', { reason: 'duplicate' });
+    });
+
+    it('matches by size when the length is unknown, and swallows failures', async () => {
+      videosRepo.findByTitle.mockResolvedValue([
+        { id: 'a', title: 'Talk', status: 'completed', duration_seconds: null, file_size_bytes: '100' },
+        { id: 'b', title: 'Talk', status: 'failed_x', duration_seconds: null, file_size_bytes: '100' },
+      ] as never);
+      const del = jest.spyOn(service, 'delete').mockRejectedValueOnce(new Error('storage')).mockResolvedValue({} as never);
+      await expect(service.completeUpload('u1', 'v-new', { replace_duplicates: true })).resolves.toMatchObject({ status: 'processing' });
+      await flush();
+      expect(del).toHaveBeenCalledTimes(2);
+    });
+
+    it('survives a failed lookup and does nothing without the flag', async () => {
+      videosRepo.findByTitle.mockRejectedValueOnce(new Error('db'));
+      await expect(service.completeUpload('u1', 'v-new', { replace_duplicates: true })).resolves.toBeDefined();
+      await flush();
+      const del = jest.spyOn(service, 'delete');
+      videosRepo.findByTitle.mockClear();
+      await service.completeUpload('u1', 'v-new', {});
+      await flush();
+      expect(videosRepo.findByTitle).not.toHaveBeenCalled();
+      expect(del).not.toHaveBeenCalled();
+    });
+  });
+
   describe('findDuplicate', () => {
     const existing = {
       id: 'v9',

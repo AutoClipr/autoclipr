@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { SupabaseAdminService } from '../../database/supabase-admin.service';
 
 /** Who removed the video: the owner, or the Starter retention sweep. */
-export type VideoDeletionReason = 'user' | 'retention';
+export type VideoDeletionReason = 'user' | 'retention' | 'duplicate';
 
 export interface Video {
   id: string;

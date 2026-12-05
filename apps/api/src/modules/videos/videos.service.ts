@@ -545,6 +545,8 @@ export class VideosService {
       throw err;
     }
 
+    if (dto.replace_duplicates) void this.deleteDuplicatesQuietly(userId, video, dto.source_duration_seconds);
+
     return { status: 'processing', credit_cost: totalCost };
   }
 
@@ -559,17 +561,45 @@ export class VideosService {
     durationSeconds?: number,
     sizeBytes?: number,
   ): Promise<Pick<Video, 'id' | 'title' | 'status' | 'created_at'> | null> {
+    const match = (await this.findDuplicates(userId, title, durationSeconds, sizeBytes))[0];
+    return match ? { id: match.id, title: match.title, status: match.status, created_at: match.created_at } : null;
+  }
+
+  /** Every earlier upload matching this title and length (or size, when not yet measured). */
+  private async findDuplicates(userId: string, title: string, durationSeconds?: number, sizeBytes?: number): Promise<Video[]> {
     const clean = title.trim();
-    if (!clean) return null;
+    if (!clean) return [];
     const candidates = await this.videosRepo.findByTitle(userId, clean);
-    const match = candidates.find((v) => {
+    return candidates.filter((v) => {
       if (v.duration_seconds != null && durationSeconds != null) {
         return Math.abs(Number(v.duration_seconds) - durationSeconds) <= 1;
       }
       // bigint column: arrives as a string
       return v.file_size_bytes != null && sizeBytes != null && Number(v.file_size_bytes) === sizeBytes;
     });
-    return match ? { id: match.id, title: match.title, status: match.status, created_at: match.created_at } : null;
+  }
+
+  /**
+   * "Upload anyway": delete the earlier copies of this video (rows, source
+   * files and their clips). Runs after the new upload is queued and never
+   * throws; videos still being processed are left alone.
+   */
+  private async deleteDuplicatesQuietly(userId: string, video: Video, durationSeconds?: number) {
+    try {
+      const dupes = (
+        await this.findDuplicates(userId, video.title, durationSeconds ?? (video.duration_seconds != null ? Number(video.duration_seconds) : undefined), video.file_size_bytes != null ? Number(video.file_size_bytes) : undefined)
+      ).filter((v) => v.id !== video.id && !['uploading', 'processing', 'queued'].includes(v.status ?? ''));
+      for (const d of dupes) {
+        try {
+          await this.delete(userId, d.id, { reason: 'duplicate' });
+        } catch (err) {
+          this.logger.warn(`Duplicate cleanup failed for ${d.id}: ${err instanceof Error ? err.message : err}`);
+        }
+      }
+      if (dupes.length) this.logger.log(`Removed ${dupes.length} earlier upload(s) of video ${video.id}`);
+    } catch (err) {
+      this.logger.warn(`Duplicate lookup failed for ${video.id}: ${err instanceof Error ? err.message : err}`);
+    }
   }
 
   async list(userId: string, page: number, limit: number) {
