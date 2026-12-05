@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AlertTriangle, Info, PlugZap, RefreshCw, Users } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
@@ -256,19 +256,20 @@ export function AnalyticsTrends({ version }: { version: string }) {
         <div className="mt-4 overflow-x-auto">
           <div className="h-64 min-w-[480px]">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="#253244" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="date" tick={{ fill: "#94A3B8", fontSize: 11 }} tickFormatter={(d: string) => d.slice(5)} stroke="#253244" />
                 <YAxis tick={{ fill: "#94A3B8", fontSize: 11 }} tickFormatter={(v: number) => compact(v)} stroke="#253244" width={48} />
                 <Tooltip
+                  cursor={{ fill: "rgba(148,163,184,0.08)" }}
                   contentStyle={{ background: "#0B1220", border: "1px solid #253244", borderRadius: 12, fontSize: 12 }}
                   formatter={(v) => (typeof v === "number" ? v.toLocaleString() : String(v ?? "–"))}
                 />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 {platforms.map((p) => (
-                  <Line key={p} type="monotone" dataKey={p} name={NAMES[p] ?? p} stroke={COLORS[p] ?? "#54D045"} strokeWidth={2} dot={false} connectNulls />
+                  <Bar key={p} dataKey={p} name={NAMES[p] ?? p} fill={COLORS[p] ?? "#54D045"} radius={[4, 4, 0, 0]} maxBarSize={28} />
                 ))}
-              </LineChart>
+              </BarChart>
             </ResponsiveContainer>
           </div>
         </div>

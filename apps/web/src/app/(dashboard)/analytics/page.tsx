@@ -2,6 +2,7 @@ import { BarChart3 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { apiFetch, type AnalyticsOverview, type Profile } from "@/lib/api";
 import { AnalyticsDashboard } from "@/components/dashboard/analytics-dashboard";
+import { AnalyticsTrends } from "@/components/social/social-analytics";
 import { PlanUpgradeCard } from "@/components/billing/plan-upgrade-card";
 import { isPaidTier } from "@/lib/plans";
 
@@ -36,7 +37,15 @@ export default async function AnalyticsPage() {
     publications: [],
   };
 
-  return <AnalyticsDashboard initialData={initialData} loadFailed={!res.success} />;
+  return (
+    <>
+      <AnalyticsDashboard initialData={initialData} loadFailed={!res.success} />
+      {/* Account growth from synced Social Accounts snapshots; hidden until there are two days of data. */}
+      <div className="-mt-3">
+        <AnalyticsTrends version="" />
+      </div>
+    </>
+  );
 }
 
 function AnalyticsUpgrade() {

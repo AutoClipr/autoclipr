@@ -28,7 +28,7 @@ import { getConnectedPlatforms, setConnectedPlatforms } from "@/lib/platforms-st
 import { markOnboardingComplete } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 import { isPaidTier } from "@/lib/plans";
-import { AnalyticsSummary, AnalyticsTrends, useSocialAnalytics } from "@/components/social/social-analytics";
+import { AnalyticsSummary, useSocialAnalytics } from "@/components/social/social-analytics";
 import { ConnectedAccountCard, ConnectedAccountCardSkeleton } from "@/components/social/connected-account-card";
 import { ConnectionOverview, type OverviewPlatform } from "@/components/social/connection-overview";
 
@@ -222,7 +222,6 @@ export function PlatformConnectionSetup({
   // Account analytics live on the dashboard Social Accounts page only.
   const analytics = useSocialAnalytics(embedded);
   const reloadAnalytics = analytics.reload;
-  const syncVersion = analytics.data?.accounts.map((a) => a.lastSyncedAt).join("|") ?? "";
 
   const refresh = useCallback(async () => {
     const token = await accessToken();
@@ -590,8 +589,6 @@ export function PlatformConnectionSetup({
           </aside>
         )}
       </div>
-
-      {embedded && <AnalyticsTrends version={syncVersion} />}
 
       {/* Footer actions */}
       {!embedded && (<>
