@@ -90,48 +90,86 @@ function Tip({ text, children }: { text: string; children: React.ReactNode }) {
   );
 }
 
-function MetricCard({ icon: Icon, label, tip, metric }: { icon: typeof Users; label: string; tip: string; metric: Metric }) {
+/** Brand accent per platform, used for the hero metric. */
+const ACCENT: Record<string, string> = { youtube: "#FF3B3B", instagram: "#E1306C", facebook: "#1877F2" };
+
+function MetricCard({
+  icon: Icon,
+  label,
+  tip,
+  metric,
+  accent,
+  lastSyncedAt,
+  platformName,
+}: {
+  platformName: string;
+  icon: typeof Users;
+  label: string;
+  tip: string;
+  metric: Metric;
+  accent: string;
+  lastSyncedAt: string | null;
+}) {
   const status: MetricStatus = metric.status ?? (metric.available ? "ok" : "unsupported");
   const fullTip = metric.note && metric.note !== tip ? `${tip} ${metric.note}` : tip;
   const g = metric.growth;
   return (
-    <div className="flex min-w-0 flex-col rounded-2xl border border-[#1f2a3a] bg-[#0B1220] p-3 transition-colors hover:border-[#2c3b52]">
-      <div className="flex items-center justify-between gap-1">
-        <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-[#94A3B8]">
-          <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{label}</span>
-        </span>
+    <div
+      className="group/metric relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#1f2a3a] bg-[#0B1220] p-4 transition-colors duration-300 hover:border-[color:var(--accent-border)]"
+      style={{ ["--accent-border" as string]: `${accent}55` }}
+    >
+      {/* Brand wash + accent rail */}
+      <div
+        className="pointer-events-none absolute inset-0 -z-10 opacity-70 transition-opacity duration-300 group-hover/metric:opacity-100"
+        style={{ background: `radial-gradient(120% 140% at 100% 0%, ${accent}26, transparent 55%)` }}
+        aria-hidden
+      />
+      <span className="absolute inset-y-4 left-0 w-[3px] rounded-r-full" style={{ background: accent }} aria-hidden />
+
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94A3B8]">{label}</span>
         <Tip text={fullTip}>
-          <Info className="h-3 w-3" aria-label={`About ${label}`} />
+          <Info className="h-3.5 w-3.5" aria-label={`About ${label}`} />
         </Tip>
       </div>
-      {status === "ok" && metric.value != null ? (
-        <>
-          <div className="mt-2 text-xl font-bold tabular-nums tracking-tight text-[#F8FAFC] sm:text-2xl" title={metric.value.toLocaleString()}>
-            {compact(metric.value)}
-          </div>
-          {g != null && (
-            <span
-              className={cn(
-                "mt-1 inline-flex w-fit items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                g >= 0 ? "bg-[#54D045]/10 text-[#8fe383]" : "bg-rose-500/10 text-rose-300",
+
+      <div className="mt-2 flex items-end justify-between gap-3">
+        {status === "ok" && metric.value != null ? (
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-2">
+              <span className="text-4xl font-bold tabular-nums tracking-tight text-[#F8FAFC]" title={metric.value.toLocaleString()}>
+                {compact(metric.value)}
+              </span>
+              {g != null && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold",
+                    g >= 0 ? "bg-[#54D045]/12 text-[#8fe383]" : "bg-rose-500/12 text-rose-300",
+                  )}
+                  title="Change over the last 30 days"
+                >
+                  {g >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                  {g > 0 ? "+" : ""}
+                  {g}%
+                </span>
               )}
-              title="Change over the last 30 days"
-            >
-              {g >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-              {g > 0 ? "+" : ""}
-              {g}%
-            </span>
-          )}
-        </>
-      ) : (
-        <div className="mt-2">
-          {status === "syncing" ? (
-            <span className="inline-block h-6 w-14 animate-pulse rounded bg-[#1a2433]" aria-label="Syncing" />
-          ) : (
+            </div>
+            <p className="mt-1 truncate text-[11px] text-[#94A3B8]">
+              {metric.value.toLocaleString()} {label.toLowerCase()}
+              {g == null && " · growth shows after 24h of tracking"}
+              {g != null && " · last 30 days"}
+            </p>
+          </div>
+        ) : status === "syncing" ? (
+          <div className="space-y-2" aria-label="Syncing">
+            <span className="block h-9 w-24 animate-pulse rounded-lg bg-[#1a2433]" />
+            <span className="block h-3 w-32 animate-pulse rounded bg-[#1a2433]" />
+          </div>
+        ) : (
+          <div>
             <span
               className={cn(
-                "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                "inline-flex rounded-full border px-2.5 py-1 text-xs font-medium",
                 status === "permission" || status === "reconnect"
                   ? "border-amber-400/30 bg-amber-400/10 text-amber-200"
                   : "border-[#253244] text-[#94A3B8]",
@@ -139,7 +177,25 @@ function MetricCard({ icon: Icon, label, tip, metric }: { icon: typeof Users; la
             >
               {STATUS_TEXT[status as Exclude<MetricStatus, "ok">]}
             </span>
-          )}
+            {metric.note && <p className="mt-1.5 max-w-[16rem] text-[11px] leading-snug text-[#94A3B8]">{metric.note}</p>}
+          </div>
+        )}
+        <span
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-transform duration-300 group-hover/metric:scale-105"
+          style={{ borderColor: `${accent}40`, background: `${accent}1a`, color: accent }}
+          aria-hidden
+        >
+          <Icon className="h-5 w-5" />
+        </span>
+      </div>
+
+      {lastSyncedAt && status === "ok" && (
+        <div className="mt-3 flex items-center gap-1.5 border-t border-[#1f2a3a] pt-2.5 text-[10px] text-[#94A3B8]/80">
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: accent }} />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full" style={{ background: accent }} />
+          </span>
+          From {platformName} · updated {timeAgo(lastSyncedAt)}
         </div>
       )}
     </div>
@@ -255,7 +311,7 @@ export function ConnectedAccountCard({
 
       {/* Metrics */}
       <div className="mt-4">
-        <MetricCard icon={Users} label={l.followers} tip={tips.followers} metric={a.followers} />
+        <MetricCard icon={Users} label={l.followers} tip={tips.followers} metric={a.followers} accent={ACCENT[account.platform] ?? "#54D045"} lastSyncedAt={account.lastSyncedAt} platformName={name} />
       </div>
 
       {/* Stats */}
