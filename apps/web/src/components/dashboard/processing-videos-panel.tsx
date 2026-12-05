@@ -80,6 +80,13 @@ export function ProcessingVideosPanel({ videos: initialVideos }: ProcessingVideo
         skipGlobalLoader: true,
       });
 
+      if (res.error?.code === "NOT_FOUND" || res.error?.code === "HTTP_404") {
+        // Deleted (e.g. abandoned upload cleaned up): drop it and refresh the list.
+        setVideos((prev) => prev.filter((v) => v.id !== video.id));
+        shouldRefresh = true;
+        continue;
+      }
+
       if (!res.success || !res.data) continue;
 
       const data = res.data;
