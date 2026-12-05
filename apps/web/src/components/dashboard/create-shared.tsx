@@ -633,6 +633,21 @@ function CaptionCard({
 
 /** Caption styles in one scrollable row, with arrows and a "view all" popup. */
 function CaptionPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  // Per-clip caption price from Admin → Feature Management (ai_captions).
+  const { feature } = useFeatures();
+  const capFeature = feature("ai_captions");
+  const capCredits = capFeature?.enabled ? (capFeature.credits?.amount ?? 0) : 0;
+  const creditBadge = capCredits > 0 && (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+        value === "none" ? "border-[#253244] text-[#94A3B8] line-through" : "border-[#54D045]/30 bg-[#54D045]/10 text-[#8fe383]",
+      )}
+      title={value === "none" ? "Captions are off, so they aren't charged" : "Charged for every clip while captions are on"}
+    >
+      <Zap className="h-3 w-3" aria-hidden />+{capCredits} credit{capCredits === 1 ? "" : "s"} / clip
+    </span>
+  );
   const rowRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
@@ -694,11 +709,14 @@ function CaptionPicker({ value, onChange }: { value: string; onChange: (id: stri
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <SectionTitle
-          icon={Captions}
-          title="Caption style"
-          hint={value === "none" ? "Captions off · pick a style to turn them on" : `${CAPTION_STYLES.length} styles · click again to turn off`}
-        />
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <SectionTitle
+            icon={Captions}
+            title="Caption style"
+            hint={value === "none" ? "Captions off · pick a style to turn them on" : `${CAPTION_STYLES.length} styles · click again to turn off`}
+          />
+          {creditBadge}
+        </div>
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -766,9 +784,12 @@ function CaptionPicker({ value, onChange }: { value: string; onChange: (id: stri
             className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#253244] bg-[#101824] shadow-[0_30px_90px_-20px_rgba(0,0,0,0.95)]"
           >
             <div className="flex items-center justify-between border-b border-[#253244] px-5 py-4">
-              <h3 id="caption-dialog-title" className="text-base font-semibold text-[#F8FAFC]">
-                Caption styles
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 id="caption-dialog-title" className="text-base font-semibold text-[#F8FAFC]">
+                  Caption styles
+                </h3>
+                {creditBadge}
+              </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}

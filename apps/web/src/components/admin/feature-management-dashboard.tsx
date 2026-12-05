@@ -71,7 +71,7 @@ type FilterId = (typeof FILTERS)[number]["id"];
 
 const ICONS: Record<string, LucideIcon> = {
   video_url_import: Link2, local_video_upload: Upload, ai_clip_generation: Scissors, custom_clip_length: Clock, subtitle_upload: Subtitles,
-  ai_motion_graphics: Sparkles, ai_emojis: Smile, auto_b_roll: Film, ai_hooks: Zap, ai_headlines: Megaphone,
+  ai_captions: Captions, ai_motion_graphics: Sparkles, ai_emojis: Smile, auto_b_roll: Film, ai_hooks: Zap, ai_headlines: Megaphone,
   speech_cleanup: Mic, enhance_audio: AudioLines, auto_sfx: AudioLines, audio_enhancement: Wand2,
   auto_zoom: Video, auto_transitions: Film, auto_color_correction: Wand2, eye_contact_correction: Users,
   voice_dubbing: Languages, caption_translation: Captions,
