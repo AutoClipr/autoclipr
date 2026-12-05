@@ -971,6 +971,16 @@ describe('VideosService', () => {
       expect(result).toEqual({ status: 'processing', credit_cost: 16 });
     });
 
+    it('adds the per-clip caption price to every clip', async () => {
+      config.get.mockReturnValue(1); // clipCreditCost
+      features.captionCredits.mockResolvedValue(1);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+      const result = await service.completeUpload('u1', 'v1', { clip_count: 5 });
+      expect(usersRepo.deductCredits).toHaveBeenCalledWith('u1', 10, 'upload_pipeline', 'v1');
+      expect(result).toEqual({ status: 'processing', credit_cost: 10 });
+    });
+
     it('uses defaults when no options are sent', async () => {
       config.get.mockReturnValue(undefined);
       videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);

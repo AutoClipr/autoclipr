@@ -29,8 +29,18 @@ type Phase = "idle" | "checking" | "duplicate" | "configure" | "processing";
 type Duplicate = { id: string; title: string; status: string; created_at: string };
 type UploadState = { progress: number; done: boolean; videoId: string | null; error: string | null };
 
-/** A frame about a second in, plus duration, read locally before upload. */
-async function readVideoPreview(file: File): Promise<{ thumbnail: string | null; duration: number | null }> {
+/** Resolution label from the short side, so portrait and landscape read the same (1080×1920 → 1080p). */
+export function resolutionLabel(width: number, height: number): string | null {
+  const short = Math.min(width, height);
+  if (!short) return null;
+  if (short >= 2160) return "4K";
+  if (short >= 1440) return "1440p";
+  for (const p of [1080, 720, 480, 360, 240, 144]) if (short >= p * 0.95) return `${p}p`;
+  return `${short}p`;
+}
+
+/** A frame about a second in, plus duration and resolution, read locally before upload. */
+async function readVideoPreview(file: File): Promise<{ thumbnail: string | null; duration: number | null; resolution: string | null }> {
   const url = URL.createObjectURL(file);
   try {
     const video = document.createElement("video");
@@ -53,9 +63,9 @@ async function readVideoPreview(file: File): Promise<{ thumbnail: string | null;
     canvas.width = Math.round(video.videoWidth * scale);
     canvas.height = Math.round(video.videoHeight * scale);
     canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return { thumbnail: canvas.toDataURL("image/jpeg", 0.8), duration };
+    return { thumbnail: canvas.toDataURL("image/jpeg", 0.8), duration, resolution: resolutionLabel(video.videoWidth, video.videoHeight) };
   } catch {
-    return { thumbnail: null, duration: null };
+    return { thumbnail: null, duration: null, resolution: null };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -78,6 +88,7 @@ export function UploadForm() {
   }, [file]);
   const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
+  const [resolution, setResolution] = useState<string | null>(null);
   const [upload, setUpload] = useState<UploadState>({ progress: 0, done: false, videoId: null, error: null });
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +105,7 @@ export function UploadForm() {
     if (phase === "configure" && upload.videoId) void deleteVideoRequest(upload.videoId);
     setPhase("idle");
     setFile(null);
+    setResolution(null);
     setThumbnail(null);
     setDuration(null);
     setUpload({ progress: 0, done: false, videoId: null, error: null });
@@ -184,6 +196,7 @@ export function UploadForm() {
     }
     setThumbnail(preview.thumbnail);
     setDuration(preview.duration);
+    setResolution(preview.resolution);
 
     const dup = await findDuplicate(f, preview.duration);
     if (dup) {
@@ -385,6 +398,14 @@ export function UploadForm() {
                 </span>
               )}
             </div>
+            {resolution && (
+              <span
+                className="absolute left-2 top-2 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur"
+                title="Resolution of the uploaded video"
+              >
+                {resolution}
+              </span>
+            )}
             <button
               type="button"
               onClick={reset}

@@ -883,7 +883,11 @@ export function SummaryPanel({
   // Display only — the API computes and charges the real cost.
   const { data: hookData } = useHookTemplates();
   const hookCredits = opts.hook.enabled ? (hookData?.templates.find((t) => t.id === opts.hook.template_id)?.credits ?? 0) : 0;
-  const perClip = costPerClip + hookCredits;
+  // Captions go on every clip; their per-clip price comes from Feature Management.
+  const { feature } = useFeatures();
+  const captionFeature = feature("ai_captions");
+  const captionCredits = captionFeature?.enabled ? (captionFeature.credits?.amount ?? 0) : 0;
+  const perClip = costPerClip + captionCredits + hookCredits;
   const { data: fxData } = useEnhancementList();
   const fxEst = estimateCredits(fxData?.items, opts.enhancements, opts.clipCount, opts.durations);
   const fxCount = Object.keys(opts.enhancements).length;
@@ -932,7 +936,8 @@ export function SummaryPanel({
         <div className="flex items-center justify-between text-xs text-[#94A3B8]">
           <span>
             {opts.clipCount} clips × {perClip} credit{perClip === 1 ? "" : "s"}
-            {hookCredits > 0 && ` (incl. ${hookCredits} hook)`}
+            {(captionCredits > 0 || hookCredits > 0) &&
+              ` (incl. ${[captionCredits > 0 && `${captionCredits} captions`, hookCredits > 0 && `${hookCredits} hook`].filter(Boolean).join(", ")})`}
             {fxEst.credits > 0 && ` + ${fxEst.credits} enhancements`}
           </span>
           {credits !== null && <span>{credits.toLocaleString()} available</span>}

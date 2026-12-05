@@ -112,7 +112,8 @@ export class VideosService {
     const hook = await this.hookOptions(userId, dto.hook, dto.layout?.aspect_ratio);
     const clipCount = dto.clip_count ?? 10;
     const fx = await this.enhancementOptions(userId, dto.enhancements, clipCount, dto.durations);
-    const costPerClip = (this.config.get<number>('clipCreditCost') ?? 1) + hook.perClip;
+    const captionCredits = await this.features.captionCredits();
+    const costPerClip = (this.config.get<number>('clipCreditCost') ?? 1) + captionCredits + hook.perClip;
     const totalCost = costPerClip * clipCount + fx.credits;
 
     const title =
@@ -494,7 +495,8 @@ export class VideosService {
 
     const clipCount = dto.clip_count ?? 5;
     const fx = await this.enhancementOptions(userId, dto.enhancements, clipCount, dto.durations);
-    const costPerClip = (this.config.get<number>('clipCreditCost') ?? 1) + hook.perClip;
+    const captionCredits = await this.features.captionCredits();
+    const costPerClip = (this.config.get<number>('clipCreditCost') ?? 1) + captionCredits + hook.perClip;
     const totalCost = costPerClip * clipCount + fx.credits;
 
     // Charged up front, same as URL imports; the pipeline refunds on failure.

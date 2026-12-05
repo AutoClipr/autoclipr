@@ -552,6 +552,16 @@ export class FeatureManagementService implements OnModuleInit {
     return s.creditCost ?? def.credit?.default ?? 0;
   }
 
+  /**
+   * Per-clip credits for captions (every clip gets captions). Off in Feature
+   * Management means captions are free, not removed: the renderer always adds them.
+   */
+  async captionCredits(): Promise<number> {
+    const s = (await this.states()).states.get('ai_captions');
+    if (!s?.enabled) return 0;
+    return s.creditCost ?? definitionFor('ai_captions')?.credit?.default ?? 0;
+  }
+
   /* ── Public ──────────────────────────────────────────────────────── */
 
   /** What the web app may show. Only availability, status, credits and safe config. */

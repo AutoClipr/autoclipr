@@ -74,6 +74,7 @@ export const FEATURE_CATALOG: FeatureDefinition[] = [
   { key: 'local_video_upload', name: 'Local Video Upload', description: 'Allow users to upload videos from their local devices.', category: 'video_creation', status: 'standard', implemented: true, dependsOn: ['ai_clip_generation'], costGenerating: true },
   { key: 'ai_clip_generation', name: 'AI Clip Generation', description: 'Enable AI-powered video analysis and automatic clip generation.', category: 'video_creation', status: 'standard', implemented: true, costGenerating: true },
   { key: 'custom_clip_length', name: 'Custom Clip Length', description: 'Allow users to select their preferred clip durations.', category: 'video_creation', status: 'standard', implemented: true, dependsOn: ['ai_clip_generation'], costGenerating: false },
+  { key: 'ai_captions', name: 'AI Captions', description: 'Animated captions burned into every clip. Charged per clip.', category: 'video_creation', status: 'standard', implemented: true, dependsOn: ['ai_clip_generation'], credit: { unit: 'clip', default: 1 }, costGenerating: true },
   { key: 'subtitle_upload', name: 'Subtitle Upload', description: 'Allow users to upload external SRT subtitle files.', category: 'video_creation', status: 'standard', implemented: true, dependsOn: ['ai_clip_generation'], costGenerating: false },
 
   // B. AI enhancements

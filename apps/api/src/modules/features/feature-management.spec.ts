@@ -457,3 +457,19 @@ describe('feature controllers', () => {
     expect(await d.hookCredits('viral')).toBe(2);
   });
 });
+
+describe('captionCredits', () => {
+  it('charges the configured per-clip price, the catalog default, or nothing when off', async () => {
+    const svc = Object.create(FeatureManagementService.prototype) as FeatureManagementService;
+    const states = (s?: { enabled: boolean; creditCost: number | null }) =>
+      jest.spyOn(svc as never, 'states' as never).mockResolvedValue({ states: new Map(s ? [['ai_captions', s]] : []) } as never);
+    states({ enabled: true, creditCost: 3 });
+    expect(await svc.captionCredits()).toBe(3);
+    states({ enabled: true, creditCost: null });
+    expect(await svc.captionCredits()).toBe(1);
+    states({ enabled: false, creditCost: 3 });
+    expect(await svc.captionCredits()).toBe(0);
+    states();
+    expect(await svc.captionCredits()).toBe(0);
+  });
+});
