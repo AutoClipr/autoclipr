@@ -112,7 +112,8 @@ export class VideosService {
     const hook = await this.hookOptions(userId, dto.hook, dto.layout?.aspect_ratio);
     const clipCount = dto.clip_count ?? 10;
     const fx = await this.enhancementOptions(userId, dto.enhancements, clipCount, dto.durations);
-    const captionCredits = await this.features.captionCredits();
+    // Captions off (even with a brand kit) → no caption charge.
+    const captionCredits = dto.caption_style === 'none' ? 0 : await this.features.captionCredits();
     const costPerClip = (this.config.get<number>('clipCreditCost') ?? 1) + captionCredits + hook.perClip;
     const totalCost = costPerClip * clipCount + fx.credits;
 
@@ -496,7 +497,8 @@ export class VideosService {
 
     const clipCount = dto.clip_count ?? 5;
     const fx = await this.enhancementOptions(userId, dto.enhancements, clipCount, dto.durations);
-    const captionCredits = await this.features.captionCredits();
+    // Captions off (even with a brand kit) → no caption charge.
+    const captionCredits = dto.caption_style === 'none' ? 0 : await this.features.captionCredits();
     const costPerClip = (this.config.get<number>('clipCreditCost') ?? 1) + captionCredits + hook.perClip;
     const totalCost = costPerClip * clipCount + fx.credits;
 

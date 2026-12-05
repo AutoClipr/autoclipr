@@ -39,7 +39,8 @@ export class ImportUrlDto {
 
   @IsOptional()
   @IsString()
-  @IsIn([...CAPTION_STYLE_IDS])
+  // 'none' = no captions (and no caption credits).
+  @IsIn([...CAPTION_STYLE_IDS, 'none'])
   caption_style?: string;
 
   @IsOptional()

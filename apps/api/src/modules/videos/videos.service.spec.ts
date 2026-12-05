@@ -971,6 +971,16 @@ describe('VideosService', () => {
       expect(result).toEqual({ status: 'processing', credit_cost: 16 });
     });
 
+    it('skips the caption charge when captions are off', async () => {
+      config.get.mockReturnValue(1);
+      features.captionCredits.mockResolvedValue(1);
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+      const result = await service.completeUpload('u1', 'v1', { clip_count: 5, caption_style: 'none' });
+      expect(result).toEqual({ status: 'processing', credit_cost: 5 });
+      expect(features.captionCredits).not.toHaveBeenCalled();
+    });
+
     it('passes moments_to_include to the job only when given', async () => {
       videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
       jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);

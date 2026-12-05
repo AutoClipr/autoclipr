@@ -529,6 +529,8 @@ export class UrlPipelineService {
     const [frameW, frameH] = outputSize(opts.layout?.aspect_ratio, exportQuality);
     const frame = { width: frameW, height: frameH };
     const styleId = opts.brand?.captionStyle ?? captionStyle;
+    // "none": the user turned captions off. This wins over a brand kit's caption style.
+    const noCaptions = captionStyle === 'none';
 
     // ── Speech cleanup: cut fillers / long pauses, re-time the transcript ──
     let keep: Interval[] = [[0, endS - startS]];
@@ -611,8 +613,8 @@ export class UrlPipelineService {
     }
 
     // Captions follow the voice: translated only when translation or dubbing is on.
-    const capSegs = fx.caption_translation || fx.voice_dubbing ? clipSegs : remapSegments(transcript, startS, endS, keep);
-    if (clipCues) {
+    const capSegs = noCaptions ? [] : fx.caption_translation || fx.voice_dubbing ? clipSegs : remapSegments(transcript, startS, endS, keep);
+    if (clipCues && !noCaptions) {
       // Uploaded subtitles: re-based to this clip, drawn in the caption style.
       await fs.writeFile(srtPath, toSrt(clipCues), 'utf8');
       await fs.writeFile(captionsPath, buildAssFromCues(clipCues, styleId, opts.brand?.captionOverrides, frame), 'utf8');

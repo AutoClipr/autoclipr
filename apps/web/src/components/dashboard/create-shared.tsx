@@ -32,6 +32,7 @@ import {
   Loader2,
   Send,
   Sparkles,
+  ChevronDown,
   Timer,
   X,
   XCircle,
@@ -422,6 +423,100 @@ const CAPTION_FOOTAGE: Record<string, string> = Object.fromEntries(
   CAPTION_STYLES.map((s, i) => [s.id, FOOTAGE[i % FOOTAGE.length]]),
 );
 
+/** Multi-select dropdown for preferred clip lengths. */
+function DurationsDropdown({
+  value,
+  onChange,
+}: {
+  value: number[];
+  onChange: React.Dispatch<React.SetStateAction<number[]>>;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  const summary = value.length ? value.map(formatClipLength).join(", ") : "Auto (AI picks 30–60s)";
+
+  return (
+    <div ref={ref} className="relative">
+      <span id="opt-durations-label" className="mb-1.5 block text-xs font-medium text-[#94A3B8]">
+        Preferred clip length <span className="font-normal text-[#64748B]">· pick one or more</span>
+      </span>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-labelledby="opt-durations-label"
+        className={cn(
+          "flex h-10 w-full items-center justify-between gap-2 rounded-lg border bg-[#0A111B] px-3 text-left text-sm font-medium text-[#F8FAFC] outline-none transition-colors hover:border-[#35445a]",
+          open ? "border-[#54D045]/60" : "border-[#253244]",
+        )}
+      >
+        <span className={cn("truncate", !value.length && "text-[#94A3B8]")}>{summary}</span>
+        <ChevronDown className={cn("h-4 w-4 shrink-0 text-[#94A3B8] transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          aria-multiselectable="true"
+          aria-labelledby="opt-durations-label"
+          className="scrollbar-modern absolute left-0 right-0 z-30 mt-1.5 max-h-80 overflow-y-auto overscroll-contain rounded-xl border border-[#253244] bg-[#101824] p-1.5 shadow-2xl shadow-black/50"
+        >
+          {DURATIONS.map((sec) => {
+            const on = value.includes(sec);
+            return (
+              <button
+                key={sec}
+                type="button"
+                role="option"
+                aria-selected={on}
+                onClick={() => onChange((d) => (on ? d.filter((x) => x !== sec) : [...d, sec].sort((a, b) => a - b)))}
+                className={cn(
+                  "flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors",
+                  on ? "bg-[#54D045]/10 text-[#F8FAFC]" : "text-[#cbd5e1] hover:bg-[#0B1220]",
+                )}
+              >
+                {formatClipLength(sec)}
+                <span
+                  className={cn(
+                    "flex h-4 w-4 items-center justify-center rounded border",
+                    on ? "border-[#54D045] bg-[#54D045] text-[#070B12]" : "border-[#35445a]",
+                  )}
+                >
+                  {on && <Check className="h-3 w-3" strokeWidth={3} />}
+                </span>
+              </button>
+            );
+          })}
+          {value.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="mt-1 w-full rounded-lg border-t border-[#253244] px-3 py-2 text-left text-xs text-[#94A3B8] hover:text-[#F8FAFC]"
+            >
+              Clear (let the AI choose)
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const MOMENTS_MAX = 500;
 
 /** Optional natural-language guidance for which moments the AI should clip. */
@@ -455,7 +550,7 @@ function MomentsField({ value, onChange }: { value: string; onChange: (v: string
         aria-invalid={over}
         placeholder="Example: Find moments when we talked about the playoffs, important business insights, controversial opinions, funny reactions, or key takeaways..."
         className={cn(
-          "mt-2 block w-full resize-y rounded-xl border bg-[#0B1220] px-3.5 py-3 text-sm leading-relaxed text-[#F8FAFC] placeholder:text-[#94A3B8]/50 transition-colors focus:outline-none focus:ring-2",
+          "scrollbar-modern mt-2 block w-full resize-y rounded-xl border bg-[#0B1220] px-3.5 py-3 text-sm leading-relaxed text-[#F8FAFC] placeholder:text-[#94A3B8]/50 transition-colors focus:outline-none focus:ring-2",
           over ? "border-rose-400/50 focus:ring-rose-400/30" : "border-[#253244] hover:border-[#35445a] focus:border-[#54D045] focus:ring-[#54D045]/20",
         )}
       />
@@ -497,8 +592,7 @@ function CaptionCard({
   return (
     <button
       type="button"
-      role="radio"
-      aria-checked={on}
+      aria-pressed={on}
       onClick={onSelect}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
@@ -600,7 +694,11 @@ function CaptionPicker({ value, onChange }: { value: string; onChange: (id: stri
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <SectionTitle icon={Captions} title="Caption style" hint={`${CAPTION_STYLES.length} styles`} />
+        <SectionTitle
+          icon={Captions}
+          title="Caption style"
+          hint={value === "none" ? "Captions off · pick a style to turn them on" : `${CAPTION_STYLES.length} styles · click again to turn off`}
+        />
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -624,7 +722,7 @@ function CaptionPicker({ value, onChange }: { value: string; onChange: (id: stri
         <div
           ref={rowRef}
           onScroll={updateArrows}
-          role="radiogroup"
+          role="group"
           aria-label="Caption style"
           className="flex snap-x gap-3 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
@@ -634,7 +732,7 @@ function CaptionPicker({ value, onChange }: { value: string; onChange: (id: stri
               id={s.id}
               label={s.label}
               on={value === s.id}
-              onSelect={() => onChange(s.id)}
+              onSelect={() => onChange(value === s.id ? "none" : s.id)}
               className="w-[150px] shrink-0 snap-start sm:w-[160px]"
             />
           ))}
@@ -682,7 +780,7 @@ function CaptionPicker({ value, onChange }: { value: string; onChange: (id: stri
             </div>
             <div
               className="grid grid-cols-2 gap-3 overflow-y-auto p-5 sm:grid-cols-3 md:grid-cols-4"
-              role="radiogroup"
+              role="group"
               aria-label="All caption styles"
             >
               {CAPTION_STYLES.map((s) => (
@@ -692,7 +790,7 @@ function CaptionPicker({ value, onChange }: { value: string; onChange: (id: stri
                   label={s.label}
                   on={value === s.id}
                   onSelect={() => {
-                    onChange(s.id);
+                    onChange(value === s.id ? "none" : s.id);
                     setOpen(false);
                   }}
                 />
@@ -714,69 +812,18 @@ export function ClipSettingsPanel({ opts, media, children }: { opts: ClipOptions
       <div className="space-y-6">
         <BrandKitPicker value={opts.brandKit} onChange={opts.setBrandKit} />
 
-        {/* Clip count */}
-        <div>
-          <p className="mb-2.5 text-sm font-medium text-[#F8FAFC]">How many clips do you want?</p>
-          <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label="Number of clips">
-            {CLIP_COUNTS.map((n) => {
-              const on = opts.clipCount === n;
-              return (
-                <button
-                  key={n}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => opts.setClipCount(n)}
-                  className={cn(
-                    "flex h-14 flex-col items-center justify-center rounded-xl border transition-all",
-                    on
-                      ? "border-[#54D045]/60 bg-[#54D045]/10 text-[#F8FAFC] shadow-[0_0_0_1px_rgba(84,208,69,0.25)]"
-                      : "border-[#253244] bg-[#0A111B] text-[#94A3B8] hover:border-[#35445a] hover:text-[#F8FAFC]",
-                  )}
-                >
-                  <span className="text-base font-semibold tabular-nums">{n}</span>
-                  <span className="text-[10px]">clips</span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Clip count + length, side by side */}
+        <div className={cn("grid gap-4", opts.customLengths && "sm:grid-cols-2")}>
+          <FieldSelect
+            id="opt-clip-count"
+            label="How many clips do you want?"
+            value={String(opts.clipCount)}
+            onChange={(v) => opts.setClipCount(Number(v))}
+            options={CLIP_COUNTS.map((n) => ({ id: String(n), label: `${n} clips` }))}
+          />
+          {/* Hidden when Custom Clip Length is switched off */}
+          {opts.customLengths && <DurationsDropdown value={opts.durations} onChange={opts.setDurations} />}
         </div>
-
-        {/* Duration (hidden when Custom Clip Length is switched off) */}
-        {opts.customLengths && (
-        <div>
-          <p className="mb-2.5 text-sm font-medium text-[#F8FAFC]">
-            Preferred clip length <span className="font-normal text-[#64748B]">· pick one or more</span>
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {DURATIONS.map((sec) => {
-              const on = opts.durations.includes(sec);
-              return (
-                <button
-                  key={sec}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() =>
-                    opts.setDurations((d) => (on ? d.filter((x) => x !== sec) : [...d, sec].sort((a, b) => a - b)))
-                  }
-                  className={cn(
-                    "inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors",
-                    on
-                      ? "border-[#54D045]/60 bg-[#54D045]/10 text-[#F8FAFC]"
-                      : "border-[#253244] bg-[#0A111B] text-[#94A3B8] hover:border-[#35445a] hover:text-[#F8FAFC]",
-                  )}
-                >
-                  {on && <Check className="h-3.5 w-3.5 text-[#54D045]" />}
-                  {formatClipLength(sec)}
-                </button>
-              );
-            })}
-          </div>
-          {opts.durations.length === 0 && (
-            <p className="mt-2 text-xs text-[#94A3B8]">No length picked — the AI will choose 30–60s for each clip.</p>
-          )}
-        </div>
-        )}
 
         {/* Language + quality */}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -939,7 +986,9 @@ export function SummaryPanel({
   // Captions go on every clip; their per-clip price comes from Feature Management.
   const { feature } = useFeatures();
   const captionFeature = feature("ai_captions");
-  const captionCredits = captionFeature?.enabled ? (captionFeature.credits?.amount ?? 0) : 0;
+  // No charge when captions are turned off (this also overrides a brand kit's captions).
+  const captionsOff = opts.captionStyle === "none";
+  const captionCredits = captionFeature?.enabled && !captionsOff ? (captionFeature.credits?.amount ?? 0) : 0;
   const perClip = costPerClip + captionCredits + hookCredits;
   const { data: fxData } = useEnhancementList();
   const fxEst = estimateCredits(fxData?.items, opts.enhancements, opts.clipCount, opts.durations);
@@ -963,16 +1012,16 @@ export function SummaryPanel({
         {opts.brandKit ? (
           <>
             <Row label="Logo" value={opts.brandKit.logo_path ? "Applied" : "None"} />
-            <Row label="Captions" value={CAPTION_PRESETS.find((p) => p.id === opts.brandKit!.captions?.preset)?.label ?? "Brand style"} />
+            <Row label="Captions" value={opts.captionStyle === "none" ? "Off" : (CAPTION_PRESETS.find((p) => p.id === opts.brandKit!.captions?.preset)?.label ?? "Brand style")} />
             <Row label="Intro" value={opts.brandKit.intro_enabled ? "Enabled" : "Off"} />
             <Row label="Outro" value={opts.brandKit.outro_enabled ? "Enabled" : "Off"} />
           </>
         ) : (
-          <Row label="Captions" value={CAPTION_STYLES.find((s) => s.id === opts.captionStyle)?.label ?? "–"} />
+          <Row label="Captions" value={opts.captionStyle === "none" ? "Off" : (CAPTION_STYLES.find((s) => s.id === opts.captionStyle)?.label ?? "–")} />
         )}
         <Row label="Aspect ratio" value={opts.layout.aspect_ratio} />
         <Row label="Layout" value={layoutSummary(opts.layout)} />
-        <Row label="Subtitles" value={opts.subtitle ? `SRT · ${opts.subtitle.filename}` : "AI captions"} />
+        <Row label="Subtitles" value={opts.captionStyle === "none" ? "Off" : opts.subtitle ? `SRT · ${opts.subtitle.filename}` : "AI captions"} />
         <Row label="AI hook" value={hookSummary(opts.hook, hookData?.templates)} />
         <Row label="Enhancements" value={fxCount ? `${fxCount} on${fxEst.credits ? ` · ≤${fxEst.credits} cr` : ""}` : "Off"} />
         <Row label="Quality" value={quality} />

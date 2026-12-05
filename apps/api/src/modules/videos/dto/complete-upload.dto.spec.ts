@@ -48,3 +48,7 @@ describe('moments_to_include', () => {
     expect((await validate(t(5) as object)).map((e) => e.property)).toEqual(['moments_to_include']);
   });
 });
+
+it('accepts caption_style none (captions off)', async () => {
+  expect(await check({ caption_style: 'none' })).toHaveLength(0);
+});
