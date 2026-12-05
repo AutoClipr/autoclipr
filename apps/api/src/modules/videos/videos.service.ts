@@ -8,6 +8,7 @@ import type { EnhancementsDto } from './dto/enhancements.dto';
 import type { HookDto } from './dto/hook.dto';
 import type { LayoutDto, SubtitleUploadDto } from './dto/layout.dto';
 import { ConfigService } from '@nestjs/config';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { MonitoringService, NR_EVENTS } from '@autoclipr/monitoring';
 import { ClipsRepository, type Clip } from '../clips/clips.repository';
 import { JobsService } from '../jobs/jobs.service';
@@ -24,6 +25,9 @@ import { featureForEnhancement, featureForHookKind } from '../features/feature-c
 import { FeatureManagementService } from '../features/feature-management.service';
 import { formatMinutes, planFor } from '../../common/plans';
 import { BrandKitsService } from '../brand-kits/brand-kits.service';
+
+/** An upload still waiting for "Generate" after this long is treated as abandoned. */
+export const ABANDONED_UPLOAD_MS = 3 * 60 * 60 * 1000;
 
 @Injectable()
 export class VideosService {
@@ -555,6 +559,31 @@ export class VideosService {
    * (within a second). If the earlier one hasn't been measured yet (still
    * processing), the file size has to match instead.
    */
+  /**
+   * Uploads the user never generated clips from (tab closed, browser crashed):
+   * the page deletes its own when it can; this catches the rest. Removes the
+   * source file, the row (so it leaves Agent runs and My Clips) and any jobs.
+   */
+  @Cron(CronExpression.EVERY_30_MINUTES, { name: 'abandoned-upload-cleanup' })
+  async cleanupAbandonedUploads(maxAgeMs = ABANDONED_UPLOAD_MS): Promise<number> {
+    let removed = 0;
+    try {
+      const stale = await this.videosRepo.listAbandonedUploads(new Date(Date.now() - maxAgeMs));
+      for (const v of stale) {
+        try {
+          await this.delete(v.user_id, v.id, { reason: 'abandoned' });
+          removed++;
+        } catch (err) {
+          this.logger.warn(`Abandoned upload cleanup failed for ${v.id}: ${err instanceof Error ? err.message : err}`);
+        }
+      }
+      if (removed) this.logger.log(`Removed ${removed} abandoned upload(s)`);
+    } catch (err) {
+      this.logger.warn(`Abandoned upload lookup failed: ${err instanceof Error ? err.message : err}`);
+    }
+    return removed;
+  }
+
   async findDuplicate(
     userId: string,
     title: string,

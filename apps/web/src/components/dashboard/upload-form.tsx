@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, Trash2, UploadCloud } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth-token";
-import { deleteVideoRequest } from "@/lib/delete-video";
+import { deleteVideoOnLeave, deleteVideoRequest } from "@/lib/delete-video";
 import { cn } from "@/lib/utils";
 import {
   ClipSettingsPanel,
@@ -118,6 +118,37 @@ export function UploadForm() {
 
   useEffect(() => () => xhrRef.current?.abort(), []);
 
+  // Leaving before "Generate" (tab closed, reload, navigating away): delete the
+  // uploaded-but-unused video so it doesn't sit in storage, Agent runs or My
+  // Clips. Silent. The API's cleanup job catches anything this misses.
+  const leaveTokenRef = useRef<string | null>(null);
+  const pendingIdRef = useRef<string | null>(null);
+  /** Generate is in flight. */
+  const generatingRef = useRef(false);
+  /** Generate succeeded for the current upload. */
+  const keptRef = useRef(false);
+  useEffect(() => {
+    if (!upload.videoId) keptRef.current = false; // new upload / reset
+    const unused = phase !== "processing" && !!upload.videoId && !generatingRef.current && !keptRef.current;
+    pendingIdRef.current = unused ? upload.videoId : null;
+    if (pendingIdRef.current) void getAccessToken().then((t) => (leaveTokenRef.current = t));
+  }, [phase, upload.videoId]);
+  useEffect(() => {
+    const leave = () => {
+      const id = pendingIdRef.current;
+      const token = leaveTokenRef.current;
+      if (id && token) {
+        pendingIdRef.current = null;
+        deleteVideoOnLeave(id, token);
+      }
+    };
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave(); // in-app navigation unmounts the form
+    };
+  }, []);
+
   /** Upload starts as soon as a file is picked, while the user sets options. */
   async function startUpload(f: File) {
     setUpload({ progress: 0, done: false, videoId: null, error: null });
@@ -229,10 +260,17 @@ export function UploadForm() {
 
   async function handleCreate() {
     if (!upload.done || !upload.videoId || creating) return;
+    // From the moment Generate is clicked the video is the user's: leaving the
+    // page (even before the request returns) must never delete it.
+    const generatingId = upload.videoId;
+    pendingIdRef.current = null;
+    generatingRef.current = true;
     setCreating(true);
     setError(null);
     const token = await getAccessToken();
     if (!token) {
+      generatingRef.current = false;
+      pendingIdRef.current = generatingId;
       setCreating(false);
       return setError("Please sign in again.");
     }
@@ -249,7 +287,14 @@ export function UploadForm() {
       }),
     });
     setCreating(false);
-    if (!res.success) return setError(res.error?.message ?? "Could not start processing.");
+    generatingRef.current = false;
+    if (!res.success) {
+      // Not queued: it's an unused upload again, so leaving cleans it up.
+      pendingIdRef.current = generatingId;
+      return setError(res.error?.message ?? "Could not start processing.");
+    }
+    keptRef.current = true; // queued: never delete it from this page
+    pendingIdRef.current = null;
     setPhase("processing");
   }
 

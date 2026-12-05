@@ -37,3 +37,22 @@ export async function deleteVideoWithToast(videoId: string): Promise<boolean> {
   toast.success("Successfully deleted", { id: toastId });
   return true;
 }
+
+/**
+ * Fire-and-forget delete that survives the page closing (fetch keepalive).
+ * Used for uploads the user leaves without generating clips. The token must be
+ * read beforehand: nothing async can run while the page is unloading.
+ */
+export function deleteVideoOnLeave(videoId: string, token: string) {
+  const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  try {
+    void fetch(`${base}/api/v1/videos/delete`, {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ video_id: videoId }),
+    }).catch(() => {});
+  } catch {
+    // The server-side cleanup job removes it later.
+  }
+}

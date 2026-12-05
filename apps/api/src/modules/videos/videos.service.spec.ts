@@ -27,6 +27,7 @@ describe('VideosService', () => {
       create: jest.fn(),
       listByUser: jest.fn(),
       findByTitle: jest.fn(),
+      listAbandonedUploads: jest.fn(),
       getById: jest.fn(),
       updateStatus: jest.fn(),
       updateAnalysis: jest.fn(),
@@ -1061,6 +1062,25 @@ describe('VideosService', () => {
       await expect(service.completeUpload('u1', 'v1', { clip_count: 4 })).rejects.toThrow('redis down');
       expect(usersRepo.refundCredits).toHaveBeenCalledWith('u1', 4, 'upload_enqueue_failed', 'v1');
       expect(videosRepo.updateStatus).toHaveBeenLastCalledWith('v1', 'failed');
+    });
+  });
+
+  describe('cleanupAbandonedUploads', () => {
+    it('deletes stale never-generated uploads and keeps going past failures', async () => {
+      videosRepo.listAbandonedUploads.mockResolvedValue([{ id: 'a', user_id: 'u1' }, { id: 'b', user_id: 'u2' }] as never);
+      const del = jest.spyOn(service, 'delete').mockRejectedValueOnce(new Error('x')).mockResolvedValue({} as never);
+      expect(await service.cleanupAbandonedUploads(1000)).toBe(1);
+      expect(del).toHaveBeenCalledWith('u1', 'a', { reason: 'abandoned' });
+      expect(del).toHaveBeenCalledWith('u2', 'b', { reason: 'abandoned' });
+      const cutoff = videosRepo.listAbandonedUploads.mock.calls[0][0] as Date;
+      expect(Date.now() - cutoff.getTime()).toBeGreaterThanOrEqual(1000);
+    });
+
+    it('uses a 3 hour default and never throws', async () => {
+      videosRepo.listAbandonedUploads.mockResolvedValueOnce([] as never);
+      expect(await service.cleanupAbandonedUploads()).toBe(0);
+      videosRepo.listAbandonedUploads.mockRejectedValueOnce(new Error('db'));
+      expect(await service.cleanupAbandonedUploads()).toBe(0);
     });
   });
 

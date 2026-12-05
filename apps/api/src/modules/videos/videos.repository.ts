@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { SupabaseAdminService } from '../../database/supabase-admin.service';
 
 /** Who removed the video: the owner, or the Starter retention sweep. */
-export type VideoDeletionReason = 'user' | 'retention' | 'duplicate';
+export type VideoDeletionReason = 'user' | 'retention' | 'duplicate' | 'abandoned';
 
 export interface Video {
   id: string;
@@ -71,6 +71,24 @@ export class VideosRepository {
 
     if (error) throw new Error(error.message);
     return { items: (data ?? []) as Video[], total: count ?? 0 };
+  }
+
+  /**
+   * Local uploads that never got "Generate": still 'uploading' and created
+   * before the cutoff. Across all users (for the cleanup job).
+   */
+  async listAbandonedUploads(createdBefore: Date, limit = 200): Promise<Pick<Video, 'id' | 'user_id'>[]> {
+    const { data, error } = await this.supabase
+      .getClient()
+      .from('videos')
+      .select('id, user_id')
+      .eq('status', 'uploading')
+      .is('source_url', null)
+      .lt('created_at', createdBefore.toISOString())
+      .order('created_at', { ascending: true })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as Pick<Video, 'id' | 'user_id'>[];
   }
 
   /** The user's non-failed videos with this exact title (case-insensitive). */
