@@ -40,3 +40,13 @@ describe('ChannelsController monitoring endpoints', () => {
     expect(res.status).toHaveBeenLastCalledWith(404);
   });
 });
+
+describe('ChannelsController suggest', () => {
+  it('returns [] for blank input and delegates otherwise', async () => {
+    const service = { suggest: jest.fn().mockResolvedValue([{ channel_name: 'A' }]) };
+    const c = new ChannelsController(service as never, {} as never);
+    expect((await c.suggest('  ')).data).toEqual([]);
+    expect((await c.suggest()).data).toEqual([]);
+    expect((await c.suggest('mr')).data).toEqual([{ channel_name: 'A' }]);
+  });
+});

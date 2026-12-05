@@ -26,6 +26,10 @@ export class ChannelsService {
     return this.channelsRepo.listByUser(userId);
   }
 
+  suggest(q: string) {
+    return this.channelsRepo.suggest(q.slice(0, 80));
+  }
+
   normalizeToYoutubeUrl(input: string): string {
     const trimmed = input.trim();
     if (!trimmed) throw new BadRequestException('Channel name or URL is required');

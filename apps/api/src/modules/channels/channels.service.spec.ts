@@ -239,3 +239,11 @@ describe('ChannelsService with monitoring', () => {
     expect(monitor.stopMonitoring).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ChannelsService.suggest', () => {
+  it('caps the query length', async () => {
+    const repo = { suggest: jest.fn().mockResolvedValue([]) };
+    await new ChannelsService(repo as never).suggest('x'.repeat(200));
+    expect(repo.suggest).toHaveBeenCalledWith('x'.repeat(80));
+  });
+});

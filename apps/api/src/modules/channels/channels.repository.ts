@@ -147,4 +147,43 @@ export class ChannelsRepository {
     if (error) throw new Error(error.message);
     return (data ?? []) as YoutubeChannel[];
   }
+
+  /** Typeahead over tracked creator channels (name or handle), most subscribed first. */
+  async suggest(q: string, limit = 6): Promise<ChannelSuggestion[]> {
+    const term = q.replace(/[^\p{L}\p{N}@._\- ]/gu, '').trim().replace(/^@/, '');
+    if (!term) return [];
+    const { data, error } = await this.supabase
+      .getClient()
+      .from('creator_channels')
+      .select('channel_id, channel_handle, channel_name, avatar_url, subscriber_count')
+      .eq('is_active', true)
+      .or(`channel_name.ilike.%${term}%,channel_handle.ilike.%${term}%`)
+      .order('subscriber_count', { ascending: false, nullsFirst: false })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Array<{
+      channel_id: string;
+      channel_handle: string | null;
+      channel_name: string;
+      avatar_url: string | null;
+      subscriber_count: number | null;
+    }>).map((r) => {
+      const handle = r.channel_handle ? (r.channel_handle.startsWith('@') ? r.channel_handle : `@${r.channel_handle}`) : null;
+      return {
+        channel_url: handle ? `https://www.youtube.com/${handle}` : `https://www.youtube.com/channel/${r.channel_id}`,
+        channel_name: r.channel_name,
+        channel_handle: handle,
+        thumbnail_url: r.avatar_url,
+        subscriber_count: r.subscriber_count,
+      };
+    });
+  }
+}
+
+export interface ChannelSuggestion {
+  channel_url: string;
+  channel_name: string;
+  channel_handle: string | null;
+  thumbnail_url: string | null;
+  subscriber_count: number | null;
 }

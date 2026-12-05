@@ -119,6 +119,12 @@ export class ChannelsController {
     return ApiResponse.ok(channels);
   }
 
+  @Get('suggest')
+  async suggest(@Query('q') q?: string) {
+    if (!q?.trim()) return ApiResponse.ok([]);
+    return ApiResponse.ok(await this.channelsService.suggest(q));
+  }
+
   @Public()
   @Throttle({
     default: {

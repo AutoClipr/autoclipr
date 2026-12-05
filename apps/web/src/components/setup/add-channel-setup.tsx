@@ -30,9 +30,22 @@ type ResolvedChannel = {
 };
 
 type Phase = "idle" | "resolving" | "preview" | "connecting";
+
+type Suggestion = {
+  channel_url: string;
+  channel_name: string;
+  channel_handle: string | null;
+  thumbnail_url: string | null;
+  subscriber_count: number | null;
+};
+
+function compactSubs(n: number | null): string | null {
+  if (n == null) return null;
+  return `${new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n)} subscribers`;
+}
 type Sort = "recent" | "oldest" | "name";
 
-const SUGGESTIONS = ["@MrBeast", "@mkbhd", "@AliAbdaal"];
+const SUGGESTIONS = ["@MrBeast", "@mkbhd", "@AliAbdaal", "@MrBeastGaming", "@KaiCenat", "@HasanAbi"];
 
 /** "@handle" from a YouTube channel URL, when the URL has one. */
 function handleOf(url: string): string | null {
@@ -68,6 +81,10 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<Sort>("recent");
   const [version, setVersion] = useState(0);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(-1);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const overview = useChannelsOverview(version);
 
@@ -87,6 +104,64 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     loadChannels();
   }, [loadChannels]);
+
+  // Typeahead: debounced suggestions while typing a name or @handle (not for pasted URLs).
+  useEffect(() => {
+    const term = query.trim();
+    if (phase !== "idle" || term.length < 2 || /^https?:\/\/|youtube\.com|youtu\.be/i.test(term)) {
+      setSuggestions([]);
+      setSuggestLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setSuggestLoading(true);
+    const t = setTimeout(async () => {
+      const token = await getAccessToken();
+      if (!token || cancelled) return;
+      const res = await apiFetch<Suggestion[]>(`/api/v1/channels/suggest?q=${encodeURIComponent(term)}`, {
+        token,
+        skipGlobalLoader: true,
+      });
+      if (cancelled) return;
+      setSuggestions(res.success && res.data ? res.data : []);
+      setActiveIdx(-1);
+      setSuggestLoading(false);
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [query, phase]);
+
+  function pickSuggestion(sg: Suggestion) {
+    setSuggestOpen(false);
+    setSuggestions([]);
+    setError(null);
+    setSuccess(null);
+    setQuery(sg.channel_handle ?? sg.channel_name);
+    setPreview({ channel_url: sg.channel_url, channel_name: sg.channel_name, thumbnail_url: sg.thumbnail_url ?? undefined });
+    setPhase("preview");
+  }
+
+  function onInputKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    const showing = suggestOpen && suggestions.length > 0;
+    if (e.key === "ArrowDown" && showing) {
+      e.preventDefault();
+      setActiveIdx((i) => (i + 1) % (suggestions.length + 1));
+    } else if (e.key === "ArrowUp" && showing) {
+      e.preventDefault();
+      setActiveIdx((i) => (i <= 0 ? suggestions.length : i - 1));
+    } else if (e.key === "Escape") {
+      setSuggestOpen(false);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (showing && activeIdx >= 0 && activeIdx < suggestions.length) pickSuggestion(suggestions[activeIdx]);
+      else {
+        setSuggestOpen(false);
+        void findChannel();
+      }
+    }
+  }
 
   /** Reload channels, metrics and detections (after a sync the server ran). */
   const reloadAll = useCallback(async () => {
@@ -273,8 +348,11 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
       {embedded && <OverviewStats overview={overview.data} error={overview.error} />}
 
       {/* Connect card */}
-      <section className="relative overflow-hidden rounded-2xl border border-[#253244] bg-[#101824] p-5 sm:p-6">
-        <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#FF0000]/[0.08] blur-3xl" aria-hidden />
+      <section className="relative z-10 rounded-2xl border border-[#253244] bg-[#101824] p-5 sm:p-6">
+        {/* Glow clipped on its own layer so the suggestions dropdown can overflow the card. */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl" aria-hidden>
+          <div className="absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#FF0000]/[0.08] blur-3xl" />
+        </div>
         <div className="relative mb-4 flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#253244] bg-[#0A111B]">
             <Youtube className="h-5 w-5 text-[#FF0000]" />
@@ -305,13 +383,21 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
             disabled={busy || phase === "preview"}
             onChange={(e) => {
               setQuery(e.target.value);
+              setSuggestOpen(true);
               setError(null);
               setSuccess(null);
             }}
+            onFocus={() => setSuggestOpen(true)}
+            onBlur={() => setTimeout(() => setSuggestOpen(false), 150)}
+            role="combobox"
+            aria-expanded={suggestOpen && suggestions.length > 0}
+            aria-controls="channel-suggestions"
+            aria-autocomplete="list"
+            aria-activedescendant={activeIdx >= 0 ? `channel-sg-${activeIdx}` : undefined}
             placeholder="Paste a YouTube channel URL or enter @handle"
             autoComplete="off"
             className="h-11 min-w-0 flex-1 border-0 bg-transparent text-[15px] text-[#F8FAFC] placeholder:text-[#64748B] shadow-none outline-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none disabled:opacity-60"
-            onKeyDown={(e) => e.key === "Enter" && findChannel()}
+            onKeyDown={onInputKey}
           />
           {query && phase === "idle" && (
             <button
@@ -333,6 +419,72 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
               {phase === "resolving" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
               <span className="hidden sm:inline">{phase === "resolving" ? "Finding…" : "Find channel"}</span>
             </button>
+          )}
+
+          {/* Typeahead suggestions */}
+          {suggestOpen && phase === "idle" && query.trim().length >= 2 && (suggestions.length > 0 || suggestLoading) && (
+            <ul
+              id="channel-suggestions"
+              role="listbox"
+              className="scrollbar-modern absolute left-0 right-0 top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-xl border border-[#253244] bg-[#0B1220] p-1.5 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)]"
+            >
+              {suggestLoading && suggestions.length === 0 ? (
+                <li className="flex items-center gap-2 px-3 py-2.5 text-sm text-[#94A3B8]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#54D045]" /> Searching channels…
+                </li>
+              ) : (
+                <>
+                  {suggestions.map((sg, i) => {
+                    const added = channels.some((c) => normUrl(c.channel_url) === normUrl(sg.channel_url));
+                    return (
+                      <li
+                        key={sg.channel_url}
+                        id={`channel-sg-${i}`}
+                        role="option"
+                        aria-selected={activeIdx === i}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setActiveIdx(i)}
+                        onClick={() => pickSuggestion(sg)}
+                        className={cn(
+                          "flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 transition-colors",
+                          activeIdx === i ? "bg-[#54D045]/10" : "hover:bg-white/[0.04]",
+                        )}
+                      >
+                        <ChannelAvatar src={sg.thumbnail_url ?? undefined} name={sg.channel_name} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-[#F8FAFC]">{sg.channel_name}</p>
+                          <p className="truncate text-xs text-[#94A3B8]">
+                            {[sg.channel_handle, compactSubs(sg.subscriber_count)].filter(Boolean).join(" · ")}
+                          </p>
+                        </div>
+                        {added && (
+                          <span className="shrink-0 rounded-md border border-[#22C55E]/30 bg-[#22C55E]/10 px-1.5 py-0.5 text-[10px] text-[#86efac]">
+                            Added
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                  <li
+                    id={`channel-sg-${suggestions.length}`}
+                    role="option"
+                    aria-selected={activeIdx === suggestions.length}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setActiveIdx(suggestions.length)}
+                    onClick={() => {
+                      setSuggestOpen(false);
+                      void findChannel();
+                    }}
+                    className={cn(
+                      "mt-1 flex cursor-pointer items-center gap-2 rounded-lg border-t border-[#1c2738] px-3 py-2.5 text-sm text-[#cbd5e1]",
+                      activeIdx === suggestions.length ? "bg-white/[0.05]" : "hover:bg-white/[0.04]",
+                    )}
+                  >
+                    <Search className="h-4 w-4 text-[#64748B]" /> Look up &ldquo;{query.trim()}&rdquo; on YouTube
+                  </li>
+                </>
+              )}
+            </ul>
           )}
         </div>
 

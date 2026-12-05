@@ -99,3 +99,32 @@ describe('ChannelsRepository monitoring queries', () => {
     await expect(repo.listWebsubDue('t', 5)).rejects.toThrow('boom');
   });
 });
+
+describe('ChannelsRepository.suggest', () => {
+  let chain: ChainableMock;
+  let repo: ChannelsRepository;
+  beforeEach(() => {
+    chain = createSupabaseMock();
+    repo = new ChannelsRepository({ getClient: () => chain } as unknown as SupabaseAdminService);
+  });
+
+  it('maps creators to connectable channels and sanitises the term', async () => {
+    expect(await repo.suggest('@%,()')).toEqual([]);
+    chain.__setResult(ok([
+      { channel_id: 'UC1', channel_handle: 'MrBeast', channel_name: 'MrBeast', avatar_url: 'a', subscriber_count: 5 },
+      { channel_id: 'UC2', channel_handle: '@mkbhd', channel_name: 'MKBHD', avatar_url: null, subscriber_count: null },
+      { channel_id: 'UC3', channel_handle: null, channel_name: 'NoHandle', avatar_url: null, subscriber_count: null },
+    ]));
+    const out = await repo.suggest('@mr,(x)');
+    expect(chain.or).toHaveBeenCalledWith('channel_name.ilike.%mrx%,channel_handle.ilike.%mrx%');
+    expect(out.map((o) => o.channel_url)).toEqual([
+      'https://www.youtube.com/@MrBeast',
+      'https://www.youtube.com/@mkbhd',
+      'https://www.youtube.com/channel/UC3',
+    ]);
+    chain.__setResult(ok(null));
+    expect(await repo.suggest('x')).toEqual([]);
+    chain.__setResult(bad);
+    await expect(repo.suggest('x')).rejects.toThrow('boom');
+  });
+});
