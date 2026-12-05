@@ -4,6 +4,7 @@ import {
   channelIdFromUrl,
   handleFromUrl,
   parseIsoDuration,
+  parseCompactCount,
   parseUploadsFeed,
 } from './channel-monitor.service';
 import { deriveStatus } from './detected-videos.repository';
@@ -103,6 +104,32 @@ describe('parsers', () => {
     expect(out[1]).toMatchObject({ thumbnail_url: 'https://i.ytimg.com/vi/vid2/hqdefault.jpg', view_count: null });
   });
 
+  it('parses compact counts', () => {
+    expect(parseCompactCount('4.2M')).toBe(4200000);
+    expect(parseCompactCount('1,234')).toBe(1234);
+    expect(parseCompactCount('12K')).toBe(12000);
+    expect(parseCompactCount('1B')).toBe(1e9);
+    expect(parseCompactCount('6.71 million')).toBe(6710000);
+    expect(parseCompactCount('2.04 thousand')).toBe(2040);
+    expect(parseCompactCount('1 billion')).toBe(1e9);
+    expect(parseCompactCount('lots')).toBeNull();
+    expect(parseCompactCount(undefined)).toBeNull();
+  });
+
+  it('reads subscriber/video counts and avatar from the channel page', async () => {
+    const { svc, channels } = setup();
+    fetchSpy
+      .mockResolvedValueOnce(
+        res(`"externalId":"${UC}" "simpleText":"1M subscribers" "accessibilityLabel":"397 million subscribers, 877 videos" <meta property="og:image" content="https://yt3.example/a.jpg&amp;s=1">`),
+      )
+      .mockResolvedValueOnce(res('<feed></feed>'));
+    await svc.sync(channel() as never);
+    expect(channels.update).toHaveBeenCalledWith(
+      'ch1',
+      expect.objectContaining({ subscriber_count: 397000000, video_count: 877, thumbnail_url: 'https://yt3.example/a.jpg&s=1' }),
+    );
+  });
+
   it('parses ISO durations', () => {
     expect(parseIsoDuration('PT1H2M3S')).toBe(3723);
     expect(parseIsoDuration('P1DT1S')).toBe(86401);
@@ -153,9 +180,9 @@ describe('sync without an API key', () => {
     const { svc } = setup();
     fetchSpy.mockResolvedValueOnce(res('', 404));
     expect((await svc.sync(channel() as never)).sync_error).toMatch(/not found/);
-    fetchSpy.mockResolvedValueOnce(res('', 404));
+    fetchSpy.mockResolvedValueOnce(res('', 500)).mockResolvedValueOnce(res('', 404));
     expect((await svc.sync(channel({ youtube_channel_id: UC }) as never)).sync_error).toMatch(/feed not found/);
-    fetchSpy.mockResolvedValueOnce(res('', 500));
+    fetchSpy.mockResolvedValueOnce(res('')).mockResolvedValueOnce(res('', 500));
     expect((await svc.sync(channel({ youtube_channel_id: UC }) as never)).sync_error).toMatch(/500/);
     fetchSpy.mockResolvedValueOnce(res('', 500));
     expect((await svc.sync(channel() as never)).sync_error).toMatch(/500/);

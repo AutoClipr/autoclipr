@@ -686,6 +686,9 @@ function PreviewModal({ video: v, onClose, onGenerate }: { video: DetectedVideo;
               title={v.title ?? "YouTube video"}
               allow="autoplay; encrypted-media; picture-in-picture"
               allowFullScreen
+              // The site sends COEP: credentialless (ffmpeg.wasm); YouTube doesn't opt in,
+              // so the embed must load as a credentialless iframe or Chrome blocks it.
+              {...{ credentialless: "true" }}
               className="h-full w-full"
             />
           ) : (

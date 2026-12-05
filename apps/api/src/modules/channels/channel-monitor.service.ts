@@ -105,6 +105,17 @@ export function parseIsoDuration(iso: string | undefined | null): number | null 
   return d * 86400 + h * 3600 + min * 60 + s;
 }
 
+/** "4.2M" / "1,234" / "12K" → number. */
+export function parseCompactCount(raw: string | undefined | null): number | null {
+  if (!raw) return null;
+  const m = raw.replace(/,/g, '').trim().match(/^([\d.]+)\s*(thousand|million|billion|[KMB])?$/i);
+  if (!m) return null;
+  const unit = (m[2] ?? '').charAt(0).toUpperCase();
+  const mult = unit === 'T' || unit === 'K' ? 1e3 : unit === 'M' ? 1e6 : unit === 'B' ? 1e9 : 1;
+  const n = Math.round(Number(m[1]) * mult);
+  return Number.isFinite(n) ? n : null;
+}
+
 /** UC… id straight from a /channel/ URL, if present. */
 export function channelIdFromUrl(url: string): string | null {
   const m = url.match(/\/channel\/(UC[\w-]{22})/);
@@ -128,7 +139,7 @@ export class ChannelMonitorService {
   ) {}
 
   private get apiKey(): string | undefined {
-    return this.config.get<string>('YOUTUBE_API_KEY') || undefined;
+    return this.config.get<string>('youtube.apiKey') || this.config.get<string>('YOUTUBE_API_KEY') || undefined;
   }
 
   /** WebSub needs a callback YouTube's hub can reach: https and not localhost. */
@@ -265,11 +276,31 @@ export class ChannelMonitorService {
       }
     }
 
-    if (!ytId) ytId = await this.scrapeChannelId(channel.channel_url);
-    return { youtube_channel_id: ytId, channel_handle: handle };
+    // No API key: read what the public channel page shows (counts are rounded, e.g. "4.2M").
+    // Counts are best-effort once the id is known; without an id the page is required.
+    const page = ytId
+      ? await this.scrapeChannelPage(channel.channel_url).catch(() => ({
+          youtube_channel_id: null,
+          subscriber_count: null,
+          video_count: null,
+          thumbnail_url: null,
+        }))
+      : await this.scrapeChannelPage(channel.channel_url);
+    return {
+      youtube_channel_id: ytId ?? page.youtube_channel_id,
+      channel_handle: handle,
+      ...(page.subscriber_count != null ? { subscriber_count: page.subscriber_count } : {}),
+      ...(page.video_count != null ? { video_count: page.video_count } : {}),
+      ...(page.thumbnail_url ? { thumbnail_url: page.thumbnail_url } : {}),
+    };
   }
 
-  private async scrapeChannelId(url: string): Promise<string | null> {
+  private async scrapeChannelPage(url: string): Promise<{
+    youtube_channel_id: string | null;
+    subscriber_count: number | null;
+    video_count: number | null;
+    thumbnail_url: string | null;
+  }> {
     const res = await fetchWithTimeout(url, {
       headers: { 'User-Agent': 'Mozilla/5.0 (AutoClipr channel monitor)', Cookie: 'CONSENT=YES+1', 'Accept-Language': 'en' },
     });
@@ -279,7 +310,18 @@ export class ChannelMonitorService {
       html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[\w-]{22})"/) ??
       html.match(/"externalId":"(UC[\w-]{22})"/) ??
       html.match(/"channelId":"(UC[\w-]{22})"/);
-    return m ? m[1] : null;
+    // The channel header's own label, e.g. "6.71 million subscribers, 1.5K videos".
+    // (Other "… subscribers" strings on the page belong to featured channels.)
+    const header = html.match(/"accessibilityLabel":"([^"]*?subscribers?[^"]*)"/i)?.[1] ?? '';
+    const subs = header.match(/([\d.,]+\s*(?:thousand|million|billion|[KMB])?)\s+subscribers?/i)?.[1];
+    const videos = header.match(/([\d.,]+\s*(?:thousand|million|billion|[KMB])?)\s+videos?/i)?.[1];
+    const avatar = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? null;
+    return {
+      youtube_channel_id: m ? m[1] : null,
+      subscriber_count: parseCompactCount(subs),
+      video_count: parseCompactCount(videos),
+      thumbnail_url: avatar ? decodeXml(avatar) : null,
+    };
   }
 
   private async fetchFeed(ytId: string): Promise<FeedEntry[]> {

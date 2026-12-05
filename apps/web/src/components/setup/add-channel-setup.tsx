@@ -45,7 +45,7 @@ function compactSubs(n: number | null): string | null {
 }
 type Sort = "recent" | "oldest" | "name";
 
-const SUGGESTIONS = ["@MrBeast", "@mkbhd", "@AliAbdaal", "@MrBeastGaming", "@KaiCenat", "@HasanAbi"];
+const SUGGESTIONS = ["@MrBeast", "@MrBeastGaming", "@KaiCenat", "@HasanAbi"];
 
 /** "@handle" from a YouTube channel URL, when the URL has one. */
 function handleOf(url: string): string | null {
