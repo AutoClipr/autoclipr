@@ -15,7 +15,7 @@ import { BrandKitPicker } from "@/components/brand-kit/brand-kit-picker";
 import { CAPTION_PRESETS, type BrandKit } from "@/lib/brand-kits";
 import { formatMinutes, maxVideoSecondsFor } from "@/lib/plans";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -44,6 +44,7 @@ import { formatPipelineError } from "@/lib/pipeline-errors";
 import { CAPTION_STYLES, DURATIONS, EXPORT_QUALITIES, LANGUAGES, PLATFORMS, formatClipLength } from "@/lib/video-sources";
 import { cn } from "@/lib/utils";
 import { useFeatures } from "@/lib/feature-config";
+import { PricingModal } from "@/components/billing/pricing-modal";
 
 export const PANEL = "rounded-2xl border border-[#253244] bg-[#101824]";
 export const CLIP_COUNTS = [5, 8, 10, 15, 20];
@@ -1016,6 +1017,9 @@ export function SummaryPanel({
   const fxCount = Object.keys(opts.enhancements).length;
   const totalCost = opts.clipCount * perClip + fxEst.credits;
   const notEnough = credits !== null && credits < totalCost;
+  // "Add credits" opens the same pricing popup as the header button.
+  const [pricingOpen, setPricingOpen] = useState(false);
+  const closePricing = useCallback(() => setPricingOpen(false), []);
   const estimate = estimateProcessingSeconds(videoSeconds, opts.clipCount);
   const quality = EXPORT_QUALITIES.find((q) => q.id === opts.exportQuality)?.label ?? "–";
 
@@ -1082,12 +1086,14 @@ export function SummaryPanel({
           <p className="mt-1 text-xs text-amber-100/80">
             You need {totalCost} and have {credits}. Pick fewer clips or add credits.
           </p>
-          <Link
-            href="/subscription"
+          <button
+            type="button"
+            onClick={() => setPricingOpen(true)}
             className="mt-2.5 inline-flex h-8 items-center gap-1 rounded-lg bg-amber-300 px-3 text-xs font-semibold text-[#070B12] hover:bg-amber-200"
           >
             Add credits <ArrowRight className="h-3 w-3" />
-          </Link>
+          </button>
+          <PricingModal open={pricingOpen} onClose={closePricing} credits={credits ?? 0} />
         </div>
       )}
 
