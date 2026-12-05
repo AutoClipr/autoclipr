@@ -1,6 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CompleteUploadDto } from './complete-upload.dto';
+import { ImportUrlDto } from './import-url.dto';
 
 const check = (body: object) => validate(plainToInstance(CompleteUploadDto, body));
 
@@ -33,4 +34,17 @@ describe('CompleteUploadDto', () => {
       expect(await check({ caption_style })).toHaveLength(0);
     },
   );
+});
+
+describe('moments_to_include', () => {
+  it.each([CompleteUploadDto, ImportUrlDto])('trims, treats blank as absent and caps at 500 (%p)', async (Dto) => {
+    const base = Dto === ImportUrlDto ? { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } : {};
+    const t = (v: unknown) => plainToInstance(Dto as never, { ...base, moments_to_include: v }) as { moments_to_include?: string };
+    expect(t('  playoffs talk  ').moments_to_include).toBe('playoffs talk');
+    expect(t('   ').moments_to_include).toBeUndefined();
+    expect(await validate(t('   ') as object)).toHaveLength(0);
+    expect(await validate(t('a'.repeat(500)) as object)).toHaveLength(0);
+    expect((await validate(t('a'.repeat(501)) as object)).map((e) => e.property)).toEqual(['moments_to_include']);
+    expect((await validate(t(5) as object)).map((e) => e.property)).toEqual(['moments_to_include']);
+  });
 });

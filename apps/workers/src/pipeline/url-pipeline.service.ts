@@ -218,6 +218,7 @@ export class UrlPipelineService {
         durationSeconds,
         clipCount,
         durations,
+        data.moments_to_include,
       );
 
       this.monitoring.recordEvent(NR_EVENTS.HOOK_GENERATED, {

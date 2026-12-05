@@ -88,6 +88,8 @@ export function useClipOptions() {
   const [captionStyle, setCaptionStyle] = useState("viral");
   const [language, setLanguage] = useState("en");
   const [exportQuality, setExportQuality] = useState("hd");
+  /** "Moments to include": optional guidance for the AI clip picker (max 500 chars). */
+  const [moments, setMoments] = useState("");
   const [platforms, setPlatforms] = useState<string[]>(DEFAULT_PLATFORMS);
   // Kept here (not in the picker) so it survives re-renders and step changes.
   const [brandKit, setBrandKit] = useState<BrandKit | null>(null);
@@ -122,6 +124,8 @@ export function useClipOptions() {
     setLanguage,
     exportQuality,
     setExportQuality,
+    moments,
+    setMoments,
     platforms,
     setPlatforms,
     /** Body fields shared by import-url and upload complete. */
@@ -133,6 +137,7 @@ export function useClipOptions() {
       caption_style: captionStyle,
       caption_language: language,
       export_quality: exportQuality,
+      ...(moments.trim() ? { moments_to_include: moments.trim() } : {}),
       platforms: platforms.length ? platforms : DEFAULT_PLATFORMS,
       ...(brandKit ? { brand_kit_id: brandKit.id } : {}),
       layout: {
@@ -416,6 +421,52 @@ const FOOTAGE = ["talking-head", "podcast", "screenshare", "gameplay", "whiteboa
 const CAPTION_FOOTAGE: Record<string, string> = Object.fromEntries(
   CAPTION_STYLES.map((s, i) => [s.id, FOOTAGE[i % FOOTAGE.length]]),
 );
+
+export const MOMENTS_MAX = 500;
+
+/** Optional natural-language guidance for which moments the AI should clip. */
+function MomentsField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const over = value.length > MOMENTS_MAX;
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <label htmlFor="opt-moments" className="flex items-center gap-1.5 text-sm font-medium text-[#F8FAFC]">
+          <Sparkles className="h-3.5 w-3.5 text-[#54D045]" aria-hidden />
+          Moments to include
+          <span className="font-normal text-[#94A3B8]">(optional)</span>
+        </label>
+        <span
+          className={cn("text-[11px] tabular-nums", over ? "text-rose-300" : "text-[#94A3B8]/70")}
+          aria-live="polite"
+        >
+          {value.length}/{MOMENTS_MAX}
+        </span>
+      </div>
+      <p id="opt-moments-help" className="mt-1 text-xs text-[#94A3B8]">
+        Tell AI what moments, topics, or conversations you want to find in your video.
+      </p>
+      <textarea
+        id="opt-moments"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={3}
+        maxLength={MOMENTS_MAX + 100}
+        aria-describedby="opt-moments-help"
+        aria-invalid={over}
+        placeholder="Example: Find moments when we talked about the playoffs, important business insights, controversial opinions, funny reactions, or key takeaways..."
+        className={cn(
+          "mt-2 block w-full resize-y rounded-xl border bg-[#0B1220] px-3.5 py-3 text-sm leading-relaxed text-[#F8FAFC] placeholder:text-[#94A3B8]/50 transition-colors focus:outline-none focus:ring-2",
+          over ? "border-rose-400/50 focus:ring-rose-400/30" : "border-[#253244] hover:border-[#35445a] focus:border-[#54D045] focus:ring-[#54D045]/20",
+        )}
+      />
+      {over && (
+        <p role="alert" className="mt-1.5 text-xs text-rose-300">
+          Keep it under {MOMENTS_MAX} characters ({value.length - MOMENTS_MAX} over).
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Caption style card: still frame, plays its clip on hover and while selected. */
 function CaptionCard({
@@ -739,6 +790,8 @@ export function ClipSettingsPanel({ opts, media, children }: { opts: ClipOptions
           />
         </div>
 
+        <MomentsField value={opts.moments} onChange={opts.setMoments} />
+
         {/* Captions */}
         <div className="border-t border-[#253244] pt-6">
           <CaptionPicker value={opts.captionStyle} onChange={opts.setCaptionStyle} />
@@ -977,7 +1030,7 @@ export function SummaryPanel({
       <button
         type="button"
         onClick={onCreate}
-        disabled={disabled || busy || notEnough}
+        disabled={disabled || busy || notEnough || opts.moments.length > MOMENTS_MAX}
         className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#54D045] text-[15px] font-semibold text-[#070B12] shadow-[0_10px_30px_-12px_rgba(84,208,69,0.7)] transition-colors hover:bg-[#62dc53] disabled:cursor-not-allowed disabled:bg-[#19251F] disabled:text-[#94A3B8] disabled:shadow-none"
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}

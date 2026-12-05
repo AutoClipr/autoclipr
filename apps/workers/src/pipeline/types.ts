@@ -50,6 +50,8 @@ export type UrlPipelinePayload = {
   durations?: number[];
   caption_style?: string;
   caption_language?: string;
+  /** Optional user guidance on which moments to clip (max 500 chars, already trimmed by the API). */
+  moments_to_include?: string;
   platforms?: string[];
   export_quality?: string;
   auto_publish?: boolean;

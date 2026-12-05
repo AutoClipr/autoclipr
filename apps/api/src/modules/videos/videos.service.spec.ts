@@ -971,6 +971,19 @@ describe('VideosService', () => {
       expect(result).toEqual({ status: 'processing', credit_cost: 16 });
     });
 
+    it('passes moments_to_include to the job only when given', async () => {
+      videosRepo.getById.mockResolvedValue({ id: 'v1', status: 'uploading' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'job1' } as never);
+      await service.completeUpload('u1', 'v1', { moments_to_include: 'the playoffs' });
+      expect(jobsService.enqueueAndDispatch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ payload: expect.objectContaining({ moments_to_include: 'the playoffs' }) }),
+      );
+      videosRepo.getById.mockResolvedValue({ id: 'v2', status: 'uploading' } as never);
+      await service.completeUpload('u1', 'v2', {});
+      const payload = jobsService.enqueueAndDispatch.mock.calls.at(-1)![0].payload as Record<string, unknown>;
+      expect(payload).not.toHaveProperty('moments_to_include');
+    });
+
     it('adds the per-clip caption price to every clip', async () => {
       config.get.mockReturnValue(1); // clipCreditCost
       features.captionCredits.mockResolvedValue(1);

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { LayoutDto } from './layout.dto';
 import { HookDto } from './hook.dto';
 import { EnhancementsDto } from './enhancements.dto';
@@ -46,6 +46,16 @@ export class ImportUrlDto {
   @IsString()
   @IsIn(['en', 'hi', 'es', 'fr', 'de', 'ar'])
   caption_language?: string;
+
+  /**
+   * Optional natural-language guidance for which moments to clip ("moments to include").
+   * Trimmed; blank becomes undefined. Treated as user content by the worker, never as instructions.
+   */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || undefined : value))
+  @IsString()
+  @MaxLength(500)
+  moments_to_include?: string;
 
   @IsOptional()
   @IsArray()
