@@ -10,6 +10,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   Max,
   Matches,
   Min,
@@ -98,4 +99,9 @@ export class ImportUrlDto {
   @IsString()
   @MaxLength(300)
   subtitle_srt_path?: string;
+
+  /** Channels page: the detected upload this generation starts from. */
+  @IsOptional()
+  @IsUUID()
+  detected_video_id?: string;
 }

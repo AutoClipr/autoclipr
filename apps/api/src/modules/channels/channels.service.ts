@@ -2,8 +2,10 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { fetchWithTimeout } from '../../common/utils/fetch-with-timeout.util';
+import { ChannelMonitorService } from './channel-monitor.service';
 import { ChannelsRepository } from './channels.repository';
 import { ConnectChannelDto } from './dto/connect-channel.dto';
 
@@ -15,7 +17,10 @@ export type ResolvedChannel = {
 
 @Injectable()
 export class ChannelsService {
-  constructor(private readonly channelsRepo: ChannelsRepository) {}
+  constructor(
+    private readonly channelsRepo: ChannelsRepository,
+    @Optional() private readonly monitor?: ChannelMonitorService,
+  ) {}
 
   list(userId: string) {
     return this.channelsRepo.listByUser(userId);
@@ -93,13 +98,16 @@ export class ChannelsService {
 
   async connect(userId: string, dto: ConnectChannelDto) {
     try {
-      return await this.channelsRepo.create({
+      const channel = await this.channelsRepo.create({
         user_id: userId,
         channel_url: dto.channel_url,
         channel_name: dto.channel_name,
         thumbnail_url: dto.thumbnail_url,
         is_trial_channel: dto.is_trial_channel ?? true,
       });
+      // Initial sync (metadata + recent uploads) runs in the background.
+      if (this.monitor) void this.monitor.sync(channel).catch(() => undefined);
+      return channel;
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '';
       if (
@@ -114,6 +122,10 @@ export class ChannelsService {
   }
 
   async disconnect(userId: string, channelId: string) {
+    if (this.monitor) {
+      const channel = await this.channelsRepo.findOwned(channelId, userId);
+      if (channel) await this.monitor.stopMonitoring(channel);
+    }
     const removed = await this.channelsRepo.delete(channelId, userId);
     if (!removed) throw new NotFoundException('Channel not found');
     return { removed: true };

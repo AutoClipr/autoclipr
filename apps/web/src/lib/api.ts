@@ -179,6 +179,54 @@ export interface YoutubeChannel {
   thumbnail_url?: string;
   is_trial_channel: boolean;
   created_at: string;
+  youtube_channel_id?: string | null;
+  channel_handle?: string | null;
+  subscriber_count?: number | null;
+  video_count?: number | null;
+  monitoring_enabled?: boolean;
+  last_synced_at?: string | null;
+  sync_error?: string | null;
+  websub_expires_at?: string | null;
+}
+
+export type DetectedStatus = "new" | "processing" | "generated" | "failed" | "unavailable";
+
+export interface DetectedVideo {
+  id: string;
+  channel_id: string;
+  youtube_video_id: string;
+  title: string | null;
+  description: string | null;
+  thumbnail_url: string | null;
+  video_url: string;
+  duration_seconds: number | null;
+  view_count: number | null;
+  published_at: string | null;
+  detected_at: string;
+  video_id: string | null;
+  status: DetectedStatus;
+  clip_count: number;
+  channel_name: string | null;
+  channel_thumbnail_url: string | null;
+}
+
+export interface DetectedVideoPage {
+  items: DetectedVideo[];
+  total: number;
+  page: number;
+  page_size: number;
+  counts: Record<"all" | DetectedStatus, number>;
+}
+
+export interface ChannelsOverview {
+  connected_channels: number;
+  monitored_channels: number;
+  detected_videos: number;
+  clips_generated: number;
+  awaiting_generation: number;
+  processing: number;
+  push_enabled: boolean;
+  last_synced_at: string | null;
 }
 
 export interface AnalyticsOverview {

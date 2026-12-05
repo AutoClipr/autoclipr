@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ClipboardPaste, Link2, X } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { ClipboardPaste, Clock, Link2, Radio, RefreshCw, X } from "lucide-react";
+import { apiFetch, type DetectedVideo } from "@/lib/api";
+import { formatDuration, timeAgo } from "@/components/channels/channel-hub";
 import { getAccessToken } from "@/lib/auth-token";
 import { PROVIDER_BY_LABEL, PROVIDER_LABEL, type UrlProvider } from "@/lib/feature-config";
 import { cn } from "@/lib/utils";
@@ -64,15 +65,50 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
   const [error, setError] = useState<string | null>(null);
   const [started, setStarted] = useState<{ videoId: string; title: string } | null>(null);
 
+  // A video picked on the Channels page (?detected=<id>): attached automatically, no URL to paste.
+  const [detected, setDetected] = useState<DetectedVideo | null>(null);
+  const [detectedLoading, setDetectedLoading] = useState(false);
+
   // Prefill from ?url= (the landing page's "Get free clips" box sends people here).
   useEffect(() => {
-    const fromQuery = new URLSearchParams(window.location.search).get("url");
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = params.get("url");
     if (fromQuery) setUrl(fromQuery);
+    const detectedId = params.get("detected");
+    if (!detectedId) return;
+    let cancelled = false;
+    setDetectedLoading(true);
+    (async () => {
+      const token = await getAccessToken();
+      if (!token) return setDetectedLoading(false);
+      const res = await apiFetch<DetectedVideo>(`/api/v1/channels/videos/${encodeURIComponent(detectedId)}`, { token });
+      if (cancelled) return;
+      setDetectedLoading(false);
+      if (res.success && res.data) {
+        setDetected(res.data);
+        setUrl(res.data.video_url);
+      } else {
+        setError("We couldn't load that detected video. Paste its link instead.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  function changeSource() {
+    setDetected(null);
+    setUrl("");
+    setError(null);
+    const u = new URL(window.location.href);
+    u.searchParams.delete("detected");
+    window.history.replaceState(null, "", u.toString());
+    setTimeout(() => inputRef.current?.focus(), 0);
+  }
 
   const trimmed = url.trim();
   const ytId = youtubeId(url);
-  const thumbnail = ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null;
+  const thumbnail = detected?.thumbnail_url ?? (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null);
   const source = trimmed ? sourceLabel(url) : null;
   const providerKey = source ? PROVIDER_BY_LABEL[source] : undefined;
   const providerOff = !!(providerKey && providers && !providers[providerKey]);
@@ -105,6 +141,7 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
       token,
       body: JSON.stringify({
         url: trimmed,
+        ...(detected ? { detected_video_id: detected.id, ...(detected.title ? { title: detected.title } : {}) } : {}),
         ...opts.payload(),
         auto_publish: true,
       }),
@@ -124,6 +161,7 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
         estimateSeconds={null}
         onReset={() => {
           setStarted(null);
+          if (detected) changeSource();
           setUrl("");
           setError(null);
         }}
@@ -136,7 +174,11 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
       <div className="min-w-0 space-y-5">
         {/* Step 1: link + preview */}
         <section className={cn(PANEL, "p-5 sm:p-6")}>
-          <StepHeader step="01" title="Video source" description="Paste a link to a public video." />
+          <StepHeader
+            step="01"
+            title="Video source"
+            description={detected ? "Detected on your connected YouTube channel." : "Paste a link to a public video."}
+          />
           <div className="-mt-2 mb-4"><PlanLimitHint tier={tier} /></div>
           <div className="grid gap-5 sm:grid-cols-[240px_1fr]">
             <VideoThumb src={thumbnail} className="aspect-video">
@@ -152,6 +194,49 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
               )}
             </VideoThumb>
 
+            {detectedLoading ? (
+              <div className="space-y-2.5">
+                <div className="h-5 w-3/4 animate-pulse rounded bg-[#131D2B]" />
+                <div className="h-4 w-1/2 animate-pulse rounded bg-[#131D2B]" />
+              </div>
+            ) : detected ? (
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#54D045]/30 bg-[#54D045]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#8fe383]">
+                  <Radio className="h-3 w-3" /> From your channels
+                </span>
+                <p className="mt-2 line-clamp-2 text-base font-semibold text-[#F8FAFC]">{detected.title ?? "Untitled video"}</p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#94A3B8]">
+                  {detected.channel_thumbnail_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={detected.channel_thumbnail_url} alt="" referrerPolicy="no-referrer" className="h-5 w-5 rounded-full object-cover" />
+                  )}
+                  <span className="font-medium text-[#cbd5e1]">{detected.channel_name ?? "YouTube"}</span>
+                  <span className="text-[#3b4a60]">•</span>
+                  <span>Uploaded {timeAgo(detected.published_at)}</span>
+                  {formatDuration(detected.duration_seconds) && (
+                    <>
+                      <span className="text-[#3b4a60]">•</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3 w-3" /> {formatDuration(detected.duration_seconds)}
+                      </span>
+                    </>
+                  )}
+                </div>
+                {detected.status === "processing" && (
+                  <p className="mt-2 text-xs text-[#93c5fd]">Clips are already being generated for this video.</p>
+                )}
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={changeSource}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#253244] px-3 text-xs font-medium text-[#cbd5e1] hover:border-[#35445a] hover:text-white"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Change source
+                  </button>
+                </div>
+                <div className="mt-4"><SourceLayoutBar opts={opts} tier={tier} thumbnail={thumbnail} /></div>
+              </div>
+            ) : (
             <div className="min-w-0">
               <label htmlFor="video-url" className="text-sm font-medium text-[#F8FAFC]">
                 Video URL
@@ -203,6 +288,7 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
               </p>
               <div className="mt-4"><SourceLayoutBar opts={opts} tier={tier} thumbnail={thumbnail} /></div>
             </div>
+            )}
           </div>
         </section>
 
@@ -213,14 +299,14 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
 
       <SummaryPanel
         opts={opts}
-        videoSeconds={null}
-        videoLengthLabel={source ? "Detected on import" : "–"}
+        videoSeconds={detected?.duration_seconds ?? null}
+        videoLengthLabel={detected?.duration_seconds ? formatDuration(detected.duration_seconds) ?? "–" : source ? "Detected on import" : "–"}
         credits={credits}
         costPerClip={costPerClip}
         error={error}
         buttonLabel={creating ? "Starting…" : validUrl ? "Generate Viral Clips" : "Paste a link to start"}
         busy={creating}
-        disabled={!validUrl}
+        disabled={!validUrl || detected?.status === "processing"}
         onCreate={handleCreate}
       />
     </div>

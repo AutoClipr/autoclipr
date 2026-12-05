@@ -187,6 +187,28 @@ describe('VideosService', () => {
   describe('importFromUrl', () => {
     const dto = { url: 'https://www.youtube.com/watch?v=abc123' };
 
+    it('uses the detected video as the source and links the generation', async () => {
+      const monitor = {
+        assertCanGenerate: jest.fn().mockResolvedValue({ video_url: 'https://www.youtube.com/watch?v=det1', title: 'Detected' }),
+        linkGeneration: jest.fn().mockRejectedValue(new Error('db')),
+      };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const svc = new VideosService(videosRepo, clipsRepo, storage, jobsService, jobsRepo, usersRepo, monitoring as any, config as any, brandKits as any, features as any, monitor as any);
+      config.get.mockReturnValue(1);
+      videosRepo.create.mockResolvedValue({ id: 'v1', title: 'Detected' } as never);
+      jobsService.enqueueAndDispatch.mockResolvedValue({ id: 'j1' } as never);
+      const out = await svc.importFromUrl('u1', { url: 'https://evil.example/x', detected_video_id: 'd1' });
+      expect(monitor.assertCanGenerate).toHaveBeenCalledWith('u1', 'd1');
+      expect(videosRepo.create).toHaveBeenCalledWith(expect.objectContaining({ title: 'Detected', source_url: expect.stringContaining('det1') }));
+      expect(monitor.linkGeneration).toHaveBeenCalledWith('u1', 'd1', 'v1');
+      expect(out.video_id).toBe('v1');
+
+      monitor.assertCanGenerate.mockResolvedValueOnce({ video_url: 'https://www.youtube.com/watch?v=det2', title: null });
+      monitor.linkGeneration.mockResolvedValueOnce(undefined);
+      await svc.importFromUrl('u1', { url: 'x', detected_video_id: 'd2', title: 'Mine' });
+      expect(videosRepo.create).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Mine' }));
+    });
+
     it('refuses a disabled source before charging or creating a row', async () => {
       features.assertUrlImport.mockRejectedValueOnce(new Error('Loom links are currently disabled.'));
       await expect(service.importFromUrl('user-1', { url: 'https://www.loom.com/share/abc' })).rejects.toThrow('Loom links are currently disabled.');

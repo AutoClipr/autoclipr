@@ -222,3 +222,20 @@ describe('ChannelsService', () => {
     });
   });
 });
+
+describe('ChannelsService with monitoring', () => {
+  it('starts a sync on connect and stops monitoring on disconnect', async () => {
+    const repo = {
+      create: jest.fn().mockResolvedValue({ id: 'c' }),
+      findOwned: jest.fn().mockResolvedValueOnce({ id: 'c' }).mockResolvedValueOnce(null),
+      delete: jest.fn().mockResolvedValue(true),
+    };
+    const monitor = { sync: jest.fn().mockRejectedValue(new Error('x')), stopMonitoring: jest.fn().mockResolvedValue(undefined) };
+    const svc = new ChannelsService(repo as never, monitor as never);
+    await svc.connect('u', { channel_url: 'https://www.youtube.com/@a', channel_name: 'a' });
+    expect(monitor.sync).toHaveBeenCalledWith({ id: 'c' });
+    await svc.disconnect('u', 'c');
+    await svc.disconnect('u', 'c');
+    expect(monitor.stopMonitoring).toHaveBeenCalledTimes(1);
+  });
+});

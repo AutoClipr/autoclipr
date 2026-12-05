@@ -12,6 +12,7 @@ import {
   Info,
   Loader2,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   X,
@@ -20,6 +21,7 @@ import {
 import { getAccessToken } from "@/lib/auth-token";
 import { apiFetch, type YoutubeChannel } from "@/lib/api";
 import { cn, formatConnectedDate, notifyChannelsUpdated } from "@/lib/utils";
+import { ChannelCard, DetectedVideos, MonitoringPill, OverviewStats, useChannelsOverview } from "@/components/channels/channel-hub";
 
 type ResolvedChannel = {
   channel_url: string;
@@ -65,6 +67,9 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
   const [removeBusy, setRemoveBusy] = useState(false);
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<Sort>("recent");
+  const [version, setVersion] = useState(0);
+  const [refreshingAll, setRefreshingAll] = useState(false);
+  const overview = useChannelsOverview(version);
 
   const loadChannels = useCallback(async () => {
     const token = await getAccessToken();
@@ -82,6 +87,27 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     loadChannels();
   }, [loadChannels]);
+
+  /** Reload channels, metrics and detections (after a sync the server ran). */
+  const reloadAll = useCallback(async () => {
+    await loadChannels();
+    setVersion((v) => v + 1);
+  }, [loadChannels]);
+
+  // Keep channel sync times/stats fresh while the page is open.
+  useEffect(() => {
+    if (!embedded) return;
+    const id = setInterval(() => document.visibilityState === "visible" && void loadChannels(), 60_000);
+    return () => clearInterval(id);
+  }, [embedded, loadChannels]);
+
+  async function refreshAll() {
+    setRefreshingAll(true);
+    const token = await getAccessToken();
+    if (token) await apiFetch("/api/v1/channels/sync", { method: "POST", token, skipGlobalLoader: true });
+    await reloadAll();
+    setRefreshingAll(false);
+  }
 
   /** Step 1: look the channel up and show a preview — nothing is saved yet. */
   async function findChannel() {
@@ -143,6 +169,9 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
     setPreview(null);
     setPhase("idle");
     await loadChannels();
+    // The first sync (metadata + recent uploads) runs on the server; pick it up shortly.
+    setTimeout(() => void reloadAll(), 4000);
+    setTimeout(() => void reloadAll(), 12000);
     notifyChannelsUpdated();
     router.refresh();
     setTimeout(() => setSuccess(null), 6000);
@@ -168,7 +197,7 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
     }
     setSuccess(`${removing.channel_name} removed from your sources.`);
     setRemoving(null);
-    await loadChannels();
+    await reloadAll();
     notifyChannelsUpdated();
     router.refresh();
     setTimeout(() => setSuccess(null), 5000);
@@ -192,17 +221,45 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
   const busy = phase === "resolving" || phase === "connecting";
 
   return (
-    <div className="relative mx-auto max-w-4xl">
+    <div className={cn("relative mx-auto", embedded ? "max-w-6xl" : "max-w-4xl")}>
       {/* Header */}
       <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.16em] text-[#54D045]">SOURCE CHANNELS</p>
-          <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-[#F8FAFC]">Manage your content sources.</h1>
+          <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-[#F8FAFC]">
+            {embedded ? "Your content sources" : "Manage your content sources."}
+          </h1>
           <p className="mt-1 max-w-xl text-sm text-[#94A3B8]">
-            Connect your YouTube channels and turn their videos into engaging AI-generated shorts.
+            {embedded
+              ? "Connect your YouTube channels and automatically turn new uploads into engaging AI-generated shorts."
+              : "Connect your YouTube channels and turn their videos into engaging AI-generated shorts."}
           </p>
         </div>
-        {!loadingList && !listError && (
+        {embedded ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <MonitoringPill overview={overview.data} />
+            <button
+              type="button"
+              onClick={refreshAll}
+              disabled={refreshingAll || channels.length === 0}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#253244] bg-[#0A111B] px-3 text-sm text-[#cbd5e1] transition-colors hover:border-[#54D045]/40 hover:text-white disabled:opacity-50"
+            >
+              <RefreshCw className={cn("h-4 w-4", refreshingAll && "animate-spin")} />
+              {refreshingAll ? "Refreshing…" : "Refresh channels"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const el = document.getElementById("channel-url");
+                el?.scrollIntoView({ behavior: "smooth", block: "center" });
+                el?.focus();
+              }}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#54D045] px-4 text-sm font-semibold text-[#070B12] hover:bg-[#62dc53]"
+            >
+              <Plus className="h-4 w-4" /> Connect YouTube channel
+            </button>
+          </div>
+        ) : !loadingList && !listError && (
           <div className="flex shrink-0 items-center gap-3 rounded-xl border border-[#253244] bg-[#101824] px-4 py-2.5">
             <Youtube className="h-5 w-5 text-[#FF0000]" />
             <div>
@@ -212,6 +269,8 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
           </div>
         )}
       </header>
+
+      {embedded && <OverviewStats overview={overview.data} error={overview.error} />}
 
       {/* Connect card */}
       <section className="relative overflow-hidden rounded-2xl border border-[#253244] bg-[#101824] p-5 sm:p-6">
@@ -436,6 +495,12 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
             </div>
           ) : visible.length === 0 ? (
             <p className="py-10 text-center text-sm text-[#94A3B8]">No channels match &ldquo;{filter}&rdquo;.</p>
+          ) : embedded ? (
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {visible.map((ch) => (
+                <ChannelCard key={ch.id} channel={ch} onChanged={() => void reloadAll()} onRemove={setRemoving} />
+              ))}
+            </ul>
           ) : (
             <ul className="space-y-2">
               {visible.map((ch) => (
@@ -478,6 +543,8 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
           )}
         </div>
       </section>
+
+      {embedded && <DetectedVideos channels={channels} version={version} />}
 
       {!embedded && (
         <div className="relative mt-8 flex flex-col justify-center gap-3 sm:flex-row">

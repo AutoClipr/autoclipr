@@ -1,5 +1,6 @@
 import { estimateCompletionAt } from './utils/estimate-completion';
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { ChannelMonitorService } from '../channels/channel-monitor.service';
 import { randomUUID } from 'crypto';
 import { summarizeSrt } from '../../common/srt';
 import { HOOK_TEMPLATES, hookAllowed, hookTemplate } from '../../common/hook-templates';
@@ -44,6 +45,7 @@ export class VideosService {
     private readonly config: ConfigService,
     private readonly brandKits: BrandKitsService,
     private readonly features: FeatureManagementService,
+    @Optional() private readonly channelMonitor?: ChannelMonitorService,
   ) {}
 
   async initUpload(userId: string, dto: InitUploadDto) {
@@ -99,6 +101,12 @@ export class VideosService {
   }
 
   async importFromUrl(userId: string, dto: ImportUrlDto) {
+    // From the Channels page: the detection must be the user's and not already running
+    // (a retry/double-click can't charge twice), and its stored URL is the source.
+    if (dto.detected_video_id && this.channelMonitor) {
+      const detected = await this.channelMonitor.assertCanGenerate(userId, dto.detected_video_id);
+      dto = { ...dto, url: detected.video_url, title: dto.title ?? detected.title ?? undefined };
+    }
     const parsed = parseVideoUrl(dto.url);
     if (!parsed.isSupported) {
       throw new BadRequestException(
@@ -188,6 +196,12 @@ export class VideosService {
       await this.refundQuietly(userId, totalCost, 'url_import_enqueue_failed', video.id);
       await this.videosRepo.updateStatus(video.id, 'failed');
       throw err;
+    }
+
+    if (dto.detected_video_id && this.channelMonitor) {
+      await this.channelMonitor
+        .linkGeneration(userId, dto.detected_video_id, video.id)
+        .catch((err: unknown) => this.logger.warn(`Could not link detected video: ${err instanceof Error ? err.message : err}`));
     }
 
     return {

@@ -15,7 +15,7 @@ describe('ChannelsController', () => {
       disconnect: jest.fn(),
     } as unknown as jest.Mocked<ChannelsService>;
 
-    controller = new ChannelsController(service);
+    controller = new ChannelsController(service, {} as never);
   });
 
   it('list delegates to the service', async () => {
