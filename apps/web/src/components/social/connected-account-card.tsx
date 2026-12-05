@@ -8,15 +8,11 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { Line, LineChart, ResponsiveContainer, Tooltip } from "recharts";
 import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
-  ChevronDown,
   ExternalLink,
-  Eye,
-  Film,
   Info,
   Loader2,
   RefreshCw,
@@ -27,7 +23,7 @@ import {
 } from "lucide-react";
 import { AccountAvatar } from "@/components/platform-logo";
 import { cn } from "@/lib/utils";
-import { compact, timeAgo, type AccountAnalytics, type Metric, type MetricStatus, type Point } from "./social-analytics";
+import { compact, timeAgo, type AccountAnalytics, type Metric, type MetricStatus } from "./social-analytics";
 
 const LABELS: Record<string, { followers: string; published: string; views: string; unit: string }> = {
   youtube: { followers: "Subscribers", published: "Total videos", views: "Lifetime views", unit: "video" },
@@ -150,35 +146,6 @@ function MetricCard({ icon: Icon, label, tip, metric }: { icon: typeof Users; la
   );
 }
 
-function MiniChart({ title, data, dataKey, color }: { title: string; data: Point[]; dataKey: keyof Point; color: string }) {
-  const points = data.filter((p) => p[dataKey] != null);
-  const last = points.at(-1)?.[dataKey] as number | undefined;
-  return (
-    <div className="rounded-xl border border-[#1f2a3a] bg-[#0B1220] p-3">
-      <div className="flex items-baseline justify-between text-[11px]">
-        <span className="text-[#94A3B8]">{title}</span>
-        {last != null && <span className="font-semibold tabular-nums text-[#F8FAFC]">{compact(last)}</span>}
-      </div>
-      {points.length >= 2 ? (
-        <div className="mt-2 h-14">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={points} margin={{ top: 2, right: 2, left: 2, bottom: 2 }}>
-              <Tooltip
-                contentStyle={{ background: "#0B1220", border: "1px solid #253244", borderRadius: 10, fontSize: 11 }}
-                labelStyle={{ color: "#94A3B8" }}
-                formatter={(v) => (typeof v === "number" ? v.toLocaleString() : String(v ?? "–"))}
-              />
-              <Line type="monotone" dataKey={dataKey} name={title} stroke={color} strokeWidth={2} dot={false} isAnimationActive={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      ) : (
-        <p className="mt-2 text-[11px] text-[#94A3B8]/80">Not enough history yet.</p>
-      )}
-    </div>
-  );
-}
-
 export function ConnectedAccountCardSkeleton() {
   return (
     <div className="rounded-[20px] border border-[#253244] bg-[#101824] p-5" aria-busy="true" aria-label="Loading account">
@@ -189,11 +156,7 @@ export function ConnectedAccountCardSkeleton() {
           <div className="h-3 w-40 animate-pulse rounded bg-[#0B1220]" />
         </div>
       </div>
-      <div className="mt-5 grid grid-cols-3 gap-2">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-[88px] animate-pulse rounded-2xl bg-[#0B1220]" />
-        ))}
-      </div>
+      <div className="mt-5 h-[88px] animate-pulse rounded-2xl bg-[#0B1220]" />
       <div className="mt-4 h-20 animate-pulse rounded-xl bg-[#0B1220]" />
     </div>
   );
@@ -205,7 +168,6 @@ export function ConnectedAccountCard({
   tint,
   account,
   avatarUrl,
-  history,
   syncing,
   disabled,
   onRefresh,
@@ -217,15 +179,12 @@ export function ConnectedAccountCard({
   tint: string;
   account: AccountAnalytics;
   avatarUrl: string | null;
-  /** Daily snapshots for this platform (may be empty). */
-  history: Point[];
   syncing: boolean;
   disabled: boolean;
   onRefresh: () => Promise<boolean>;
   onDisconnect: () => void;
   onReconnect: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; at: number } | null>(null);
   const a = account.analytics;
   const l = LABELS[account.platform] ?? LABELS.youtube;
@@ -233,19 +192,11 @@ export function ConnectedAccountCard({
   const health = HEALTH[account.health];
   const manage = manageUrl(account);
   const reconnect = account.health === "needs_reconnect";
-  const panelId = useId();
 
   const refresh = async () => {
     const ok = await onRefresh();
     setFeedback({ ok, at: Date.now() });
     window.setTimeout(() => setFeedback((f) => (f && Date.now() - f.at >= 3900 ? null : f)), 4000);
-  };
-
-  const recent = history.length >= 2 ? { first: history[0], last: history.at(-1)! } : null;
-  const delta = (k: keyof Point) => {
-    if (!recent) return null;
-    const x = recent.first[k], y = recent.last[k];
-    return typeof x === "number" && typeof y === "number" ? y - x : null;
   };
 
   return (
@@ -303,15 +254,12 @@ export function ConnectedAccountCard({
       )}
 
       {/* Metrics */}
-      <div className="mt-4 grid grid-cols-3 gap-2">
+      <div className="mt-4">
         <MetricCard icon={Users} label={l.followers} tip={tips.followers} metric={a.followers} />
-        <MetricCard icon={Film} label={l.published} tip={tips.published} metric={a.publishedVideos} />
-        <MetricCard icon={Eye} label={l.views} tip={tips.views} metric={a.lifetimeViews} />
       </div>
 
       {/* Stats */}
       <dl className="mt-4 divide-y divide-[#1f2a3a] rounded-2xl border border-[#1f2a3a] text-xs">
-        <Stat label={`Avg views per ${l.unit}`} value={a.averageViews.available && a.averageViews.value != null ? compact(a.averageViews.value) : null} empty={a.averageViews.note ?? "Not available"} />
         <Stat label="Published via AutoClipr" value={a.publishedViaAutoclipr != null ? compact(a.publishedViaAutoclipr) : null} empty="Syncing…" />
         <Stat
           label="All content on account"
@@ -321,53 +269,6 @@ export function ConnectedAccountCard({
         />
         <Stat label="Last successful sync" value={account.lastSyncedAt ? timeAgo(account.lastSyncedAt) : null} empty="Not yet" />
       </dl>
-
-      {/* Mini analytics */}
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-controls={panelId}
-        className="mt-3 flex items-center justify-between rounded-xl px-1 py-1.5 text-xs font-medium text-[#cbd5e1] hover:text-[#F8FAFC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#54D045]"
-      >
-        <span className="flex items-center gap-1.5">
-          <BarChart3 className="h-3.5 w-3.5 text-[#54D045]" /> Trends
-        </span>
-        <ChevronDown className={cn("h-4 w-4 transition-transform duration-200", open && "rotate-180")} />
-      </button>
-      <div id={panelId} className={cn("grid transition-[grid-template-rows] duration-300 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
-        <div className="overflow-hidden">
-          {history.length >= 2 ? (
-            <div className="space-y-2 pb-1 pt-1">
-              <div className="grid gap-2 sm:grid-cols-3">
-                <MiniChart title={l.followers} data={history} dataKey="followers" color="#54D045" />
-                <MiniChart title="Views" data={history} dataKey="views" color="#35D6E8" />
-                <MiniChart title="Published" data={history} dataKey="published" color="#a78bfa" />
-              </div>
-              {recent && (
-                <p className="rounded-xl border border-[#1f2a3a] bg-[#0B1220] px-3 py-2 text-[11px] text-[#94A3B8]">
-                  Since {recent.first.date}:{" "}
-                  {[
-                    ["followers", l.followers.toLowerCase()],
-                    ["views", "views"],
-                    ["published", "published"],
-                  ]
-                    .map(([k, label]) => {
-                      const d = delta(k as keyof Point);
-                      return d == null ? null : `${d >= 0 ? "+" : ""}${compact(d)} ${label}`;
-                    })
-                    .filter(Boolean)
-                    .join(" · ") || "no comparable data"}
-                </p>
-              )}
-            </div>
-          ) : (
-            <p className="pb-1 pt-1 text-[11px] text-[#94A3B8]">
-              Trends appear once there are at least two days of synced data. Nothing is estimated.
-            </p>
-          )}
-        </div>
-      </div>
 
       {/* Actions */}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#1f2a3a] pt-4">

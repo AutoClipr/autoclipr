@@ -28,7 +28,7 @@ import { getConnectedPlatforms, setConnectedPlatforms } from "@/lib/platforms-st
 import { markOnboardingComplete } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 import { isPaidTier } from "@/lib/plans";
-import { AnalyticsSummary, AnalyticsTrends, useAnalyticsHistory, useSocialAnalytics } from "@/components/social/social-analytics";
+import { AnalyticsSummary, AnalyticsTrends, useSocialAnalytics } from "@/components/social/social-analytics";
 import { ConnectedAccountCard, ConnectedAccountCardSkeleton } from "@/components/social/connected-account-card";
 import { ConnectionOverview, type OverviewPlatform } from "@/components/social/connection-overview";
 
@@ -223,7 +223,6 @@ export function PlatformConnectionSetup({
   const analytics = useSocialAnalytics(embedded);
   const reloadAnalytics = analytics.reload;
   const syncVersion = analytics.data?.accounts.map((a) => a.lastSyncedAt).join("|") ?? "";
-  const history = useAnalyticsHistory(embedded, syncVersion);
 
   const refresh = useCallback(async () => {
     const token = await accessToken();
@@ -485,7 +484,6 @@ export function PlatformConnectionSetup({
                     tint={`linear-gradient(145deg, ${platform.tint}, rgba(11,18,32,0.9))`}
                     account={account}
                     avatarUrl={row?.avatar_url ?? null}
-                    history={history?.series[platform.id] ?? []}
                     syncing={analytics.syncing.has(platform.id) || analytics.syncing.has("all")}
                     disabled={!loaded || (connecting !== null && connecting !== platform.id)}
                     onRefresh={() => analytics.sync(platform.id)}

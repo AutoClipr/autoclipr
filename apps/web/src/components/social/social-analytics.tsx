@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, Eye, Film, Info, PlugZap, RefreshCw, Users } from "lucide-react";
+import { AlertTriangle, Info, PlugZap, RefreshCw, Users } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -136,8 +136,6 @@ export function AnalyticsSummary({
   const s = data?.summary;
   const cards = [
     { label: "Total followers", icon: Users, total: s?.totalFollowers },
-    { label: "Total published", icon: Film, total: s?.totalPublished },
-    { label: "Lifetime views", icon: Eye, total: s?.lifetimeViews },
   ];
   const refreshingAll = syncing.has("all");
 
@@ -155,7 +153,7 @@ export function AnalyticsSummary({
           {refreshingAll ? "Refreshing…" : "Refresh all"}
         </button>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3">
         {cards.map(({ label, icon: Icon, total }) => (
           <div key={label} className="rounded-[18px] border border-[#253244] bg-[#101824] p-4">
             <div className="flex items-center gap-2 text-xs text-[#94A3B8]">
@@ -181,7 +179,7 @@ export function AnalyticsSummary({
       </div>
       <p className="mt-2 flex items-start gap-1.5 text-[11px] text-[#94A3B8]/80">
         <Info className="mt-0.5 h-3 w-3 shrink-0" />
-        Totals only include data each platform makes available. Instagram and Facebook views count Reels published through AutoClipr.
+        Totals only include data each platform makes available.
       </p>
       {error && (
         <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs text-rose-300">
