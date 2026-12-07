@@ -65,6 +65,7 @@ export function FeatureShowcase() {
   }, [active, paused]);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const touchX = useRef<number | null>(null);
 
   // The navbar's Features menu links to /#feature-<slide>: open that slide
   // and bring the carousel into view.
@@ -94,7 +95,17 @@ export function FeatureShowcase() {
     >
       {/* Carousel: the active card is centred, its neighbours peek in dimmed. */}
       <div
-        className="relative w-full overflow-clip py-2 [--card:min(64rem,calc(100vw-3rem))] [--gap:1.25rem] sm:[--card:min(60rem,calc(100vw-16rem))]"
+        onTouchStart={(e) => {
+          touchX.current = e.touches[0].clientX;
+          setPaused(true);
+        }}
+        onTouchEnd={(e) => {
+          const dx = e.changedTouches[0].clientX - (touchX.current ?? e.changedTouches[0].clientX);
+          touchX.current = null;
+          setPaused(false);
+          if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
+        }}
+        className="relative w-full overflow-clip py-2 [--card:calc(100vw-4rem)] [--gap:0.75rem] sm:[--gap:1.25rem] sm:[--card:min(60rem,calc(100vw-16rem))]"
       >
         <div
           className="relative left-1/2 flex gap-[var(--gap)] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -110,19 +121,19 @@ export function FeatureShowcase() {
                 aria-hidden={!on}
                 onClick={on ? undefined : () => setActive(tab.id)}
                 className={cn(
-                  "relative aspect-[4/5] w-[var(--card)] shrink-0 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-white/[0.02] shadow-2xl shadow-black/40 transition-[opacity,transform] duration-700 sm:aspect-[16/9]",
+                  "relative aspect-[16/9] w-[var(--card)] shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-white/[0.02] shadow-2xl shadow-black/40 transition-[opacity,transform] duration-700 sm:rounded-3xl",
                   on ? "opacity-100" : "scale-[0.96] cursor-pointer opacity-35 hover:opacity-50",
                 )}
               >
                 {/* Remount on activation so each demo's animation restarts. */}
                 <SlideActive.Provider value={on}>
-                  <div key={on ? `${tab.id}-on` : tab.id} className={cn("absolute inset-0", !on && "pointer-events-none")}>
+                  <Stage key={on ? `${tab.id}-on` : tab.id} className={cn(!on && "pointer-events-none")}>
                     {tab.id === "clipping" && <ClippingDemo />}
                     {tab.id === "captions" && <CaptionsDemo />}
                     {tab.id === "reframe" && <ReframeDemo />}
                     {tab.id === "monitor" && <MonitorDemo />}
                     {tab.id === "publish" && <PublishDemo />}
-                  </div>
+                  </Stage>
                 </SlideActive.Provider>
               </div>
             );
@@ -149,7 +160,7 @@ export function FeatureShowcase() {
       <div
         role="tablist"
         aria-label="AutoClipr features"
-        className="mx-auto mt-5 flex max-w-5xl flex-wrap items-center justify-center gap-2 px-4"
+        className="mx-auto mt-4 flex max-w-5xl items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mt-5 sm:flex-wrap sm:justify-center sm:overflow-visible"
       >
         {TABS.map((tab) => {
           const on = tab.id === active;
@@ -162,7 +173,7 @@ export function FeatureShowcase() {
               aria-selected={on}
               onClick={() => setActive(tab.id)}
               className={cn(
-                "relative inline-flex items-center gap-2 overflow-hidden rounded-xl border px-3.5 py-2 text-sm transition-colors",
+                "relative inline-flex shrink-0 items-center gap-1.5 overflow-hidden rounded-xl border px-3 py-1.5 text-xs transition-colors sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm",
                 on
                   ? "border-white/15 bg-white/[0.08] text-white"
                   : "border-white/[0.06] text-white/55 hover:text-white/85",
@@ -188,6 +199,37 @@ export function FeatureShowcase() {
 }
 
 /* ─── Shared pieces ─────────────────────────────────────────────────────── */
+
+/** Design size every demo is laid out at; the stage scales it to fit the card. */
+const STAGE_W = 960;
+const STAGE_H = 540;
+
+/**
+ * Renders a demo at the fixed desktop size and scales it down to the card, so
+ * phones get a miniature of the desktop slide (like a GIF) instead of a
+ * squeezed re-layout.
+ */
+function Stage({ children, className }: { children: React.ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setScale(entry.contentRect.width / STAGE_W));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={cn("absolute inset-0 overflow-hidden", className)}>
+      <div
+        className="showcase-stage absolute left-0 top-0 origin-top-left"
+        style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${scale})` }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export type Region = { x: number; y: number; w: number; h: number };
 
@@ -362,7 +404,7 @@ function ClippingDemo() {
         {showSource && (
           <motion.div
             key={`src-${cycle}`}
-            className="absolute inset-x-0 z-0 mx-auto w-36 sm:w-64"
+            className="absolute inset-x-0 z-0 mx-auto w-36 stage:w-64"
             initial={{ top: "-40%", opacity: 0 }}
             animate={
               phase === "ingest"
@@ -383,14 +425,14 @@ function ClippingDemo() {
       </AnimatePresence>
 
       {/* The input box with the "Get clips" button and a cursor. */}
-      <div className="absolute left-1/2 top-[36%] z-10 w-[min(30rem,90%)] -translate-x-1/2 sm:top-[42%]">
-        <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#141821]/95 p-1.5 pl-4 shadow-xl sm:pl-5 shadow-black/50 backdrop-blur">
-          <Link2 className="h-4 w-4 shrink-0 text-white/40 sm:h-5 sm:w-5" aria-hidden />
-          <span className="min-w-0 flex-1 truncate text-sm text-white sm:text-base">
+      <div className="absolute left-1/2 top-[36%] z-10 w-[min(30rem,90%)] -translate-x-1/2 stage:top-[42%]">
+        <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#141821]/95 p-1.5 pl-4 shadow-xl stage:pl-5 shadow-black/50 backdrop-blur">
+          <Link2 className="h-4 w-4 shrink-0 text-white/40 stage:h-5 stage:w-5" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-sm text-white stage:text-base">
             Drop a long video and…
           </span>
           <motion.span
-            className="rounded-full bg-black px-4 py-2 text-sm font-semibold text-white ring-1 ring-white/15 sm:px-5 sm:py-2.5 sm:text-base"
+            className="rounded-full bg-black px-4 py-2 text-sm font-semibold text-white ring-1 ring-white/15 stage:px-5 stage:py-2.5 stage:text-base"
             animate={{ scale: phase === "click" ? [1, 0.9, 1.06, 1] : 1 }}
             transition={{ duration: 0.45 }}
           >
@@ -398,7 +440,7 @@ function ClippingDemo() {
           </motion.span>
         </div>
         <motion.div
-          className="pointer-events-none absolute right-7 top-[32px] text-black drop-shadow sm:top-[36px]"
+          className="pointer-events-none absolute right-7 top-[32px] text-black drop-shadow stage:top-[36px]"
           animate={phase === "click" ? { x: [0, -2, 0], y: [0, -3, 0] } : { x: 0, y: 0 }}
           transition={{ duration: 0.4 }}
           aria-hidden
@@ -412,7 +454,7 @@ function ClippingDemo() {
         {showRow && (
           <motion.div
             key={`row-${cycle}`}
-            className="absolute inset-x-0 top-[52%] z-0 flex items-end justify-center gap-1.5 px-3 sm:top-[58%] sm:gap-3"
+            className="absolute inset-x-0 top-[52%] z-0 flex items-end justify-center gap-1.5 px-3 stage:top-[58%] stage:gap-3"
             initial={{ opacity: 1, x: 0 }}
             animate={phase === "exit" ? { x: "70%", opacity: 0 } : { x: 0, opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -426,7 +468,7 @@ function ClippingDemo() {
                   key={i}
                   className={cn(
                     "relative shrink-0",
-                    wide ? "w-20 sm:w-44" : "w-10 sm:w-[5.6rem]",
+                    wide ? "w-20 stage:w-44" : "w-10 stage:w-[5.6rem]",
                   )}
                   initial={{ opacity: 0, scale: 0.6, x: (2.5 - i) * 40 }}
                   animate={{ opacity: 1, scale: 1, x: 0 }}
@@ -434,11 +476,11 @@ function ClippingDemo() {
                 >
                   <span
                     className={cn(
-                      "absolute -top-2 left-1/2 z-10 flex h-4 w-4 -translate-x-1/2 items-center justify-center rounded-full sm:-top-2.5 sm:h-5 sm:w-5",
+                      "absolute -top-2 left-1/2 z-10 flex h-4 w-4 -translate-x-1/2 items-center justify-center rounded-full stage:-top-2.5 stage:h-5 stage:w-5",
                       Platform.className,
                     )}
                   >
-                    <Platform.icon className="h-2.5 w-2.5 text-white sm:h-3 sm:w-3" />
+                    <Platform.icon className="h-2.5 w-2.5 text-white stage:h-3 stage:w-3" />
                   </span>
                   <div
                     className={cn(
@@ -453,7 +495,7 @@ function ClippingDemo() {
                       className="h-full w-full"
                     />
                   </div>
-                  <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[9px] font-bold text-lime-300 sm:text-[10px]">
+                  <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[9px] font-bold text-lime-300 stage:text-[10px]">
                     {score}
                   </span>
                 </motion.div>
@@ -578,22 +620,22 @@ function CaptionsDemo() {
       <AmbientBg name="talking-head" />
 
       {/* Video with captions in the chosen style */}
-      <div className="absolute left-[4%] top-1/2 w-[58%] -translate-y-1/2 overflow-hidden rounded-xl border border-white/10 shadow-2xl shadow-black/50 sm:left-[6%] sm:w-[56%]">
+      <div className="absolute left-[4%] top-1/2 w-[58%] -translate-y-1/2 overflow-hidden rounded-xl border border-white/10 shadow-2xl shadow-black/50 stage:left-[6%] stage:w-[56%]">
         <CroppedLoop name="talking-head" className="aspect-video w-full" />
         <div className="absolute inset-x-0 bottom-[14%]">
           <CaptionLine
             preset={preset}
             words={visibleWords}
             word={word - start}
-            className="px-3 text-sm sm:text-[1.7rem]"
+            className="px-3 text-sm stage:text-[1.7rem]"
           />
         </div>
       </div>
 
       {/* Frosted style panel, running off the bottom of the card */}
-      <div className="absolute bottom-0 right-[3%] top-[8%] w-[34%] overflow-hidden rounded-t-2xl border border-b-0 border-white/10 bg-white/[0.07] shadow-2xl shadow-black/40 backdrop-blur-xl sm:right-[4%] sm:w-[30%]">
+      <div className="absolute bottom-0 right-[3%] top-[8%] w-[34%] overflow-hidden rounded-t-2xl border border-b-0 border-white/10 bg-white/[0.07] shadow-2xl shadow-black/40 backdrop-blur-xl stage:right-[4%] stage:w-[30%]">
         <div
-          className="flex items-end gap-5 border-b border-white/[0.07] px-4 text-xs sm:text-sm"
+          className="flex items-end gap-5 border-b border-white/[0.07] px-4 text-xs stage:text-sm"
           style={{ height: PANEL_HEADER_PX }}
         >
           <span className="border-b-2 border-white pb-2.5 font-medium text-white">Presets</span>
@@ -614,11 +656,11 @@ function CaptionsDemo() {
                 {p.id === "none" ? (
                   <Ban className="h-5 w-5 text-white/55" aria-hidden />
                 ) : (
-                  <CaptionLine preset={p.id} words={["To", "get", "started"]} word={1} className="text-[11px] sm:text-[13px]" />
+                  <CaptionLine preset={p.id} words={["To", "get", "started"]} word={1} className="text-[11px] stage:text-[13px]" />
                 )}
               </div>
               <span
-                className="flex items-center justify-center text-[10px] text-white/55 sm:text-xs"
+                className="flex items-center justify-center text-[10px] text-white/55 stage:text-xs"
                 style={{ height: PRESET_LABEL_PX }}
               >
                 {p.label}
@@ -707,14 +749,14 @@ function ReframeDemo() {
       <AnimatePresence mode="wait">
         <motion.div
           key={i}
-          className="relative flex h-full flex-col items-center justify-center gap-4 p-5 sm:flex-row sm:gap-12 sm:p-10"
+          className="relative flex h-full flex-col items-center justify-center gap-4 p-5 stage:flex-row stage:gap-12 stage:p-10"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35 }}
         >
           {/* Before: the 16:9 source with the tracked regions boxed in yellow. */}
-          <div className="w-full max-w-[22rem] space-y-3 sm:w-[44%]">
+          <div className="w-full max-w-[22rem] space-y-3 stage:w-[44%]">
             <div className="relative overflow-hidden rounded-xl border border-white/10 shadow-2xl shadow-black/50">
               <CroppedLoop name={layout.source} className="aspect-video w-full" />
               {layout.panes.map((r, p) => (
@@ -744,14 +786,14 @@ function ReframeDemo() {
             <div className="relative">
               <div className="absolute inset-0 translate-x-2 rotate-[4deg] rounded-2xl bg-white/[0.07]" aria-hidden />
               <div className="absolute inset-0 -translate-x-1 -rotate-[3deg] rounded-2xl bg-white/[0.05]" aria-hidden />
-              <Phone className="relative h-60 sm:h-80">
+              <Phone className="relative h-60 stage:h-80">
                 <div className="flex h-full flex-col">
                   {layout.panes.map((region, p) => (
                     <CroppedLoop key={p} name={layout.source} region={region} className="min-h-0 flex-1" />
                   ))}
                 </div>
                 <div className={cn("absolute inset-x-0", split ? "top-1/2 -translate-y-1/2" : "bottom-[22%]")}>
-                  <p className="px-2 text-center text-sm font-black italic uppercase leading-tight sm:text-lg">
+                  <p className="px-2 text-center text-sm font-black italic uppercase leading-tight stage:text-lg">
                     {layout.captions.slice(0, 2).map((w, k) => (
                       <span
                         key={k}
@@ -817,10 +859,10 @@ function MonitorDemo() {
     <div className="relative h-full w-full overflow-hidden">
       <AmbientBg name={uploader.source} />
 
-      <div className="relative flex h-full flex-col items-center justify-center gap-4 p-4 sm:flex-row sm:items-center sm:gap-10 sm:p-10">
+      <div className="relative flex h-full flex-col items-center justify-center gap-4 p-4 stage:flex-row stage:items-center stage:gap-10 stage:p-10">
         {/* Watched channels */}
-        <div className="w-full max-w-[22rem] rounded-2xl border border-white/10 bg-[#13161d]/90 p-3 shadow-xl sm:p-4 shadow-black/40 backdrop-blur sm:w-[36%]">
-          <div className="mb-3 flex items-center gap-2 px-1 text-xs font-medium text-emerald-300 sm:text-base">
+        <div className="w-full max-w-[22rem] rounded-2xl border border-white/10 bg-[#13161d]/90 p-3 shadow-xl stage:p-4 shadow-black/40 backdrop-blur stage:w-[36%]">
+          <div className="mb-3 flex items-center gap-2 px-1 text-xs font-medium text-emerald-300 stage:text-base">
             <span className="relative flex h-2 w-2">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
@@ -836,14 +878,14 @@ function MonitorDemo() {
                   animate={hit ? { scale: [1, 1.04, 1] } : {}}
                   transition={{ duration: 0.4 }}
                   className={cn(
-                    "flex items-center gap-3 rounded-xl border px-2.5 py-2 transition-colors sm:py-3",
+                    "flex items-center gap-3 rounded-xl border px-2.5 py-2 transition-colors stage:py-3",
                     hit ? "border-emerald-400/50 bg-emerald-400/10" : "border-transparent bg-white/[0.03]",
                   )}
                 >
-                  <CroppedLoop name={c.source} region={c.face} className="h-8 w-8 shrink-0 rounded-full sm:h-11 sm:w-11" />
+                  <CroppedLoop name={c.source} region={c.face} className="h-8 w-8 shrink-0 rounded-full stage:h-11 stage:w-11" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-medium text-white sm:text-base">{c.name}</p>
-                    <p className="truncate text-[10px] text-white/40 sm:text-xs">{c.handle}</p>
+                    <p className="truncate text-xs font-medium text-white stage:text-base">{c.name}</p>
+                    <p className="truncate text-[10px] text-white/40 stage:text-xs">{c.handle}</p>
                   </div>
                   {hit ? (
                     <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">New</span>
@@ -857,7 +899,7 @@ function MonitorDemo() {
         </div>
 
         {/* The upload being processed, then the clips it produced */}
-        <div className="flex w-full max-w-[34rem] flex-col items-center gap-3 sm:w-auto sm:flex-1">
+        <div className="flex w-full max-w-[34rem] flex-col items-center gap-3 stage:w-auto stage:flex-1">
           <AnimatePresence mode="wait">
             {stage >= 1 && stage < 5 && (
               <motion.div
@@ -870,7 +912,7 @@ function MonitorDemo() {
               >
                 <div className="flex items-center gap-3">
                   <div className="relative shrink-0">
-                    <CroppedLoop name={uploader.source} className="aspect-video w-24 rounded-lg sm:w-32" />
+                    <CroppedLoop name={uploader.source} className="aspect-video w-24 rounded-lg stage:w-32" />
                     <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 text-[9px] text-white">1:12:08</span>
                   </div>
                   <div className="min-w-0">
@@ -897,7 +939,7 @@ function MonitorDemo() {
 
             {stage >= 5 && (
               <motion.div key="clips" className="flex flex-col items-center gap-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                <div className="flex gap-2 sm:gap-3.5">
+                <div className="flex gap-2 stage:gap-3.5">
                   {MONITOR_CLIPS.map((clip, i) => (
                     <motion.div
                       key={i}
@@ -905,20 +947,20 @@ function MonitorDemo() {
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       transition={{ delay: i * 0.12, duration: 0.45, ease }}
                     >
-                      <Phone className="w-[4.5rem] sm:w-32">
+                      <Phone className="w-[4.5rem] stage:w-32">
                         <CroppedLoop name={uploader.source} region={portrait(clip.x)} offset={clip.offset} className="h-full w-full" />
-                        <p className="absolute inset-x-0 bottom-[22%] px-1 text-center text-[10px] font-black italic uppercase leading-tight text-yellow-300 sm:text-sm" style={STROKE}>
+                        <p className="absolute inset-x-0 bottom-[22%] px-1 text-center text-[10px] font-black italic uppercase leading-tight text-yellow-300 stage:text-sm" style={STROKE}>
                           {clip.caption}
                         </p>
-                        <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[9px] font-bold text-lime-300 sm:text-[10px]">
+                        <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[9px] font-bold text-lime-300 stage:text-[10px]">
                           {clip.score}
                         </span>
-                        <CheckCircle2 className="absolute right-1 top-1 h-3.5 w-3.5 text-emerald-400 sm:h-4 sm:w-4" aria-hidden />
+                        <CheckCircle2 className="absolute right-1 top-1 h-3.5 w-3.5 text-emerald-400 stage:h-4 stage:w-4" aria-hidden />
                       </Phone>
                     </motion.div>
                   ))}
                 </div>
-                <p className="text-sm text-white/75 sm:text-base">
+                <p className="text-sm text-white/75 stage:text-base">
                   <span className="font-semibold text-white">4 clips ready</span> — no upload, no clicks
                 </p>
               </motion.div>
@@ -948,7 +990,7 @@ function PublishDemo() {
   const done = useTicker(DESTINATIONS.length + 3, 650);
 
   return (
-    <div className="relative flex h-full items-center justify-center gap-6 p-5 sm:gap-14 sm:p-10">
+    <div className="relative flex h-full items-center justify-center gap-6 p-5 stage:gap-14 stage:p-10">
       <AmbientBg name="talking-head" />
 
       <Phone className="h-full max-h-[24rem]">
@@ -958,26 +1000,26 @@ function PublishDemo() {
         </span>
       </Phone>
 
-      <div className="relative w-52 space-y-2 sm:w-80 sm:space-y-3">
-        <p className="text-xs font-semibold text-white/80 sm:text-sm">Publishing to</p>
+      <div className="relative w-52 space-y-2 stage:w-80 stage:space-y-3">
+        <p className="text-xs font-semibold text-white/80 stage:text-sm">Publishing to</p>
         {DESTINATIONS.map(({ label, Logo, color }, i) => {
           const sent = i < done;
           return (
             <div
               key={label}
               className={cn(
-                "flex items-center gap-3 rounded-2xl border p-1.5 pr-3 text-xs transition-colors sm:gap-4 sm:p-2.5 sm:pr-4 sm:text-base",
+                "flex items-center gap-3 rounded-2xl border p-1.5 pr-3 text-xs transition-colors stage:gap-4 stage:p-2.5 stage:pr-4 stage:text-base",
                 sent ? "border-emerald-400/40 bg-emerald-400/[0.08] text-white" : "border-white/[0.06] bg-black/20 text-white/50",
               )}
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/10 backdrop-blur-md sm:h-12 sm:w-12">
-                <Logo className={cn("h-5 w-5 sm:h-7 sm:w-7", color)} />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/10 backdrop-blur-md stage:h-12 stage:w-12">
+                <Logo className={cn("h-5 w-5 stage:h-7 stage:w-7", color)} />
               </span>
               <span className="flex-1">{label}</span>
               {sent ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-400 sm:h-5 sm:w-5" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-400 stage:h-5 stage:w-5" />
               ) : (
-                <span className="h-4 w-4 rounded-full border border-white/20 sm:h-5 sm:w-5" />
+                <span className="h-4 w-4 rounded-full border border-white/20 stage:h-5 stage:w-5" />
               )}
             </div>
           );

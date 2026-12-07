@@ -200,20 +200,20 @@ function HeroUrlForm() {
   return (
     <form onSubmit={onSubmit} className="mx-auto mt-7 w-full max-w-2xl px-4 sm:mt-10 sm:px-0">
       {/* Mobile: full-width field with the button underneath; sm+: one pill. */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-2 sm:rounded-full sm:border sm:border-white/10 sm:bg-white/[0.04] sm:p-2 sm:pl-5 sm:backdrop-blur sm:focus-within:border-emerald-400/50">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] px-4 backdrop-blur focus-within:border-emerald-400/50 sm:border-0 sm:bg-transparent sm:px-0 sm:backdrop-blur-none">
+      <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] p-1.5 pl-4 backdrop-blur focus-within:border-emerald-400/50 sm:p-2 sm:pl-5">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
         <Link2 className="h-4 w-4 shrink-0 text-white/40 sm:h-5 sm:w-5" aria-hidden />
         <input
           type="text"
           inputMode="url"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="Drop a YouTube or video link"
+          placeholder="Paste a video link"
           aria-label="Video link"
           className="min-w-0 flex-1 bg-transparent py-3 text-base text-white placeholder:text-white/40 focus:outline-none"
         />
         </div>
-        <Button type="submit" className="h-11 w-full shrink-0 rounded-full sm:h-12 sm:w-auto bg-[#54D045] px-7 text-base font-semibold text-[#070B12] shadow-[0_10px_30px_-12px_rgba(84,208,69,0.7)] hover:scale-[1.02] hover:bg-[#62dc53] hover:opacity-100 active:scale-[0.98]">
+        <Button type="submit" className="h-10 shrink-0 rounded-full bg-[#54D045] px-4 text-sm sm:h-12 sm:px-7 sm:text-base font-semibold text-[#070B12] shadow-[0_10px_30px_-12px_rgba(84,208,69,0.7)] hover:scale-[1.02] hover:bg-[#62dc53] hover:opacity-100 active:scale-[0.98]">
           Get free clips
         </Button>
       </div>

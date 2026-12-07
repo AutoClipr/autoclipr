@@ -1,5 +1,6 @@
 import type { Config } from "tailwindcss";
 import animate from "tailwindcss-animate";
+import plugin from "tailwindcss/plugin";
 
 const config: Config = {
   darkMode: ["class"],
@@ -95,7 +96,12 @@ const config: Config = {
       },
     },
   },
-  plugins: [animate],
+  plugins: [
+    animate,
+    // `stage:` = desktop styling inside the fixed-size feature-showcase stage,
+    // which is rendered at desktop size and scaled down on phones.
+    plugin(({ addVariant }) => addVariant("stage", ".showcase-stage &")),
+  ],
 };
 
 export default config;
