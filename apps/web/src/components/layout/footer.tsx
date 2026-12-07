@@ -158,9 +158,9 @@ export function Footer() {
 
         {/* Main grid. From xl the brand block takes two of eight tracks; at lg
             it spans its own row so the six nav columns get the full width. */}
-        <div className="grid gap-x-6 gap-y-12 py-16 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 xl:grid-cols-8">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 py-12 sm:gap-y-12 sm:py-16 md:grid-cols-3 lg:grid-cols-6 xl:grid-cols-8">
           {/* Brand column */}
-          <div className="sm:col-span-2 md:col-span-3 lg:col-span-6 xl:col-span-2 xl:pr-6">
+          <div className="col-span-2 md:col-span-3 lg:col-span-6 xl:col-span-2 xl:pr-6">
             <Link href="/" className="mb-4 inline-flex items-center gap-2.5">
               <LogoIcon size={38} className="rounded-xl shadow-lg shadow-emerald-500/30" />
               <span className="text-xl font-bold text-white">
