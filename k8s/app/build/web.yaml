@@ -81,6 +81,13 @@ spec:
                 secretKeyRef:
                   name: web-build-env
                   key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+            # Google One Tap web client ID. Optional: without it One Tap is off.
+            - name: NEXT_PUBLIC_GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: web-build-env
+                  key: NEXT_PUBLIC_GOOGLE_CLIENT_ID
+                  optional: true
           args:
             - --context=dir:///workspace/apps/web
             - --dockerfile=/workspace/apps/web/Dockerfile
@@ -94,6 +101,7 @@ spec:
             - --build-arg=NEXT_PUBLIC_API_URL=$(NEXT_PUBLIC_API_URL)
             - --build-arg=NEXT_PUBLIC_SUPABASE_URL=$(NEXT_PUBLIC_SUPABASE_URL)
             - --build-arg=NEXT_PUBLIC_SUPABASE_ANON_KEY=$(NEXT_PUBLIC_SUPABASE_ANON_KEY)
+            - --build-arg=NEXT_PUBLIC_GOOGLE_CLIENT_ID=$(NEXT_PUBLIC_GOOGLE_CLIENT_ID)
           volumeMounts:
             - name: workspace
               mountPath: /workspace
