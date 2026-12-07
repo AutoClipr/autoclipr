@@ -34,15 +34,15 @@ const PUBLISH_TO: { Logo: (p: { className?: string }) => ReactNode; bg: string }
 /** Dashed arrow with a slowly spinning refresh icon in the middle. */
 function FlowArrow() {
   return (
-    <div className="hidden shrink-0 items-center gap-1.5 text-white/60 lg:flex" aria-hidden>
-      <span className="w-6 border-t-2 border-dashed border-white/50" />
-      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 backdrop-blur">
+    <div className="flex shrink-0 items-center gap-0.5 text-white/60 sm:gap-1.5" aria-hidden>
+      <span className="hidden w-6 border-t-2 border-dashed border-white/50 sm:block" />
+      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15 backdrop-blur sm:h-10 sm:w-10">
         <motion.span animate={{ rotate: 360 }} transition={{ duration: 4, repeat: Infinity, ease: "linear" }}>
-          <RefreshCw className="h-4 w-4 text-white" />
+          <RefreshCw className="h-3 w-3 text-white sm:h-4 sm:w-4" />
         </motion.span>
       </span>
-      <span className="w-6 border-t-2 border-dashed border-white/50" />
-      <span className="-ml-2 text-white/60">›</span>
+      <span className="hidden w-6 border-t-2 border-dashed border-white/50 sm:block" />
+      <span className="hidden -ml-2 text-white/60 sm:inline">›</span>
     </div>
   );
 }
@@ -60,12 +60,12 @@ function Step({
 }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex h-44 items-center justify-center sm:h-48">{visual}</div>
-      <h3 className="mt-6 flex items-center gap-2.5 text-lg font-semibold text-white sm:text-xl">
+      <div className="flex h-28 items-center justify-center sm:h-48">{visual}</div>
+      <h3 className="mt-3 flex flex-col items-center gap-1 text-center text-[11px] font-semibold leading-tight text-white sm:mt-6 sm:flex-row sm:items-center sm:gap-2.5 sm:text-left sm:text-xl [&>svg]:h-4 [&>svg]:w-4 sm:[&>svg]:h-5 sm:[&>svg]:w-5">
         {icon}
         {title}
       </h3>
-      <p className="mt-2 text-sm leading-relaxed text-white/50">{children}</p>
+      <p className="mt-2 hidden text-sm leading-relaxed text-white/50 sm:block">{children}</p>
     </div>
   );
 }
@@ -74,7 +74,7 @@ function Step({
 
 function ImportVisual() {
   return (
-    <div className="relative w-52 sm:w-56">
+    <div className="relative w-full max-w-[14rem]">
       {/* stacked cards behind */}
       <div className="absolute inset-x-3 -bottom-3 h-full rounded-xl bg-white/[0.08]" aria-hidden />
       <div className="absolute inset-x-1.5 -bottom-1.5 h-full rounded-xl bg-white/[0.12]" aria-hidden />
@@ -83,7 +83,7 @@ function ImportVisual() {
       </div>
       {/* New-upload notification */}
       <motion.div
-        className="absolute bottom-1.5 right-1.5 z-10 w-[38%] rounded-md bg-white px-1.5 py-1 text-left shadow-lg"
+        className="absolute bottom-1.5 right-1.5 z-10 hidden w-[38%] sm:block rounded-md bg-white px-1.5 py-1 text-left shadow-lg"
         initial={{ opacity: 0, x: 12 }}
         whileInView={{ opacity: 1, x: 0 }}
         viewport={{ once: true }}
@@ -105,7 +105,7 @@ function ImportVisual() {
 
 function EditVisual() {
   return (
-    <div className="relative h-44 w-[6.5rem] sm:h-48 sm:w-28">
+    <div className="relative h-28 w-16 sm:h-48 sm:w-28">
       <div className="absolute inset-0 translate-x-3 -translate-y-1 rounded-xl bg-white/[0.1]" aria-hidden />
       <div className="absolute inset-0 translate-x-1.5 rounded-xl bg-white/[0.14]" aria-hidden />
       <div className="relative h-full overflow-hidden rounded-xl border border-white/10 shadow-xl shadow-black/50">
@@ -121,11 +121,11 @@ function EditVisual() {
 
 function ScheduleVisual() {
   return (
-    <div className="flex items-center gap-4">
-      <div className="relative h-44 w-[6.5rem] shrink-0 overflow-hidden rounded-xl border border-white/10 shadow-xl shadow-black/50 sm:h-48 sm:w-28">
+    <div className="flex items-center gap-1.5 sm:gap-4">
+      <div className="relative h-28 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 shadow-xl shadow-black/50 sm:h-48 sm:w-28">
         <CroppedLoop name="talking-head" region={{ x: 0.34, y: 0, w: 0.316, h: 1 }} className="h-full w-full" />
       </div>
-      <div className="text-left">
+      <div className="hidden text-left sm:block">
         <p className="text-sm font-medium text-white">New video</p>
         <div className="mt-2 flex -space-x-2">
           {PUBLISH_TO.map(({ Logo, bg }, i) => (
@@ -151,7 +151,7 @@ export function WorkflowAutomation() {
   return (
     // id="how-it-works": target of the "How it works" links in the navbar,
     // footer and mobile menu.
-    <section id="how-it-works" className="relative scroll-mt-16 px-4 py-24 sm:px-6">
+    <section id="how-it-works" className="relative scroll-mt-16 px-4 py-10 sm:px-6 sm:py-24">
       <div className="mx-auto max-w-6xl">
         <Reveal className="mb-12 text-center">
           <p className="section-label-white mx-auto mb-4">Workflow automation</p>
@@ -167,7 +167,7 @@ export function WorkflowAutomation() {
         </Reveal>
 
         <Reveal>
-          <div className="relative overflow-hidden rounded-3xl border border-white/10 px-6 py-10 sm:px-12 sm:py-14">
+          <div className="relative overflow-hidden rounded-3xl border border-white/10 px-3 py-8 sm:px-12 sm:py-14">
             <AmbientBg name="podcast" />
             {/* Warm glow, like the reference */}
             <div
@@ -176,7 +176,7 @@ export function WorkflowAutomation() {
               aria-hidden
             />
 
-            <div className="relative flex flex-col gap-12 lg:flex-row lg:items-start lg:gap-4">
+            <div className="relative flex flex-row items-start gap-1 sm:gap-4">
               <Step
                 visual={<ImportVisual />}
                 icon={<ArrowDownCircle className="h-5 w-5" />}
@@ -186,7 +186,7 @@ export function WorkflowAutomation() {
                 you never miss a moment to clip and share.
               </Step>
 
-              <div className="hidden h-44 items-center lg:flex sm:h-48">
+              <div className="flex h-28 items-center sm:h-48">
                 <FlowArrow />
               </div>
 
@@ -195,7 +195,7 @@ export function WorkflowAutomation() {
                 ready to post with no extra editing.
               </Step>
 
-              <div className="hidden h-44 items-center lg:flex sm:h-48">
+              <div className="flex h-28 items-center sm:h-48">
                 <FlowArrow />
               </div>
 

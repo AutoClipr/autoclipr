@@ -457,7 +457,7 @@ function PlatformCard({ card }: { card: typeof CARDS[number] }) {
 
 export function PublishDirectly() {
   return (
-    <section className="relative px-4 py-24 sm:px-6 overflow-hidden">
+    <section className="relative px-4 py-10 sm:px-6 sm:py-24 overflow-hidden">
       {/* background glows */}
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute left-1/3 top-1/4 h-[500px] w-[500px] rounded-full bg-red-500/5 blur-3xl" />

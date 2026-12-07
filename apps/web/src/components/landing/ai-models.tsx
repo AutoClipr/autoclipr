@@ -191,7 +191,7 @@ function ReframeDemo() {
 
 export function AiModels() {
   return (
-    <section className="relative px-4 py-24 sm:px-6">
+    <section className="relative px-4 py-10 sm:px-6 sm:py-24">
       <div className="mx-auto max-w-6xl">
         <Reveal className="mb-12 text-center">
           <p className="section-label-white mx-auto mb-4">AI editing models</p>
