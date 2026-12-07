@@ -455,8 +455,10 @@ describe('durations without an API key', () => {
     const { svc, detected } = setup();
     detected.findOwned.mockResolvedValueOnce(row({ duration_seconds: null }));
     detected.setDuration.mockRejectedValueOnce(new Error('db'));
-    fetchSpy.mockResolvedValueOnce(res('"lengthSeconds":"900"'));
-    expect((await svc.getDetected('u1', 'd1')).duration_seconds).toBe(900);
+    fetchSpy.mockResolvedValueOnce(res('"lengthSeconds":"900" "qualityLabel":"720p" "qualityLabel":"1440p60"'));
+    const got = await svc.getDetected('u1', 'd1');
+    expect(got.duration_seconds).toBe(900);
+    expect(got.max_quality).toBe('1440p');
     detected.findOwned.mockResolvedValueOnce(row({ duration_seconds: null }));
     fetchSpy.mockResolvedValueOnce(res('', 404));
     expect((await svc.getDetected('u1', 'd1')).duration_seconds).toBeNull();

@@ -196,6 +196,16 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
                   {source}
                 </span>
               )}
+              {detected?.max_quality && (
+                <span className="absolute left-2 top-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+                  {detected.max_quality}
+                </span>
+              )}
+              {detected?.duration_seconds ? (
+                <span className="absolute bottom-2 right-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm">
+                  {formatDuration(detected.duration_seconds)}
+                </span>
+              ) : null}
             </VideoThumb>
 
             {detectedLoading ? (

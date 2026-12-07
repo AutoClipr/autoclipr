@@ -208,6 +208,7 @@ export interface DetectedVideo {
   clip_count: number;
   channel_name: string | null;
   channel_thumbnail_url: string | null;
+  max_quality?: string | null;
 }
 
 export interface DetectedVideoPage {

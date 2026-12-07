@@ -49,6 +49,8 @@ export type DetectedVideoView = DetectedVideoRow & {
   clip_count: number;
   channel_name: string | null;
   channel_thumbnail_url: string | null;
+  /** Best source quality on YouTube, e.g. "1080p". Only set on single-video reads. */
+  max_quality?: string | null;
 };
 
 export type DetectedQuery = {
@@ -515,28 +517,41 @@ export class ChannelMonitorService {
 
   /** Video length from the public watch page ("lengthSeconds"). Null when it can't be read. */
   async scrapeDuration(youtubeId: string): Promise<number | null> {
+    return (await this.scrapeWatchMeta(youtubeId)).duration_seconds;
+  }
+
+  /** Length and best available quality (e.g. "1080p") from the public watch page. */
+  async scrapeWatchMeta(youtubeId: string): Promise<{ duration_seconds: number | null; max_quality: string | null }> {
+    const none = { duration_seconds: null, max_quality: null };
     try {
       const res = await fetchWithTimeout(`https://www.youtube.com/watch?v=${encodeURIComponent(youtubeId)}`, {
         headers: { 'User-Agent': 'Mozilla/5.0 (AutoClipr channel monitor)', Cookie: 'CONSENT=YES+1', 'Accept-Language': 'en' },
       });
-      if (!res.ok) return null;
-      const m = (await res.text()).match(/"lengthSeconds":"(\d+)"/);
+      if (!res.ok) return none;
+      const html = await res.text();
+      const m = html.match(/"lengthSeconds":"(\d+)"/);
       const n = m ? Number(m[1]) : NaN;
-      return Number.isFinite(n) && n > 0 ? n : null;
+      const heights = [...html.matchAll(/"qualityLabel":"(\d{3,4})p/g)].map((q) => Number(q[1]));
+      return {
+        duration_seconds: Number.isFinite(n) && n > 0 ? n : null,
+        max_quality: heights.length ? `${Math.max(...heights)}p` : null,
+      };
     } catch {
-      return null;
+      return none;
     }
   }
 
   async getDetected(userId: string, id: string): Promise<DetectedVideoView> {
     const row = await this.detected.findOwned(userId, id);
     if (!row) throw new NotFoundException('Detected video not found');
-    // Backfill a missing length so the Create page can check it against the plan.
-    if (row.duration_seconds == null && row.availability === 'available') {
-      const secs = await this.scrapeDuration(row.youtube_video_id);
-      if (secs != null) {
-        row.duration_seconds = secs;
-        await this.detected.setDuration(userId, row.youtube_video_id, secs).catch(() => undefined);
+    // Quality for the Create page, and backfill a missing length so it can be checked against the plan.
+    let maxQuality: string | null = null;
+    if (row.availability === 'available') {
+      const meta = await this.scrapeWatchMeta(row.youtube_video_id);
+      maxQuality = meta.max_quality;
+      if (row.duration_seconds == null && meta.duration_seconds != null) {
+        row.duration_seconds = meta.duration_seconds;
+        await this.detected.setDuration(userId, row.youtube_video_id, meta.duration_seconds).catch(() => undefined);
       }
     }
     const [statuses, clips, channel] = await Promise.all([
@@ -550,6 +565,7 @@ export class ChannelMonitorService {
       clip_count: row.video_id ? clips.get(row.video_id) ?? 0 : 0,
       channel_name: channel?.channel_name ?? null,
       channel_thumbnail_url: channel?.thumbnail_url ?? null,
+      max_quality: maxQuality,
     };
   }
 
