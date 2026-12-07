@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Reveal, Stagger } from "@/components/ui/motion";
 import { MockupVideo } from "@/components/landing/mockup-video";
@@ -357,6 +357,8 @@ const CARDS = [
     border: "hover:border-cyan-500/20",
     desc: "TikTok publishing is on its way. AutoClipr will auto-detect trending audio hooks and post your clips at peak hours.",
     tags: ["Trending hooks", "Peak-hour post", "Auto-hashtags"],
+    /** Phones: two short tags, one per line, in the narrow 3-up cards. */
+    mobileTags: ["Trending hooks", "Auto-hashtags"],
     mockup: <TikTokMockup />,
     wide: false,
   },
@@ -376,6 +378,8 @@ const CARDS = [
     border: "hover:border-blue-500/20",
     desc: "Facebook Reels reach billions. AutoClipr will let you schedule and post clips to your Facebook page in one click.",
     tags: ["Schedule posts", "Page publishing", "Reach billions"],
+    /** Phones: two short tags, one per line, in the narrow 3-up cards. */
+    mobileTags: ["Schedule posts", "Page publishing"],
     mockup: <FacebookMockup />,
     wide: false,
   },
@@ -395,15 +399,62 @@ const CARDS = [
     border: "hover:border-sky-500/20",
     desc: "Repurpose long-form content into punchy LinkedIn videos. AutoClipr will post clips with professional captions directly to your company page.",
     tags: ["Company page", "Professional clips", "B2B reach"],
+    /** Phones: two short tags, one per line, in the narrow 3-up cards. */
+    mobileTags: ["Company page", "Professional clips", "B2B reach", "Auto-captions"],
     mockup: <LinkedInMockup />,
     wide: false,
   },
 ];
 
-function PlatformCard({ card }: { card: typeof CARDS[number] }) {
+/**
+ * Phones: renders `children` at a fixed design width and scales it down to the
+ * box, so the mockups shrink as a whole instead of reflowing. From sm up it's
+ * a plain wrapper.
+ */
+function ScaleToFit({ width, children }: { width: number; children: ReactNode }) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ scale: number; height: number } | null>(null);
+
+  useEffect(() => {
+    const o = outer.current;
+    const i = inner.current;
+    if (!o || !i) return;
+    const mq = window.matchMedia("(min-width: 640px)");
+    const update = () => {
+      if (mq.matches) return setBox(null);
+      const scale = Math.min(1, o.clientWidth / width);
+      setBox({ scale, height: i.offsetHeight * scale });
+    };
+    const ro = new ResizeObserver(update);
+    ro.observe(o);
+    ro.observe(i);
+    mq.addEventListener("change", update);
+    update();
+    return () => {
+      ro.disconnect();
+      mq.removeEventListener("change", update);
+    };
+  }, [width]);
+
+  return (
+    <div ref={outer} className="w-full" style={box ? { height: box.height } : undefined}>
+      <div
+        ref={inner}
+        style={box ? { width, transform: `scale(${box.scale})`, transformOrigin: "top left" } : undefined}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function PlatformCard({ card, index }: { card: typeof CARDS[number]; index: number }) {
+  // Phones: YouTube + Instagram share the first row, the other three the second.
+  const mobileSpan = `${index < 2 ? "col-span-3" : "col-span-2"} sm:col-span-1`;
   return (
     <div
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0d0d18] transition-all duration-300 ${card.border} ${card.wide ? "lg:col-span-2" : ""}`}
+      className={`group relative flex flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-[#0d0d18] transition-all duration-300 sm:rounded-2xl ${card.border} ${mobileSpan} ${card.wide ? "lg:col-span-2" : "lg:col-span-1"}`}
       style={{ boxShadow: `0 0 0 0 ${card.glow}` }}
     >
       {/* hover glow bg */}
@@ -414,37 +465,40 @@ function PlatformCard({ card }: { card: typeof CARDS[number] }) {
 
       {/* Mockup preview */}
       {/* Tall enough to show each phone whole, top to bottom. */}
-      <div className="relative flex h-[27rem] items-center justify-center overflow-hidden bg-gradient-to-b from-white/[0.03] to-transparent px-6 py-6">
-        <div className="w-full">{card.mockup}</div>
+      <div className="relative flex items-center justify-center overflow-hidden bg-gradient-to-b from-white/[0.03] to-transparent p-2 sm:h-[27rem] sm:px-6 sm:py-6">
+        <ScaleToFit width={card.id === "linkedin" ? 320 : 212}>{card.mockup}</ScaleToFit>
       </div>
 
       {/* Card content */}
-      <div className="relative flex flex-col flex-1 p-6">
+      <div className="relative flex flex-1 flex-col p-2 sm:p-6">
         {/* badges */}
-        <div className="mb-3 flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1 sm:mb-3 sm:gap-2 [&>svg]:h-4 [&>svg]:w-4 sm:[&>svg]:h-7 sm:[&>svg]:w-7">
           {card.icon}
-          <span className={`text-base font-bold ${card.accent}`}>{card.label}</span>
+          <span className={`text-[11px] font-bold leading-tight sm:text-base ${card.accent}`}>{card.label}</span>
           {card.badge && (
-            <span className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-white"
+            <span className="hidden rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-white sm:inline"
               style={{ background: IG_GRAD }}>
               {card.badge}
             </span>
           )}
           {card.badgeComingSoon && (
-            <span className="rounded-full border border-white/15 bg-white/[0.08] px-2 py-0.5 text-[10px] font-medium text-white/50">
+            <span className="hidden rounded-full border border-white/15 bg-white/[0.08] px-2 py-0.5 text-[10px] font-medium text-white/50 sm:inline">
               Coming soon
             </span>
           )}
         </div>
 
-        <p className="mb-4 text-sm leading-relaxed text-white/50">{card.desc}</p>
+        <p className="mb-4 hidden text-sm leading-relaxed text-white/50 sm:block">{card.desc}</p>
 
-        {/* tags */}
-        <div className="mt-auto flex flex-wrap gap-2">
-          {card.tags.map((tag) => (
+        {/* tags: narrow phone cards get their own shorter list */}
+        <div className="mt-1.5 flex flex-wrap gap-1 sm:mt-auto sm:gap-2">
+          {[
+            ...card.tags.map((tag) => ({ tag, cls: "mobileTags" in card ? "hidden sm:inline" : "" })),
+            ...("mobileTags" in card ? (card.mobileTags as string[]) : []).map((tag) => ({ tag, cls: "sm:hidden" })),
+          ].map(({ tag, cls }, i) => (
             <span
-              key={tag}
-              className="rounded-full bg-white/[0.06] px-3 py-1 text-[11px] font-medium text-white/40"
+              key={`${tag}-${i}`}
+              className={`rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[8px] font-medium text-white/40 sm:px-3 sm:py-1 sm:text-[11px] ${cls}`}
             >
               {tag}
             </span>
@@ -467,7 +521,7 @@ export function PublishDirectly() {
 
       <div className="relative mx-auto max-w-6xl">
         {/* Header */}
-        <Reveal className="mb-14 text-center">
+        <Reveal className="mb-8 text-center sm:mb-14">
           <p className="section-label-white mx-auto mb-4">Multi-platform</p>
           <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
             Publish directly to{" "}
@@ -480,9 +534,9 @@ export function PublishDirectly() {
         </Reveal>
 
         {/* Bento grid */}
-        <Stagger className="grid grid-cols-1 gap-5 lg:grid-cols-3" amount={0.12}>
-          {CARDS.map((card) => (
-            <PlatformCard key={card.id} card={card} />
+        <Stagger className="grid grid-cols-6 gap-2 sm:grid-cols-1 sm:gap-5 lg:grid-cols-3" amount={0.12}>
+          {CARDS.map((card, i) => (
+            <PlatformCard key={card.id} card={card} index={i} />
           ))}
         </Stagger>
 
