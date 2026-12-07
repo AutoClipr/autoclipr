@@ -26,6 +26,7 @@ const POLL_INTERVAL_MS = 25 * 60 * 1000;
 const MIN_SYNC_GAP_MS = 60 * 1000;
 const CRON_BATCH = 40;
 const YT_ID = /^UC[\w-]{22}$/;
+const DURATION_SCRAPES_PER_SYNC = 15;
 
 export type FeedEntry = {
   youtube_video_id: string;
@@ -191,6 +192,8 @@ export class ChannelMonitorService {
 
       const entries = await this.fetchFeed(ytId);
       const details = await this.fetchVideoDetails(entries.map((e) => e.youtube_video_id));
+      // No Data API: durations come from the watch page, once per video (needed for plan limits).
+      const missing = details ? [] : await this.detected.missingDurations(channel.user_id, entries.map((e) => e.youtube_video_id));
 
       const rows: DetectedVideoUpsert[] = [];
       const gone: string[] = [];
@@ -217,6 +220,10 @@ export class ChannelMonitorService {
       }
       const added = await this.detected.upsertMany(rows);
       await this.detected.markUnavailable(channel.user_id, gone);
+      for (const id of missing.slice(0, DURATION_SCRAPES_PER_SYNC)) {
+        const secs = await this.scrapeDuration(id);
+        if (secs != null) await this.detected.setDuration(channel.user_id, id, secs);
+      }
 
       const patch = { ...meta, last_synced_at: now, sync_error: null };
       await this.channels.update(channel.id, patch);
@@ -506,9 +513,32 @@ export class ChannelMonitorService {
     };
   }
 
+  /** Video length from the public watch page ("lengthSeconds"). Null when it can't be read. */
+  async scrapeDuration(youtubeId: string): Promise<number | null> {
+    try {
+      const res = await fetchWithTimeout(`https://www.youtube.com/watch?v=${encodeURIComponent(youtubeId)}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (AutoClipr channel monitor)', Cookie: 'CONSENT=YES+1', 'Accept-Language': 'en' },
+      });
+      if (!res.ok) return null;
+      const m = (await res.text()).match(/"lengthSeconds":"(\d+)"/);
+      const n = m ? Number(m[1]) : NaN;
+      return Number.isFinite(n) && n > 0 ? n : null;
+    } catch {
+      return null;
+    }
+  }
+
   async getDetected(userId: string, id: string): Promise<DetectedVideoView> {
     const row = await this.detected.findOwned(userId, id);
     if (!row) throw new NotFoundException('Detected video not found');
+    // Backfill a missing length so the Create page can check it against the plan.
+    if (row.duration_seconds == null && row.availability === 'available') {
+      const secs = await this.scrapeDuration(row.youtube_video_id);
+      if (secs != null) {
+        row.duration_seconds = secs;
+        await this.detected.setDuration(userId, row.youtube_video_id, secs).catch(() => undefined);
+      }
+    }
     const [statuses, clips, channel] = await Promise.all([
       this.detected.videoStatuses(row.video_id ? [row.video_id] : []),
       this.detected.clipCounts(row.video_id ? [row.video_id] : []),

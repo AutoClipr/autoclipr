@@ -187,6 +187,15 @@ describe('VideosService', () => {
   describe('importFromUrl', () => {
     const dto = { url: 'https://www.youtube.com/watch?v=abc123' };
 
+    it('refuses a detected video longer than the plan before charging', async () => {
+      const monitor = { assertCanGenerate: jest.fn().mockResolvedValue({ video_url: 'https://www.youtube.com/watch?v=det1', title: 't', duration_seconds: 3600 }), linkGeneration: jest.fn() };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const svc = new VideosService(videosRepo, clipsRepo, storage, jobsService, jobsRepo, usersRepo, monitoring as any, config as any, brandKits as any, features as any, monitor as any);
+      usersRepo.getById.mockResolvedValue({ subscription_tier: 'starter' } as never);
+      await expect(svc.importFromUrl('u1', { url: 'x', detected_video_id: 'd1' })).rejects.toThrow(/supports videos up to/);
+      expect(usersRepo.deductCredits).not.toHaveBeenCalled();
+    });
+
     it('uses the detected video as the source and links the generation', async () => {
       const monitor = {
         assertCanGenerate: jest.fn().mockResolvedValue({ video_url: 'https://www.youtube.com/watch?v=det1', title: 'Detected' }),

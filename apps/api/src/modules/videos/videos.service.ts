@@ -103,8 +103,10 @@ export class VideosService {
   async importFromUrl(userId: string, dto: ImportUrlDto) {
     // From the Channels page: the detection must be the user's and not already running
     // (a retry/double-click can't charge twice), and its stored URL is the source.
+    let detectedSeconds: number | null = null;
     if (dto.detected_video_id && this.channelMonitor) {
       const detected = await this.channelMonitor.assertCanGenerate(userId, dto.detected_video_id);
+      detectedSeconds = detected.duration_seconds ?? null;
       dto = { ...dto, url: detected.video_url, title: dto.title ?? detected.title ?? undefined };
     }
     const parsed = parseVideoUrl(dto.url);
@@ -118,6 +120,10 @@ export class VideosService {
     await this.assertRequestFeatures(dto);
 
     const limits = await this.planLimits(userId);
+    // Length known up front (Channels page): refuse before charging instead of refunding later.
+    if (detectedSeconds != null && detectedSeconds > limits.maxVideoSeconds) {
+      throw new BadRequestException(limits.tooLongMessage);
+    }
     // Before charging: an unknown/foreign kit or a Starter plan fails here.
     const brand = dto.brand_kit_id ? await this.brandKits.renderConfig(userId, dto.brand_kit_id) : null;
     const render = await this.renderOptions(userId, dto.layout, dto.subtitle_srt_path);

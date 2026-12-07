@@ -51,6 +51,19 @@ describe('DetectedVideosRepository', () => {
     await expect(repo.linkGeneration('u1', 'd', 'v')).rejects.toThrow('boom');
   });
 
+  it('missingDurations / setDuration', async () => {
+    expect(await repo.missingDurations('u1', [])).toEqual([]);
+    chain.__setResult(ok([{ youtube_video_id: 'a', duration_seconds: 10 }, { youtube_video_id: 'b', duration_seconds: null }]));
+    expect(await repo.missingDurations('u1', ['a', 'b', 'c'])).toEqual(['b', 'c']);
+    chain.__setResult(ok(null));
+    expect(await repo.missingDurations('u1', ['a'])).toEqual(['a']);
+    await repo.setDuration('u1', 'a', 5);
+    expect(chain.update).toHaveBeenCalledWith({ duration_seconds: 5 });
+    chain.__setResult(bad);
+    await expect(repo.missingDurations('u1', ['a'])).rejects.toThrow('boom');
+    await expect(repo.setDuration('u1', 'a', 5)).rejects.toThrow('boom');
+  });
+
   it('videoStatuses / clipCounts', async () => {
     expect((await repo.videoStatuses([])).size).toBe(0);
     expect((await repo.clipCounts([])).size).toBe(0);

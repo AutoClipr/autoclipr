@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ClipboardPaste, Clock, Link2, Radio, RefreshCw, X } from "lucide-react";
 import { apiFetch, type DetectedVideo } from "@/lib/api";
 import { formatDuration, timeAgo } from "@/components/channels/channel-hub";
@@ -57,7 +58,7 @@ function sourceLabel(raw: string): string | null {
 /** `providers`: admin switches per URL source (Admin → Feature Management); the API enforces the same. */
 export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, boolean> }) {
   const opts = useClipOptions();
-  const { credits, costPerClip, tier } = useCredits();
+  const { credits, costPerClip, tier, maxVideoSeconds } = useCredits();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [url, setUrl] = useState("");
@@ -96,6 +97,9 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
     };
   }, []);
 
+  // Same limit the worker enforces (it refunds after downloading); catch it before charging.
+  const tooLong = !!(detected?.duration_seconds && tier && detected.duration_seconds > maxVideoSeconds);
+
   function changeSource() {
     setDetected(null);
     setUrl("");
@@ -128,7 +132,7 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
   }
 
   async function handleCreate() {
-    if (!validUrl || creating) return;
+    if (!validUrl || creating || tooLong) return;
     setCreating(true);
     setError(null);
     const token = await getAccessToken();
@@ -222,6 +226,16 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
                     </>
                   )}
                 </div>
+                {tooLong && (
+                  <div role="alert" className="mt-3 rounded-xl border border-[#EF4444]/30 bg-[#EF4444]/10 px-3 py-2.5 text-xs text-[#fca5a5]">
+                    This video is {formatDuration(detected.duration_seconds)} long. Your plan supports source videos up to{" "}
+                    {Math.round(maxVideoSeconds / 60)} min.{" "}
+                    <Link href="/pricing" className="font-semibold text-[#54D045] hover:underline">
+                      Upgrade your plan
+                    </Link>{" "}
+                    or pick a shorter video.
+                  </div>
+                )}
                 {detected.status === "processing" && (
                   <p className="mt-2 text-xs text-[#93c5fd]">Clips are already being generated for this video.</p>
                 )}
@@ -304,9 +318,9 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
         credits={credits}
         costPerClip={costPerClip}
         error={error}
-        buttonLabel={creating ? "Starting…" : validUrl ? "Generate Viral Clips" : "Paste a link to start"}
+        buttonLabel={creating ? "Starting…" : tooLong ? "Video too long for your plan" : validUrl ? "Generate Viral Clips" : "Paste a link to start"}
         busy={creating}
-        disabled={!validUrl || detected?.status === "processing"}
+        disabled={!validUrl || detected?.status === "processing" || tooLong}
         onCreate={handleCreate}
       />
     </div>

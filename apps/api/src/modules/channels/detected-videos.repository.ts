@@ -137,4 +137,30 @@ export class DetectedVideosRepository {
     for (const c of (data ?? []) as Array<{ video_id: string }>) map.set(c.video_id, (map.get(c.video_id) ?? 0) + 1);
     return map;
   }
+
+  /** YouTube ids from `ids` that have no stored duration yet (unknown rows included). */
+  async missingDurations(userId: string, ids: string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    const { data, error } = await this.db
+      .from('detected_videos')
+      .select('youtube_video_id, duration_seconds')
+      .eq('user_id', userId)
+      .in('youtube_video_id', ids);
+    if (error) throw new Error(error.message);
+    const known = new Set(
+      ((data ?? []) as Array<{ youtube_video_id: string; duration_seconds: number | null }>)
+        .filter((r) => r.duration_seconds != null)
+        .map((r) => r.youtube_video_id),
+    );
+    return ids.filter((id) => !known.has(id));
+  }
+
+  async setDuration(userId: string, youtubeId: string, seconds: number): Promise<void> {
+    const { error } = await this.db
+      .from('detected_videos')
+      .update({ duration_seconds: seconds })
+      .eq('user_id', userId)
+      .eq('youtube_video_id', youtubeId);
+    if (error) throw new Error(error.message);
+  }
 }

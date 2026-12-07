@@ -60,6 +60,8 @@ function setup(env: Record<string, string | undefined> = {}) {
     listByUser: jest.fn().mockResolvedValue([]),
     findOwned: jest.fn(),
     linkGeneration: jest.fn().mockResolvedValue(undefined),
+    missingDurations: jest.fn().mockResolvedValue([]),
+    setDuration: jest.fn().mockResolvedValue(undefined),
     videoStatuses: jest.fn().mockResolvedValue(new Map()),
     clipCounts: jest.fn().mockResolvedValue(new Map()),
   };
@@ -422,5 +424,41 @@ describe('read models', () => {
 
     await svc.linkGeneration('u1', 'd1', 'v9');
     expect(detected.linkGeneration).toHaveBeenCalledWith('u1', 'd1', 'v9');
+  });
+});
+
+describe('durations without an API key', () => {
+  it('scrapes missing durations during sync', async () => {
+    const { svc, detected } = setup();
+    detected.missingDurations.mockResolvedValueOnce(['vid1', 'vid2']);
+    fetchSpy
+      .mockResolvedValueOnce(res(''))
+      .mockResolvedValueOnce(res(FEED))
+      .mockResolvedValueOnce(res('"lengthSeconds":"640"'))
+      .mockResolvedValueOnce(res('nothing'));
+    await svc.sync(channel({ youtube_channel_id: UC }) as never);
+    expect(detected.setDuration).toHaveBeenCalledTimes(1);
+    expect(detected.setDuration).toHaveBeenCalledWith('u1', 'vid1', 640);
+  });
+
+  it('scrapeDuration handles errors and bad pages', async () => {
+    const { svc } = setup();
+    fetchSpy.mockResolvedValueOnce(res('', 500));
+    expect(await svc.scrapeDuration('x')).toBeNull();
+    fetchSpy.mockRejectedValueOnce(new Error('net'));
+    expect(await svc.scrapeDuration('x')).toBeNull();
+    fetchSpy.mockResolvedValueOnce(res('"lengthSeconds":"0"'));
+    expect(await svc.scrapeDuration('x')).toBeNull();
+  });
+
+  it('getDetected backfills a missing duration', async () => {
+    const { svc, detected } = setup();
+    detected.findOwned.mockResolvedValueOnce(row({ duration_seconds: null }));
+    detected.setDuration.mockRejectedValueOnce(new Error('db'));
+    fetchSpy.mockResolvedValueOnce(res('"lengthSeconds":"900"'));
+    expect((await svc.getDetected('u1', 'd1')).duration_seconds).toBe(900);
+    detected.findOwned.mockResolvedValueOnce(row({ duration_seconds: null }));
+    fetchSpy.mockResolvedValueOnce(res('', 404));
+    expect((await svc.getDetected('u1', 'd1')).duration_seconds).toBeNull();
   });
 });
