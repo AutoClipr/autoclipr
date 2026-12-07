@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 
 const AssistantWidget = dynamic(() => import("@/components/assistant/assistant-widget").then((m) => m.AssistantWidget), { ssr: false });
+const GoogleOneTap = dynamic(() => import("@/components/auth/google-one-tap").then((m) => m.GoogleOneTap), { ssr: false });
 const AuthModal = dynamic(() => import("@/components/auth/auth-modal").then((m) => m.AuthModal), { ssr: false });
 
 export function DeferredWidgets() {
@@ -41,6 +42,8 @@ export function DeferredWidgets() {
     <>
       <AssistantWidget />
       <AuthModal />
+      {/* Signed-out visitors only; no-op without NEXT_PUBLIC_GOOGLE_CLIENT_ID. */}
+      <GoogleOneTap />
     </>
   );
 }

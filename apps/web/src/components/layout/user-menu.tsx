@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { PricingModal } from "@/components/billing/pricing-modal";
 import { useRouter } from "next/navigation";
 import {
   Home,
@@ -13,6 +15,7 @@ import {
   LogOut,
   ArrowRight,
   Zap,
+  Plus,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -84,6 +87,7 @@ const iconClass =
 
 export function UserMenu({ email, phone, fullName, avatarUrl, plan, credits }: UserMenuProps) {
   const router = useRouter();
+  const [pricingOpen, setPricingOpen] = useState(false);
   const avatarFallback = getUserAvatarFallback({ email, phone, fullName, avatarUrl });
   const avatarImageUrl = getUserAvatarImageUrl(avatarUrl);
   const name = fullName?.trim() || email?.split("@")[0] || phone || "Your account";
@@ -121,6 +125,7 @@ export function UserMenu({ email, phone, fullName, avatarUrl, plan, credits }: U
   );
 
   return (
+    <>
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
@@ -171,7 +176,13 @@ export function UserMenu({ email, phone, fullName, avatarUrl, plan, credits }: U
                 <p className="text-[11px] text-[#94A3B8]">credits available</p>
               </div>
             </div>
-            <DropdownMenuItem asChild className="cursor-pointer rounded-md p-0 focus:bg-transparent data-[highlighted]:bg-transparent">
+            <DropdownMenuItem
+              onSelect={() => setPricingOpen(true)}
+              className="cursor-pointer rounded-full bg-[#54D045] px-3 py-1.5 text-xs font-semibold text-[#070B12] hover:bg-[#62dc53] focus:bg-[#62dc53] data-[highlighted]:bg-[#62dc53] data-[highlighted]:text-[#070B12] sm:hidden"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add credits
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className="hidden cursor-pointer rounded-md p-0 focus:bg-transparent data-[highlighted]:bg-transparent sm:flex">
               <Link
                 href="/pricing"
                 onClick={() => beginNavigationLoadingTo("/pricing")}
@@ -236,5 +247,10 @@ export function UserMenu({ email, phone, fullName, avatarUrl, plan, credits }: U
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    {/* Mobile: "Add credits" lives in this menu instead of the header. */}
+    {typeof credits === "number" && (
+      <PricingModal open={pricingOpen} onClose={() => setPricingOpen(false)} credits={credits} />
+    )}
+    </>
   );
 }

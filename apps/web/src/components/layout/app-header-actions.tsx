@@ -50,10 +50,10 @@ export function AppHeaderActions({ credits, plan = "free" }: { credits: number; 
         </div>
 
         {/* Credits — hover card with plan details */}
-        <div className="group relative hidden sm:block">
+        <div className="group relative">
           <button
             type="button"
-            className="flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-white/[0.06] group-focus-within:bg-white/[0.06]"
+            className="flex items-center gap-1 rounded-full px-2 py-1.5 text-sm font-semibold tabular-nums text-white sm:px-3 transition-colors hover:bg-white/[0.06] group-focus-within:bg-white/[0.06]"
             aria-label={`${credits} credits remaining`}
           >
             <Zap className="h-4 w-4 fill-amber-400 text-amber-400" />
@@ -95,7 +95,7 @@ export function AppHeaderActions({ credits, plan = "free" }: { credits: number; 
         <button
           type="button"
           onClick={() => setPricingOpen(true)}
-          className="flex items-center gap-1 rounded-full bg-[#54D045] px-3 py-1.5 text-xs font-semibold text-[#070B12] transition-colors hover:bg-[#62dc53] sm:text-sm"
+          className="hidden items-center gap-1 rounded-full bg-[#54D045] px-3 py-1.5 text-xs font-semibold text-[#070B12] transition-colors hover:bg-[#62dc53] sm:flex sm:text-sm"
         >
           <Plus className="h-3.5 w-3.5 sm:hidden" />
           <span className="hidden sm:inline">Add credits</span>
