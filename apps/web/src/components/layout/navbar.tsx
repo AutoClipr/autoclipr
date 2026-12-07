@@ -44,8 +44,11 @@ export async function Navbar({
     <NavbarShell solid={solid}>
 
       <div className="flex h-14 w-full items-center justify-between px-4 sm:h-16 sm:px-6 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-8">
-        {/* Logo */}
-        <Link href="/" className="group relative flex items-center gap-2.5 justify-self-start font-bold">
+        {/* Logo. On app pages the sidebar's menu button takes its place on mobile. */}
+        <Link
+          href="/"
+          className={`group relative items-center gap-2.5 justify-self-start font-bold ${credits === undefined ? "flex" : "hidden lg:flex"}`}
+        >
           <span className="absolute -inset-2 -z-10 rounded-2xl bg-emerald-500/0 blur-xl transition-colors duration-300 group-hover:bg-emerald-500/15" />
           <LogoIcon size={36} className="rounded-xl shadow-glow transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3" />
           <span className="text-base sm:text-lg">
@@ -71,7 +74,7 @@ export async function Navbar({
         </nav>
 
         {/* Right side */}
-        <div className="flex items-center gap-2 justify-self-end">
+        <div className="ml-auto flex items-center gap-2 justify-self-end">
           {/* Mobile: Sign up + hamburger */}
           {!user && (
             <Link

@@ -120,10 +120,10 @@ export function DashboardSidebar({
 
   return (
     <>
-      {/* Mobile menu button */}
+      {/* Mobile menu button: sits in the header where the logo is on public pages. */}
       <button
         type="button"
-        className="fixed left-4 top-20 z-40 flex h-10 w-10 items-center justify-center rounded-xl border border-[#253244] bg-[#080D18]/95 text-[#F8FAFC] backdrop-blur lg:hidden"
+        className="fixed left-3 top-2 z-[101] flex h-10 w-10 items-center justify-center rounded-xl border border-[#253244] bg-[#080D18]/95 text-[#F8FAFC] backdrop-blur sm:top-3 lg:hidden"
         onClick={() => setMobileOpen(true)}
         aria-label="Open navigation"
         aria-expanded={mobileOpen}
