@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useSyncExternalStore } from "react";
+import { getAccessToken } from "@/lib/auth-token";
 import { apiFetch } from "./api";
 
 export type FeatureStatus = "standard" | "beta" | "premium" | "coming_soon";
@@ -58,7 +59,13 @@ const emit = () => listeners.forEach((l) => l());
 
 export function refreshFeatures(): Promise<void> {
   if (inflight) return inflight;
-  inflight = apiFetch<PublicFeatureConfig>("/api/v1/config/features", { skipGlobalLoader: true })
+  // Signed-in only: without a session there's nothing to fetch (features stay "on"; the API still enforces them).
+  inflight = getAccessToken()
+    .then((token) =>
+      token
+        ? apiFetch<PublicFeatureConfig>("/api/v1/config/features", { token, skipGlobalLoader: true })
+        : { success: false as const, data: undefined },
+    )
     .then((res) => {
       if (res.success && res.data) {
         current = res.data;

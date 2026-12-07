@@ -55,9 +55,11 @@ export class FeatureManagementController {
   }
 }
 
-/** Public, user-facing availability. No auth, no admin metadata. */
+/** User-facing availability for signed-in users. No admin metadata. */
 @ApiTags('Config')
+@ApiBearerAuth('JWT')
 @Controller('config')
+@UseGuards(JwtAuthGuard)
 export class PublicFeaturesController {
   constructor(private readonly features: FeatureManagementService) {}
 
