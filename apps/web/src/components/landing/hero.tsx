@@ -55,7 +55,7 @@ export function Hero() {
         <MotionItem>
           <h1
             className="font-bold tracking-[-1.28px] leading-[1.1] px-2 text-darks-off-white"
-            style={{ fontSize: "clamp(2rem, 5vw, 5rem)" }}
+            style={{ fontSize: "clamp(1.75rem, 5vw, 5rem)" }}
           >
             Turn long videos into
             <br />
@@ -64,7 +64,7 @@ export function Hero() {
         </MotionItem>
 
         <MotionItem>
-          <p className="mx-auto mt-6 max-w-4xl text-pretty text-lg leading-relaxed text-muted-foreground sm:text-xl">
+          <p className="mx-auto mt-4 max-w-4xl text-pretty px-2 text-[15px] leading-relaxed text-muted-foreground sm:mt-6 sm:px-0 sm:text-xl">
             Paste a link or drop a raw take, and AutoClipr clips, edits, sizes and publishes{" "}
             <br className="hidden sm:block" />
             them to all social platforms in one click.
@@ -198,9 +198,11 @@ function HeroUrlForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="mx-auto mt-10 w-full max-w-2xl px-4 sm:px-0">
-      <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] p-2 pl-5 backdrop-blur focus-within:border-emerald-400/50">
-        <Link2 className="h-5 w-5 shrink-0 text-white/40" aria-hidden />
+    <form onSubmit={onSubmit} className="mx-auto mt-7 w-full max-w-2xl px-4 sm:mt-10 sm:px-0">
+      {/* Mobile: full-width field with the button underneath; sm+: one pill. */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-2 sm:rounded-full sm:border sm:border-white/10 sm:bg-white/[0.04] sm:p-2 sm:pl-5 sm:backdrop-blur sm:focus-within:border-emerald-400/50">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] px-4 backdrop-blur focus-within:border-emerald-400/50 sm:border-0 sm:bg-transparent sm:px-0 sm:backdrop-blur-none">
+        <Link2 className="h-4 w-4 shrink-0 text-white/40 sm:h-5 sm:w-5" aria-hidden />
         <input
           type="text"
           inputMode="url"
@@ -210,7 +212,8 @@ function HeroUrlForm() {
           aria-label="Video link"
           className="min-w-0 flex-1 bg-transparent py-3 text-base text-white placeholder:text-white/40 focus:outline-none"
         />
-        <Button type="submit" className="h-12 shrink-0 rounded-full bg-[#54D045] px-7 text-base font-semibold text-[#070B12] shadow-[0_10px_30px_-12px_rgba(84,208,69,0.7)] hover:scale-[1.02] hover:bg-[#62dc53] hover:opacity-100 active:scale-[0.98]">
+        </div>
+        <Button type="submit" className="h-11 w-full shrink-0 rounded-full sm:h-12 sm:w-auto bg-[#54D045] px-7 text-base font-semibold text-[#070B12] shadow-[0_10px_30px_-12px_rgba(84,208,69,0.7)] hover:scale-[1.02] hover:bg-[#62dc53] hover:opacity-100 active:scale-[0.98]">
           Get free clips
         </Button>
       </div>

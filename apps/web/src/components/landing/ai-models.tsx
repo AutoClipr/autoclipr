@@ -138,9 +138,9 @@ function ReframeDemo() {
     <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-white/10 sm:aspect-[3/2]">
       <AmbientBg name="podcast" />
 
-      <div className="relative flex h-full items-center justify-center gap-4 p-5 sm:gap-8 sm:p-8">
+      <div className="relative flex h-full items-center justify-center gap-2 p-4 sm:gap-8 sm:p-8">
         {/* Source with the tracked subject boxed in green */}
-        <div className="relative w-[38%] shrink-0 overflow-hidden rounded-lg border border-white/10 shadow-xl shadow-black/40">
+        <div className="relative w-[38%] min-w-0 shrink overflow-hidden rounded-lg border border-white/10 shadow-xl shadow-black/40">
           <CroppedLoop name="podcast" className="aspect-video w-full" />
           <motion.div
             className="absolute rounded-md border-2 border-emerald-400 bg-emerald-400/10 shadow-[0_0_12px_rgba(52,211,153,0.6)]"
@@ -155,7 +155,7 @@ function ReframeDemo() {
         </div>
 
         {/* Progress dots */}
-        <div className="flex gap-1.5" aria-hidden>
+        <div className="flex shrink-0 gap-1 sm:gap-1.5" aria-hidden>
           {[0, 1, 2, 3].map((d) => (
             <motion.span
               key={d}
@@ -167,7 +167,7 @@ function ReframeDemo() {
         </div>
 
         {/* Output in the current aspect ratio */}
-        <div className="flex h-full w-[42%] shrink-0 flex-col items-center justify-center gap-2">
+        <div className="flex h-full w-[42%] min-w-0 shrink flex-col items-center justify-center gap-2">
           <AnimatePresence mode="wait">
             <motion.div
               key={aspect.label}
@@ -205,7 +205,7 @@ export function AiModels() {
           </p>
         </Reveal>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 [&>*]:min-w-0">
           <Reveal>
             <ClipFinderDemo />
             <h3 className="mt-5 text-xl font-semibold text-white sm:text-2xl">AI Clip Finder</h3>
