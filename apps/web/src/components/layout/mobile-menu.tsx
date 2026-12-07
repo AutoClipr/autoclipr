@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { AUTH_MODAL_OPENED_EVENT } from "@/components/auth/auth-modal";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ChevronDown, X, Menu } from "lucide-react";
@@ -25,6 +26,14 @@ export function MobileMenu({ isLoggedIn }: { isLoggedIn: boolean }) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
+
+  // The auth popup swallows clicks on /login and /register links, so their
+  // onClick never runs: close the menu when the popup opens instead.
+  useEffect(() => {
+    const onAuthOpen = () => close();
+    window.addEventListener(AUTH_MODAL_OPENED_EVENT, onAuthOpen);
+    return () => window.removeEventListener(AUTH_MODAL_OPENED_EVENT, onAuthOpen);
+  }, []);
 
   const close = () => {
     setOpen(false);

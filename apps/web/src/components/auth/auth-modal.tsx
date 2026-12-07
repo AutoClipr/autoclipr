@@ -12,6 +12,9 @@ type AuthModalMode = "login" | "register";
 type AuthModalState = { mode: AuthModalMode; redirect?: string } | null;
 
 const OPEN_EVENT = "autoclipr:open-auth";
+/** Fired on window when the auth popup opens. */
+export const AUTH_MODAL_OPENED_EVENT = "autoclipr:auth-modal-opened";
+
 let listening = false;
 
 /**
@@ -49,6 +52,8 @@ export function AuthModal() {
         return;
       }
       setState(next);
+      // Let overlays such as the mobile menu close so the popup is on top.
+      window.dispatchEvent(new Event(AUTH_MODAL_OPENED_EVENT));
     };
     const onOpen = (e: Event) => void open((e as CustomEvent).detail);
 
