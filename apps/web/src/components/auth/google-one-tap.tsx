@@ -22,7 +22,11 @@ type GoogleId = {
 type GoogleWindow = Window & { google?: { accounts?: { id?: GoogleId } } };
 
 const SCRIPT_SRC = "https://accounts.google.com/gsi/client";
-const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+const RAW_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
+// Only a real web client ID turns One Tap on. A missing build arg can bake in
+// placeholder text such as "$(NEXT_PUBLIC_GOOGLE_CLIENT_ID)", which Google
+// rejects with "OAuth client was not found".
+const CLIENT_ID = RAW_CLIENT_ID?.endsWith(".apps.googleusercontent.com") ? RAW_CLIENT_ID : undefined;
 
 function loadScript(): Promise<void> {
   return new Promise((resolve, reject) => {
