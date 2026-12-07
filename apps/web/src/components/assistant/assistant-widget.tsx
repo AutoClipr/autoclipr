@@ -74,7 +74,14 @@ function readableTitle(pathname: string): string {
   return seg.charAt(0).toUpperCase() + seg.slice(1);
 }
 
-export function AssistantWidget() {
+/** Opens the assistant from elsewhere (e.g. the mobile sidebar). */
+export const OPEN_ASSISTANT_EVENT = "autoclipr:open-assistant";
+
+/**
+ * `sidebarLauncher`: in the dashboard, below `lg` the launcher lives in the
+ * sidebar drawer instead of floating over the page.
+ */
+export function AssistantWidget({ sidebarLauncher = false }: { sidebarLauncher?: boolean } = {}) {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
 
@@ -97,6 +104,12 @@ export function AssistantWidget() {
   const lastQuestion = useRef<string>("");
 
   // ESC closes, matching every other dismissible surface in the app.
+  useEffect(() => {
+    const openIt = () => setOpen(true);
+    window.addEventListener(OPEN_ASSISTANT_EVENT, openIt);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, openIt);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -264,7 +277,7 @@ export function AssistantWidget() {
           // On mobile the panel is near full-screen, so the launcher would sit
           // on top of the composer's send button. The header's own close
           // button covers dismissal there; on desktop the panel clears it.
-          open ? "hidden scale-95 sm:flex" : "flex"
+          sidebarLauncher ? "hidden lg:flex" : open ? "hidden scale-95 sm:flex" : "flex"
         }`}
       >
         {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}

@@ -23,7 +23,10 @@ import {
   Crown,
   Palette,
   Link2,
+  MessageCircle,
+  ChevronRight,
 } from "lucide-react";
+import { OPEN_ASSISTANT_EVENT } from "@/components/assistant/assistant-widget";
 import { cn } from "@/lib/utils";
 import { LogoIcon } from "@/components/ui/logo-icon";
 import { hasSchedulerAccess } from "@/lib/scheduler";
@@ -276,6 +279,24 @@ export function DashboardSidebar({
 
         {/* Bottom */}
         <div className="shrink-0 space-y-1.5 border-t border-[#253244]/70 p-3">
+          {/* Mobile only: the assistant launcher moves here from the floating button. */}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              window.dispatchEvent(new Event(OPEN_ASSISTANT_EVENT));
+            }}
+            className="group flex w-full items-center gap-3 rounded-xl border border-[#54D045]/30 bg-[#54D045]/[0.08] px-3 py-2.5 text-left transition-colors hover:border-[#54D045]/50 hover:bg-[#54D045]/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#54D045]/60 lg:hidden"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#54D045] text-[#070B12] shadow-md shadow-[#54D045]/25">
+              <MessageCircle className="h-4 w-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-[#F8FAFC]">AutoClipr assistant</span>
+              <span className="block text-[11px] text-[#94A3B8]">Ask anything about your clips</span>
+            </span>
+            <ChevronRight className="h-4 w-4 text-[#8fe383] transition-transform group-hover:translate-x-0.5" />
+          </button>
           {typeof credits === "number" && (
             <Link
               href="/subscription"
