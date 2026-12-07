@@ -19,7 +19,6 @@ import {
   Wand2,
   X,
   Youtube,
-  Zap,
   Crown,
   Palette,
   Link2,
@@ -297,33 +296,6 @@ export function DashboardSidebar({
             </span>
             <ChevronRight className="h-4 w-4 text-[#8fe383] transition-transform group-hover:translate-x-0.5" />
           </button>
-          {typeof credits === "number" && (
-            <Link
-              href="/subscription"
-              className={cn(
-                "group relative block rounded-xl border border-[#253244] bg-[#101824] px-3 py-2.5 transition-colors hover:border-[#35445a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#54D045]/60",
-                collapsed && "lg:flex lg:justify-center lg:p-2",
-              )}
-            >
-              <div className={cn("flex items-center gap-2", collapsed && "lg:hidden")}>
-                <Zap className="h-3.5 w-3.5 fill-[#54D045] text-[#54D045]" />
-                <span className="text-[11px] font-medium text-[#94A3B8]">Credits balance</span>
-              </div>
-              <div className={cn("mt-1 flex items-end justify-between gap-2", collapsed && "lg:hidden")}>
-                <span className="text-lg font-semibold tabular-nums text-[#F8FAFC]">
-                  {credits.toLocaleString()} <span className="text-xs font-medium text-[#94A3B8]">credits</span>
-                </span>
-                <span className="mb-1 text-[11px] font-medium text-[#8fe383] group-hover:underline">Manage</span>
-              </div>
-              {collapsed && (
-                <span className="hidden flex-col items-center lg:flex">
-                  <Zap className="h-4 w-4 fill-[#54D045] text-[#54D045]" />
-                  <span className="mt-0.5 text-[10px] font-semibold tabular-nums text-[#F8FAFC]">{compact(credits)}</span>
-                </span>
-              )}
-              {collapsed && <Tooltip label={`${credits.toLocaleString()} credits — Manage`} />}
-            </Link>
-          )}
 
 
           <div className={cn("flex items-center justify-between gap-2 px-1 pt-1", collapsed && "lg:flex-col")}>
@@ -347,10 +319,6 @@ export function DashboardSidebar({
       </aside>
     </>
   );
-}
-
-function compact(n: number) {
-  return n >= 10_000 ? `${Math.round(n / 1000)}k` : n.toLocaleString();
 }
 
 /** Label shown beside an icon when the sidebar is collapsed (desktop only). */

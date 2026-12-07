@@ -81,7 +81,8 @@ export async function Navbar({
               Sign up free
             </Link>
           )}
-          <MobileMenu isLoggedIn={!!user} />
+          {/* App pages (dashboard) have their own sidebar menu. */}
+          {credits === undefined && <MobileMenu isLoggedIn={!!user} />}
 
           {/* Desktop: signed in → Dashboard + avatar; signed out → Sign in + Sign up */}
           {user ? (
