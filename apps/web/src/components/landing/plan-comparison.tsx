@@ -34,6 +34,8 @@ const ROWS: Row[] = [
   { feature: "Publish to YouTube Shorts & Instagram Reels", cell: (p) => LIVE_PUBLISH_PLATFORMS.every((x) => p.platforms.includes(x)) },
   { feature: "TikTok, Facebook, LinkedIn, X & Threads", cell: (p) => p.platforms.length > LIVE_PUBLISH_PLATFORMS.length },
   { feature: "Content scheduling for all social media platforms", cell: (p) => p.scheduling },
+  { feature: "Instagram Auto-Reply (comment-to-DM)", hint: "Automated DMs per month", cell: (p) => `${planExtras(p.id).autoReplyDms.toLocaleString("en-IN")} DMs` },
+  { feature: "Auto-reply on all posts or your next post", hint: "Starter: one selected post per automation", cell: (p) => p.price_cents > 0 },
   { feature: "Analytics & performance tracking", cell: (p) => p.analytics },
   { feature: "Watermark-free exports", cell: (p) => !p.watermark },
   { feature: "Support", cell: (p) => (p.price_cents === 0 ? false : p.id === "creator" ? "Email & chat" : "Email + 24/7 live chat") },

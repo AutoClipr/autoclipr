@@ -91,14 +91,14 @@ export function planLabel(tier?: string | null): string {
 /**
  * Newer feature access per plan, for the pricing cards and comparison table.
  * Mirrors apps/api/src/common/plans.ts (maxBrandKits, aspectRatios,
- * hookAccess, enhancementAccess) — the API enforces these; this only
+ * hookAccess, enhancementAccess) and the auto-reply MONTHLY_DM_LIMITS — the API enforces these; this only
  * describes them.
  */
-export type PlanExtras = { brandKits: number; allRatios: boolean; hooks: "none" | "basic" | "all"; enhancements: "basic" | "all" };
+export type PlanExtras = { brandKits: number; allRatios: boolean; hooks: "none" | "basic" | "all"; enhancements: "basic" | "all"; autoReplyDms: number };
 const PLAN_EXTRAS: Record<PlanId, PlanExtras> = {
-  starter: { brandKits: 0, allRatios: false, hooks: "none", enhancements: "basic" },
-  creator: { brandKits: 3, allRatios: true, hooks: "basic", enhancements: "all" },
-  pro: { brandKits: 10, allRatios: true, hooks: "all", enhancements: "all" },
-  business: { brandKits: 25, allRatios: true, hooks: "all", enhancements: "all" },
+  starter: { brandKits: 0, allRatios: false, hooks: "none", enhancements: "basic", autoReplyDms: 1000 },
+  creator: { brandKits: 3, allRatios: true, hooks: "basic", enhancements: "all", autoReplyDms: 5000 },
+  pro: { brandKits: 10, allRatios: true, hooks: "all", enhancements: "all", autoReplyDms: 20000 },
+  business: { brandKits: 25, allRatios: true, hooks: "all", enhancements: "all", autoReplyDms: 100000 },
 };
 export const planExtras = (id: string): PlanExtras => PLAN_EXTRAS[id as PlanId] ?? PLAN_EXTRAS.starter;
