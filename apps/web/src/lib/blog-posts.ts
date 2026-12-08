@@ -16,6 +16,10 @@ export type BlogPost = {
   /** Shown on the page and emitted as FAQPage structured data. */
   faqs?: { q: string; a: string }[];
   relatedTools?: { label: string; href: string }[];
+  /** Featured / social image under /public (1200 × 630). Defaults to the site OG image. */
+  image?: { src: string; alt: string };
+  /** Byline. Defaults to the site name. */
+  author?: string;
 };
 
 /** Paragraph text without link markup (for word counts and schema). */
@@ -39,6 +43,137 @@ export function formatPostDate(iso: string): string {
 }
 
 export const BLOG_POSTS: BlogPost[] = [
+  {
+    slug: "instagram-comment-to-dm-automation",
+    title: "Instagram Comment-to-DM Automation: The Complete Guide (2026)",
+    seoTitle: "Instagram Comment-to-DM Automation Guide 2026",
+    category: "Instagram Marketing",
+    author: "AutoClipr Team",
+    image: {
+      src: "/blog/instagram-comment-to-dm-automation.jpg",
+      alt: "Chat bubbles flowing into a phone showing automated Instagram DMs",
+    },
+    description:
+      "Learn how Instagram comment-to-DM automation works, how to set up automated replies, use keyword triggers, send personalized DMs, and turn Instagram comments into meaningful conversations and conversions.",
+    keywords: [
+      "Instagram Comment-to-DM Automation",
+      "Instagram DM automation",
+      "auto DM Instagram comments",
+      "Instagram keyword auto reply",
+      "Instagram private replies",
+      "comment GUIDE to get link",
+      "Instagram auto reply to comments",
+      "Instagram lead generation automation",
+    ],
+    publishedAt: "2026-12-09",
+    readMinutes: 10,
+    sections: [
+      {
+        paragraphs: [
+          "Instagram is more than a platform for sharing photos, Reels and stories. For creators, influencers and businesses, it has become an important channel for building relationships, generating leads and driving sales.",
+          "But what happens when one of your Reels goes viral and hundreds of people start commenting? Some ask for a product link. Others want a free guide, a discount code, course details or more information. Replying to every comment by hand quickly becomes a full-time job.",
+          "This is where Instagram comment-to-DM automation comes in. It sends a direct message automatically when someone comments on your post or Reel, optionally only when the comment contains a keyword. Instead of replying to every person, you deliver links, resources and product information straight to their inbox.",
+          "In this guide we explain how comment-to-DM automation works, how to set it up, how to choose trigger keywords, and how creators and businesses use automated Instagram messages to improve engagement and lead generation.",
+        ],
+      },
+      {
+        heading: "What is Instagram comment-to-DM automation?",
+        paragraphs: [
+          "Comment-to-DM automation sends a private direct message to someone when they comment on a specific Instagram post or Reel.",
+          "Imagine you publish a Reel promoting a free eBook with the caption: \"Want to learn backend development? Comment GUIDE below, and I'll send you the free eBook!\" A viewer comments \"GUIDE\". Your automation detects the keyword and sends them a private message with the link, without you monitoring comments or sending a single message yourself.",
+          "It's especially useful for creators and influencers, digital marketers, online educators and coaches, SaaS businesses, e-commerce brands, affiliate marketers, and any business generating leads on Instagram. Instead of pointing everyone to the link in your bio, you deliver exactly the resource they asked for.",
+        ],
+      },
+      {
+        heading: "How it works, step by step",
+        paragraphs: [
+          "Step 1: Publish a post or Reel that invites comments. Make the call to action clear, for example: \"Want my complete AWS roadmap? Comment AWS below, and I'll send it to your DMs!\"",
+          "Step 2: Configure trigger keywords such as AWS, GUIDE, COURSE, LINK, PRICE, DOWNLOAD or FREE. You can respond to any comment or only to comments containing specific keywords, depending on your platform.",
+          "Step 3: New comments are detected automatically. Through Meta's official Instagram API, the automation system is notified of each comment and checks which post it's on, what it says, whether an active automation covers that post, whether the comment matches the trigger, and whether it has already been handled.",
+          "Step 4: A private reply is sent to the commenter. For example: \"Hey! 👋 Thanks for showing interest! ❤️ Here's the resource you requested. Tap the link below to access your free guide!\" Customise it for each campaign, product or piece of content.",
+          "Step 5: Optionally, a public reply is posted under the comment, such as \"Just sent you a DM! ❤️\", \"Check your inbox! 📩\" or \"Your resource is waiting in your DMs!\". It tells the commenter their request was received. The private message and the public reply are separate actions, so configure and monitor them independently.",
+          "Step 6: Track engagement and link clicks. Useful metrics include total comments, comments matching your keywords, successful private replies, failed attempts, link clicks and click-through rate. They show which content and keywords generate the most interest.",
+        ],
+      },
+      {
+        heading: "Benefits of Instagram DM automation",
+        paragraphs: [
+          "Save time on manual replies. Answering hundreds of comments one by one isn't practical, especially if you publish often or manage several accounts. Automation handles the repetitive requests so you can spend more time creating and talking with your audience.",
+          "Generate more leads. Comment-to-DM creates a direct path from engagement to your funnel. A business can ask viewers to comment \"DEMO\" to receive a product demo link; coaches can share course details; creators can hand out free resources.",
+          "Deliver links directly. People don't have to visit your profile and hunt for a link. Free eBooks, courses, product pages, discount offers, YouTube videos, webinar sign-ups and landing pages land straight in their inbox.",
+          "Improve your response workflow. Users get the first reply right away, even when you're busy filming or editing.",
+          "Scale your Instagram marketing. As your audience grows, so do comments and questions. Automation gives you a structured way to handle eligible interactions. Use it to support genuine conversations, not to replace them.",
+        ],
+      },
+      {
+        heading: "Comment-to-DM examples by industry",
+        paragraphs: [
+          "Content creators. Caption: \"Want my complete system design interview prep guide? Comment SYSTEM below!\" Trigger: SYSTEM. DM: \"Hey! 👋 Thanks for your interest. Here's the System Design Interview Guide you requested. Start learning today! 🚀\"",
+          "Online coaches. Caption: \"Want to learn AWS from scratch? Comment AWS and I'll share my complete roadmap!\" Trigger: AWS. DM: \"Thanks for your interest in learning AWS. I've prepared a complete roadmap to help you get started. Check it out here.\"",
+          "E-commerce brands. Caption: \"Looking for the latest collection? Comment COLLECTION and we'll send you the catalog!\" Trigger: COLLECTION. DM: \"Thanks for checking out our collection. Explore our latest products here.\"",
+          "SaaS businesses. Caption: \"Want to try our AI video editing platform? Comment FREE for the sign-up link!\" Trigger: FREE. DM: \"Thanks for your interest! You can explore our AI-powered video clipping platform and start creating short videos here.\"",
+        ],
+      },
+      {
+        heading: "How to set up comment-to-DM automation",
+        paragraphs: [
+          "1. Switch to an Instagram professional account. Meta's official API works with Business and Creator accounts; a personal account isn't enough.",
+          "2. Connect your account. Pick a tool built on Meta's official Instagram API and authorise it through Meta's login and consent screen. Never give an automation provider your Instagram password.",
+          "3. Select a post or Reel. Choose the content the automation should watch. Some tools also let you cover all posts or your next post.",
+          "4. Configure the trigger: any comment, or only comments with specific keywords that match your offer.",
+          "5. Write the DM. Keep it short, say what the person gets, and include the link.",
+          "6. Add public replies (optional) to acknowledge comments and nudge people to check their messages.",
+          "7. Review, test and activate. Your automation then handles eligible comments according to your rules and Meta's messaging policies.",
+          "In AutoClipr, all of this lives under [Instagram Auto-Reply](/instagram-auto-reply): connect your account, pick a post, choose a trigger, write your DM and destination link, and activate. Every DM link is tracked, so the dashboard shows real sends, views and clicks.",
+        ],
+      },
+      {
+        heading: "Instagram automation rules you should know",
+        paragraphs: [
+          "Use an eligible professional account. The official API workflow is built for Business and Creator accounts.",
+          "One private reply per comment. Meta's private replies allow a single private message per comment, sent within seven days of the comment on a post or Reel.",
+          "Follow-up messages are restricted. A private reply doesn't open unlimited messaging. The person usually needs to reply before the standard 24-hour messaging window opens for further messages.",
+          "Configure webhooks and permissions. Your app needs the right Instagram permissions and webhook subscriptions to receive comment notifications.",
+          "Avoid spammy automation. Only send relevant messages that match what the person asked for, and stay within Meta's policies.",
+          "Respect API rate limits. A good system handles rate limits, temporary failures and duplicate webhook events, and never sends the same person two DMs for one comment.",
+          "Always check the latest Meta Instagram Platform documentation before deploying an integration.",
+        ],
+      },
+      {
+        heading: "Best practices",
+        paragraphs: [
+          "Use simple trigger keywords. Short, memorable words like GUIDE, FREE, LINK or PRICE are hard to misspell.",
+          "Make your call to action clear. Tell viewers exactly what to comment and what they'll get: \"Comment GUIDE to receive your free PDF.\"",
+          "Keep your DM short. Thank the person, confirm their request, deliver the resource and give one clear next step.",
+          "Test before activating. Comment from a second eligible account and check that the DM and public reply arrive as expected.",
+          "Monitor your analytics. Review matched comments, successful and failed messages, and link clicks, then use what you learn in your next campaign.",
+        ],
+      },
+      {
+        heading: "Turn Instagram comments into conversations",
+        paragraphs: [
+          "Comment-to-DM automation makes it easier to respond to eligible comments, deliver requested resources and handle repetitive interactions. Whether you're sharing free guides, promoting products or generating leads, automated private replies simplify the work. The key is to build automations that give people immediate value instead of unnecessary promotion.",
+          "Ready to simplify your content workflow? AutoClipr turns long-form videos into short clips for Instagram Reels, YouTube Shorts and TikTok, and [Instagram Auto-Reply](/instagram-auto-reply) turns the comments on those Reels into conversations. [Start creating clips](/create).",
+        ],
+      },
+    ],
+    faqs: [
+      { q: "What is Instagram comment-to-DM automation?", a: "It automatically sends a private message to someone when they comment on a selected Instagram post or Reel. It can use keywords to pick out relevant comments and deliver the requested link or information." },
+      { q: "Can Instagram automatically send DMs when someone comments?", a: "Yes. Eligible Instagram professional accounts can use Meta's official private replies, through supported integrations, to send one private reply to a person who comments on their content, subject to Meta's restrictions." },
+      { q: "Is Instagram comment-to-DM automation free?", a: "It depends on the platform. Some offer free plans with limits, others charge based on usage and features." },
+      { q: "Do I need an Instagram Business account?", a: "You need a professional account. Both Business and Creator accounts work with the official API." },
+      { q: "Can I send an automatic DM when someone comments a specific keyword?", a: "Yes. Set keyword triggers such as GUIDE, FREE, LINK or PRICE. When a matching comment arrives, the automation sends the configured private reply, subject to Meta's API rules." },
+      { q: "Can I automatically reply to comments publicly?", a: "Yes. Supported integrations can post a public reply to eligible comments, separately from the private reply." },
+      { q: "Can I send multiple automated DMs for the same comment?", a: "No. Meta allows one private reply per comment. Further messages follow the normal messaging rules." },
+      { q: "Does Instagram DM automation work with Reels?", a: "Yes. Private replies work for comments on eligible Reels as well as other supported posts." },
+      { q: "Is Instagram DM automation safe?", a: "It is when it uses Meta's official APIs and follows Instagram's policies. Avoid unofficial tools that ask for your password or use unauthorised automation." },
+      { q: "How can businesses use Instagram DM automation to generate leads?", a: "Invite people to comment to receive a catalog, free resource, pricing, discount or registration link, then measure matched comments and link clicks to see how each campaign performs." },
+    ],
+    relatedTools: [
+      { label: "Instagram Auto-Reply", href: "/instagram-auto-reply" },
+      { label: "Plans & pricing", href: "/pricing" },
+    ],
+  },
   {
     slug: "ai-hooks-enhancements-aspect-ratios",
     title: "New in AutoClipr: AI Hooks, Pro Enhancements and Every Aspect Ratio",

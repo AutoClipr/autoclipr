@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,18 @@ export function BlogArticle({ post }: { post: BlogPost }) {
           {post.title}
         </h1>
         <p className="mt-4 text-lg text-muted-foreground">{post.description}</p>
+        {post.author ? <p className="mt-3 text-sm text-muted-foreground">By {post.author}</p> : null}
+        {post.image ? (
+          <Image
+            src={post.image.src}
+            alt={post.image.alt}
+            width={1200}
+            height={630}
+            priority
+            sizes="(min-width: 768px) 768px, 100vw"
+            className="mt-8 h-auto w-full rounded-2xl border border-white/10"
+          />
+        ) : null}
       </header>
 
       <div className="prose prose-invert mt-12 max-w-none prose-headings:font-semibold prose-p:text-muted-foreground prose-p:leading-relaxed">
