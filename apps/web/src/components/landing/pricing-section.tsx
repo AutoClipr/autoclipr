@@ -102,6 +102,11 @@ function featuresFor(p: PlanNumbers): Feature[] {
       : { label: "AI emojis & caption translation" },
   );
   if (p.scheduling) f.push({ label: "Content scheduling for all social media platforms", strong: true });
+  f.push(
+    paid
+      ? { label: `Instagram Auto-Reply: ${x.autoReplyDms.toLocaleString("en-IN")} comment-to-DMs / month, on any post`, strong: true }
+      : { label: `Instagram Auto-Reply: ${x.autoReplyDms.toLocaleString("en-IN")} comment-to-DMs / month` },
+  );
   if (p.analytics) f.push({ label: "Analytics & performance tracking", strong: true });
   if (paid) f.push({ label: p.id === "creator" ? "Email & chat support" : "Email + 24/7 live chat support", strong: p.id !== "creator" });
   f.push(p.watermark ? { label: "AutoClipr watermark on exports", muted: true } : { label: "No watermark", strong: true });
