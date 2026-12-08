@@ -37,6 +37,7 @@ import {
   type PostPublishedVars,
   type PostFailedVars,
 } from './templates/scheduled-post';
+import { autoReplyPausedTemplate, type AutoReplyPausedVars } from './templates/auto-reply-paused';
 
 @Injectable()
 export class EmailService {
@@ -349,6 +350,16 @@ export class EmailService {
 
   async sendPostFailed(to: string, vars: Omit<PostFailedVars, 'appUrl' | 'supportEmail'>): Promise<void> {
     const { subject, html, text } = postFailedTemplate({
+      ...vars,
+      userName: this.firstName(vars.userName),
+      appUrl: this.config.appUrl,
+      supportEmail: this.config.supportEmail,
+    });
+    await this.sendSafe({ to, subject, html, text, from: this.fromField() });
+  }
+
+  async sendAutoReplyPaused(to: string, vars: Omit<AutoReplyPausedVars, 'appUrl' | 'supportEmail'>): Promise<void> {
+    const { subject, html, text } = autoReplyPausedTemplate({
       ...vars,
       userName: this.firstName(vars.userName),
       appUrl: this.config.appUrl,

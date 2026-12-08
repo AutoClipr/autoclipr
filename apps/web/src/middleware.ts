@@ -15,6 +15,7 @@ const protectedPaths = [
   "/activity",
   "/transactions",
   "/scheduler",
+  "/instagram-auto-reply",
   "/dashboard/affiliate",
   "/settings",
   "/setup",
@@ -128,6 +129,7 @@ export async function middleware(request: NextRequest) {
     "/activity",
     "/transactions",
     "/scheduler",
+    "/instagram-auto-reply",
     "/dashboard/affiliate",
     "/settings",
   ].some((p) => request.nextUrl.pathname.startsWith(p));

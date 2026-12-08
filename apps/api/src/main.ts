@@ -14,6 +14,8 @@ setDefaultResultOrder('ipv6first');
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     logger: ['error', 'warn', 'log'],
+    // Keeps req.rawBody so Meta webhook signatures can be verified.
+    rawBody: true,
   });
   const monitoring = app.get(MonitoringService);
   app.useGlobalFilters(new HttpExceptionFilter(monitoring));

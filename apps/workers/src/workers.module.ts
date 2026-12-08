@@ -6,7 +6,10 @@ import { bullMqConnectionOptions } from './config/redis-connection';
 import { RedisHealthService } from './redis/redis-health.service';
 import { DatabaseService } from './database/database.service';
 import { ClipProcessor } from './processors/clip.processor';
-import { CLIP_QUEUE } from './jobs.constants';
+import { AUTO_REPLY_QUEUE, CLIP_QUEUE } from './jobs.constants';
+import { AutoReplyProcessor } from './processors/auto-reply.processor';
+import { AutoReplyService } from './auto-reply/auto-reply.service';
+import { InstagramMessagingClient } from './auto-reply/instagram-messaging.client';
 import { CaptionService } from './pipeline/caption.service';
 import { FfmpegService } from './pipeline/ffmpeg.service';
 import { HookAnalysisService } from './pipeline/hook-analysis.service';
@@ -39,6 +42,7 @@ import { EmailModule } from '@autoclipr/emails';
       }),
     }),
     BullModule.registerQueue({ name: CLIP_QUEUE }),
+    BullModule.registerQueue({ name: AUTO_REPLY_QUEUE }),
     MonitoringModule,
     EmailModule,
   ],
@@ -62,6 +66,9 @@ import { EmailModule } from '@autoclipr/emails';
     InstagramPublisherService,
     FacebookPublisherService,
     AiUsageService,
+    InstagramMessagingClient,
+    AutoReplyService,
+    AutoReplyProcessor,
   ],
 })
 export class WorkersModule {}
