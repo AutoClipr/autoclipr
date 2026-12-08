@@ -156,10 +156,10 @@ export function BlogPostJsonLd({ post, url }: { post: BlogPost; url: string }) {
     "@type": "BlogPosting",
     headline: post.title,
     description: post.description,
-    image: `${SITE_URL}${OG_IMAGE_PATH}`,
+    image: `${SITE_URL}${post.image?.src ?? OG_IMAGE_PATH}`,
     datePublished: post.publishedAt,
     dateModified: post.updatedAt ?? post.publishedAt,
-    author: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
+    author: { "@type": "Organization", name: post.author ?? SITE_NAME, url: SITE_URL },
     publisher: {
       "@type": "Organization",
       name: SITE_NAME,

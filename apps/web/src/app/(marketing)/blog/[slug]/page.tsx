@@ -30,11 +30,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       type: "article",
       publishedTime: post.publishedAt,
       ...(post.updatedAt ? { modifiedTime: post.updatedAt } : {}),
-      authors: [SITE_NAME],
+      authors: [post.author ?? SITE_NAME],
+      ...(post.image ? { images: [{ url: post.image.src, width: 1200, height: 630, alt: post.image.alt }] } : {}),
       tags: post.keywords,
       ...(post.category ? { section: post.category } : {}),
     },
-    twitter: { card: "summary_large_image", title: `${post.seoTitle ?? post.title} | ${SITE_NAME}`, description: post.description },
+    twitter: {
+      card: "summary_large_image",
+      title: `${post.seoTitle ?? post.title} | ${SITE_NAME}`,
+      description: post.description,
+      ...(post.image ? { images: [post.image.src] } : {}),
+    },
   };
 }
 
