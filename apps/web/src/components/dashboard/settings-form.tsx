@@ -188,9 +188,9 @@ export function SettingsForm({
   return (
     <div className="space-y-6">
       {/* Avatar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="relative w-fit">
-          <Avatar className="h-20 w-20 ring-1 ring-[#253244] ring-offset-4 ring-offset-[#101824]">
+      <div className="flex items-center gap-4 rounded-xl border border-[#253244] bg-[#0B1220] p-3 sm:p-4">
+        <div className="relative w-fit shrink-0">
+          <Avatar className="h-20 w-20 ring-1 ring-[#253244] ring-offset-2 ring-offset-[#0B1220]">
             {avatarImageUrl && <AvatarImage src={avatarImageUrl} alt="" referrerPolicy="no-referrer" />}
             <AvatarFallback className={cn("text-2xl", isEmojiAvatar(avatarFallback) ? "text-3xl" : "font-bold")}>
               {avatarFallback}
@@ -203,10 +203,10 @@ export function SettingsForm({
           )}
         </div>
 
-        <div className="space-y-2.5">
+        <div className="min-w-0 space-y-2.5">
           <div>
             <p className="text-sm font-medium text-[#F8FAFC]">Profile photo</p>
-            <p className="text-xs text-[#94A3B8]">JPG, PNG or WebP, up to 2 MB. Your initial shows if no photo is set.</p>
+            <p className="text-xs text-[#94A3B8]">JPG, PNG or WebP, up to 2 MB.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <input

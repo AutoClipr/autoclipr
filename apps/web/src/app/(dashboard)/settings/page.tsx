@@ -60,10 +60,10 @@ export default async function SettingsPage() {
         <p className="mt-1 text-sm text-[#94A3B8]">Manage your account, preferences, and notifications.</p>
       </header>
 
-      <div className="grid gap-8 lg:grid-cols-[200px_1fr]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[200px_minmax(0,1fr)] [&>*]:min-w-0">
         {/* In-page navigation */}
         <nav aria-label="Settings sections" className="lg:sticky lg:top-6 lg:self-start">
-          <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:flex-col lg:overflow-visible">
+          <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:flex-col lg:overflow-visible">
             {SECTIONS.map((s) => {
               const Icon = s.icon;
               return (
@@ -91,7 +91,7 @@ export default async function SettingsPage() {
             </div>
           )}
 
-          <Section id="profile" title="Profile" description="How you appear in AutoClipr.">
+          <Section id="profile" title="Profile">
             <SettingsForm
               email={authEmail}
               fullName={profile?.full_name ?? resolveUserFullName(authUser.user_metadata) ?? ""}
