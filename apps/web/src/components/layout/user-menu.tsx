@@ -74,16 +74,16 @@ function MenuLink({
 
 function GroupLabel({ children }: { children: React.ReactNode }) {
   return (
-    <DropdownMenuLabel className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#64748B]">
+    <DropdownMenuLabel className="px-2 pb-0.5 pt-1.5 text-[9px] font-semibold sm:px-2.5 sm:pb-1 sm:pt-2 sm:text-[10px] uppercase tracking-[0.14em] text-[#64748B]">
       {children}
     </DropdownMenuLabel>
   );
 }
 
 const itemClass =
-  "group flex h-9 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-sm font-medium text-[#cbd5e1] outline-none transition-colors focus:bg-[#19251F] focus:text-[#F8FAFC] data-[highlighted]:bg-[#19251F] data-[highlighted]:text-[#F8FAFC]";
+  "group flex h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium text-[#cbd5e1] sm:h-9 sm:gap-3 sm:px-2.5 sm:text-sm outline-none transition-colors focus:bg-[#19251F] focus:text-[#F8FAFC] data-[highlighted]:bg-[#19251F] data-[highlighted]:text-[#F8FAFC]";
 const iconClass =
-  "h-4 w-4 shrink-0 text-[#64748B] transition-colors group-data-[highlighted]:text-[#54D045] group-focus:text-[#54D045]";
+  "h-3.5 w-3.5 shrink-0 text-[#64748B] sm:h-4 sm:w-4 transition-colors group-data-[highlighted]:text-[#54D045] group-focus:text-[#54D045]";
 
 export function UserMenu({ email, phone, fullName, avatarUrl, plan, credits }: UserMenuProps) {
   const router = useRouter();
@@ -143,13 +143,12 @@ export function UserMenu({ email, phone, fullName, avatarUrl, plan, credits }: U
         align="end"
         sideOffset={14}
         collisionPadding={12}
-        className="z-[130] max-h-[80vh] w-[min(300px,calc(100vw-24px))] overflow-y-auto rounded-2xl border border-[#253244] bg-[#101824] p-1.5 text-[#F8FAFC] shadow-[0_24px_60px_-16px_rgba(0,0,0,0.9),0_0_0_1px_rgba(84,208,69,0.04)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-2"
+        className="z-[130] max-h-[75vh] w-[min(15rem,calc(100vw-24px))] sm:w-[min(300px,calc(100vw-24px))] overflow-y-auto rounded-2xl border border-[#253244] bg-[#101824] p-1.5 text-[#F8FAFC] shadow-[0_24px_60px_-16px_rgba(0,0,0,0.9),0_0_0_1px_rgba(84,208,69,0.04)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-2"
       >
         {/* Identity */}
-        <div className="relative overflow-hidden rounded-xl border border-[#54D045]/15 bg-[#14271F] p-3">
+        <div className="relative overflow-hidden rounded-xl border border-[#54D045]/15 bg-[#14271F] p-2 sm:p-3">
           <div className="pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full bg-[#54D045]/20 blur-2xl" aria-hidden />
-          <div className="relative flex items-center gap-3">
-            <span className="rounded-full ring-1 ring-[#54D045]/30">{avatar("h-10 w-10", "text-sm")}</span>
+          <div className="relative flex items-center gap-2 sm:gap-3">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-[#F8FAFC]">{name}</p>
             </div>
@@ -166,21 +165,19 @@ export function UserMenu({ email, phone, fullName, avatarUrl, plan, credits }: U
 
         {/* Credits */}
         {typeof credits === "number" && (
-          <div className="mt-1.5 flex items-center justify-between gap-3 rounded-xl border border-[#253244] px-3 py-2.5">
+          <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-[#253244] px-2 py-1.5 sm:gap-3 sm:px-3 sm:py-2.5">
             <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#54D045]/10">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#54D045]/10 sm:h-7 sm:w-7">
                 <Zap className="h-3.5 w-3.5 fill-[#54D045] text-[#54D045]" />
               </span>
-              <div className="leading-tight">
-                <p className="text-sm font-semibold tabular-nums text-[#F8FAFC]">{credits.toLocaleString()}</p>
-                <p className="text-[11px] text-[#94A3B8]">credits available</p>
-              </div>
+              <p className="text-sm font-semibold tabular-nums text-[#F8FAFC]">{credits.toLocaleString()}</p>
             </div>
             <DropdownMenuItem
               onSelect={() => setPricingOpen(true)}
-              className="cursor-pointer rounded-full bg-[#54D045] px-3 py-1.5 text-xs font-semibold text-[#070B12] hover:bg-[#62dc53] focus:bg-[#62dc53] data-[highlighted]:bg-[#62dc53] data-[highlighted]:text-[#070B12] sm:hidden"
+              className="flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-[#54D045] px-2.5 py-0 text-xs font-semibold leading-none text-[#070B12] hover:bg-[#62dc53] focus:bg-[#62dc53] data-[highlighted]:bg-[#62dc53] data-[highlighted]:text-[#070B12] sm:hidden"
             >
-              <Plus className="h-3.5 w-3.5" /> Add credits
+              <Plus className="h-3 w-3" strokeWidth={3} />
+              Add credits
             </DropdownMenuItem>
             <DropdownMenuItem asChild className="hidden cursor-pointer rounded-md p-0 focus:bg-transparent data-[highlighted]:bg-transparent sm:flex">
               <Link
@@ -234,9 +231,9 @@ export function UserMenu({ email, phone, fullName, avatarUrl, plan, credits }: U
           </MenuLink>
         </DropdownMenuGroup>
 
-        <DropdownMenuSeparator className="my-1.5 bg-[#253244]" />
+        <DropdownMenuSeparator className="my-1 bg-[#253244] sm:my-1.5" />
         <DropdownMenuItem
-          className="group flex h-9 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-sm font-medium text-[#F87171] outline-none transition-colors focus:bg-[#F87171]/10 data-[highlighted]:bg-[#F87171]/10"
+          className="group flex h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium text-[#F87171] sm:h-9 sm:gap-3 sm:px-2.5 sm:text-sm outline-none transition-colors focus:bg-[#F87171]/10 data-[highlighted]:bg-[#F87171]/10"
           onSelect={(e) => {
             e.preventDefault();
             void signOut();

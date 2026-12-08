@@ -235,7 +235,7 @@ function ClipCardInner({
       )}
     >
       {/* Preview */}
-      <div className={cn("relative aspect-[9/16] shrink-0 overflow-hidden bg-[#0B1220]", list ? "w-24 sm:w-32" : "w-full")}>
+      <div className={cn("relative aspect-[9/16] shrink-0 overflow-hidden bg-[#0B1220]", list ? "w-24 sm:w-32" : "w-full max-[479px]:aspect-[4/5]")}>
         {hasThumb ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -338,13 +338,14 @@ function ClipCardInner({
 
         {/* Bottom: duration · resolution, score */}
         <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex items-center justify-between gap-2">
-          <span className="rounded-md bg-black/65 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white backdrop-blur-sm">
+          {/* List thumbnails are too narrow for both badges; the duration is in the text beside it. */}
+          <span className={cn("rounded-md bg-black/65 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white backdrop-blur-sm", list && "max-sm:hidden")}>
             {formatSeconds(durationSec)}
             {resolution && !list ? <span className="text-white/60"> · {resolution}</span> : null}
           </span>
           {viralScore != null && (
             <span
-              className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm", scoreTone(viralScore))}
+              className={cn("inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm", list && "max-sm:mx-auto", scoreTone(viralScore))}
               title={`Viral score ${viralScore}/100 · ${scoreLabel(viralScore)}`}
             >
               <Flame className="h-3 w-3" />
@@ -494,7 +495,7 @@ export const ClipCard = memo(ClipCardInner);
 export function ClipCardSkeleton() {
   return (
     <div className="overflow-hidden rounded-xl border border-[#253247] bg-[#101A29]" aria-hidden>
-      <div className="aspect-[9/16] animate-pulse bg-[#151F2F]" />
+      <div className="aspect-[9/16] animate-pulse max-[479px]:aspect-[4/5] bg-[#151F2F]" />
       <div className="space-y-2 p-3">
         <div className="h-3.5 w-4/5 animate-pulse rounded bg-[#151F2F]" />
         <div className="h-3 w-1/2 animate-pulse rounded bg-[#151F2F]" />

@@ -315,15 +315,6 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
             <MonitoringPill overview={overview.data} />
             <button
               type="button"
-              onClick={refreshAll}
-              disabled={refreshingAll || channels.length === 0}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#253244] bg-[#0A111B] px-3 text-sm text-[#cbd5e1] transition-colors hover:border-[#54D045]/40 hover:text-white disabled:opacity-50"
-            >
-              <RefreshCw className={cn("h-4 w-4", refreshingAll && "animate-spin")} />
-              {refreshingAll ? "Refreshing…" : "Refresh channels"}
-            </button>
-            <button
-              type="button"
               onClick={() => {
                 const el = document.getElementById("channel-url");
                 el?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -332,6 +323,15 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
               className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#54D045] px-4 text-sm font-semibold text-[#070B12] hover:bg-[#62dc53]"
             >
               <Plus className="h-4 w-4" /> Connect YouTube channel
+            </button>
+            <button
+              type="button"
+              onClick={refreshAll}
+              disabled={refreshingAll || channels.length === 0}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#253244] bg-[#0A111B] px-3 text-sm text-[#cbd5e1] transition-colors hover:border-[#54D045]/40 hover:text-white disabled:opacity-50"
+            >
+              <RefreshCw className={cn("h-4 w-4", refreshingAll && "animate-spin")} />
+              {refreshingAll ? "Refreshing…" : "Refresh"}
             </button>
           </div>
         ) : !loadingList && !listError && (
@@ -354,7 +354,7 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
           <div className="absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#FF0000]/[0.08] blur-3xl" />
         </div>
         <div className="relative mb-4 flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#253244] bg-[#0A111B]">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#253244] bg-[#0A111B]">
             <Youtube className="h-5 w-5 text-[#FF0000]" />
           </span>
           <div>
@@ -489,14 +489,14 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
         </div>
 
         {phase === "idle" && !query && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-[#64748B]">Try:</span>
+          <div className="-mx-1 mt-3 flex items-center gap-1 overflow-x-auto px-1 [scrollbar-width:none] sm:gap-1.5">
+            <span className="shrink-0 text-[11px] text-[#64748B]">Try:</span>
             {SUGGESTIONS.map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => setQuery(s)}
-                className="rounded-md border border-[#253244] bg-[#0A111B] px-2.5 py-1 text-[11px] text-[#cbd5e1] transition-colors hover:border-[#54D045]/40 hover:text-white"
+                className="shrink-0 whitespace-nowrap rounded-md border border-[#253244] bg-[#0A111B] px-1.5 py-1 text-[10px] text-[#cbd5e1] sm:px-2.5 sm:text-[11px] transition-colors hover:border-[#54D045]/40 hover:text-white"
               >
                 {s}
               </button>
@@ -558,11 +558,13 @@ export function AddChannelSetup({ embedded = false }: { embedded?: boolean }) {
 
         <p className="mt-4 flex items-start gap-2 text-xs text-[#64748B]">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          These are channels you clip from. Accounts you post to are managed separately under{" "}
-          <Link href="/setup/platforms?from=dashboard" className="text-[#8fe383] hover:underline">
-            Platform connections
-          </Link>
-          .
+          <span>
+            These are channels you clip from. Accounts you post to are managed separately under{" "}
+            <Link href="/setup/platforms?from=dashboard" className="text-[#8fe383] hover:underline">
+              Platform connections
+            </Link>
+            .
+          </span>
         </p>
       </section>
 

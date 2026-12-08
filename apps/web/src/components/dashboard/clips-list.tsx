@@ -373,7 +373,7 @@ export function ClipsList({ clips: initialClips, total: initialTotal, videoId, i
   const filtered = !!search || status !== "all";
   const gridClass =
     view === "grid"
-      ? "grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 xl:gap-5"
+      ? "mx-auto grid w-full max-w-[17rem] grid-cols-1 gap-4 min-[480px]:max-w-none min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 xl:gap-5"
       : "grid gap-3 lg:grid-cols-2";
 
   return (
@@ -428,7 +428,8 @@ export function ClipsList({ clips: initialClips, total: initialTotal, videoId, i
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <SelectAll all={allSelected} some={false} onClick={toggleAll} disabled={!clips.length} />
-              <label className="relative flex h-9 min-w-0 flex-1 items-center sm:max-w-xs">
+              {/* Phones: search gets its own full-width row above select-all, sort and view. */}
+              <label className="relative order-first flex h-9 min-w-0 basis-full items-center sm:order-none sm:flex-1 sm:basis-auto sm:max-w-xs">
                 <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-[#64748B]" />
                 <input
                   type="search"
