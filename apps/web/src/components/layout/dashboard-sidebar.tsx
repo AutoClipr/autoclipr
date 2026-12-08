@@ -23,6 +23,7 @@ import {
   Palette,
   Link2,
   MessageCircle,
+  MessageSquareReply,
   ChevronRight,
 } from "lucide-react";
 import { OPEN_ASSISTANT_EVENT } from "@/components/assistant/assistant-widget";
@@ -58,6 +59,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/scheduler", label: "Content Scheduler", icon: CalendarDays, paid: true },
       { href: "/analytics", label: "Analytics", icon: BarChart3, paid: true },
+      { href: "/instagram-auto-reply", label: "Instagram Auto-Reply", icon: MessageSquareReply },
       { href: "/social-accounts", label: "Social accounts", icon: Link2 },
     ],
   },

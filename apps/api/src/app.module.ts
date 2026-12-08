@@ -32,6 +32,7 @@ import { CreatorsModule } from './modules/creators/creators.module';
 import { BrandKitsModule } from './modules/brand-kits/brand-kits.module';
 import { AssistantModule } from './modules/assistant/assistant.module';
 import { FeaturesModule } from './modules/features/features.module';
+import { InstagramAutoReplyModule } from './modules/instagram-auto-reply/instagram-auto-reply.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { EmailModule } from '@autoclipr/emails';
 import { HttpLoggingInterceptor } from './common/interceptors/http-logging.interceptor';
@@ -79,6 +80,7 @@ import { ActionLoggingInterceptor } from './common/interceptors/action-logging.i
     CampaignsModule,
     AssistantModule,
     FeaturesModule,
+    InstagramAutoReplyModule,
   ],
   providers: [
     RedisHealthService,

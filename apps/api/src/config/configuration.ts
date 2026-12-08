@@ -28,6 +28,10 @@ export default () => ({
   metaAppId: process.env.META_APP_ID ?? '',
   metaAppSecret: process.env.META_APP_SECRET ?? '',
   metaRedirectUri: process.env.META_REDIRECT_URI ?? '',
+  // Instagram Auto-Reply: webhook verify token (any random string, also entered
+  // in the Meta dashboard) and the OAuth redirect for its Instagram Login.
+  instagramWebhookVerifyToken: process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN ?? '',
+  instagramAutoReplyRedirectUri: process.env.INSTAGRAM_AUTO_REPLY_REDIRECT_URI ?? '',
   // Facebook Login (Pages) is a separate Meta app id from Instagram Login.
   facebookAppId: process.env.FACEBOOK_APP_ID ?? '',
   facebookAppSecret: process.env.FACEBOOK_APP_SECRET ?? '',

@@ -22,3 +22,4 @@ export type { PasswordResetVars } from './templates/password-reset';
 export type { VideoRetentionWarningVars } from './templates/video-retention-warning';
 export type { WeekendOfferVars } from './templates/weekend-offer';
 export type { CampaignVars } from './templates/campaign';
+export type { AutoReplyPausedVars } from './templates/auto-reply-paused';
