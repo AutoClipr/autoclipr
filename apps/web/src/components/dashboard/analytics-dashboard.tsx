@@ -407,7 +407,7 @@ export function AnalyticsDashboard({ initialData, loadFailed = false }: { initia
         )}
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2 [&>*]:min-w-0">
         {/* Platform performance */}
         <section className="rounded-2xl border border-[#253244] bg-[#101824] p-5 sm:p-6">
           <h2 className="text-base font-semibold text-[#F8FAFC]">Platform performance</h2>
@@ -439,7 +439,7 @@ export function AnalyticsDashboard({ initialData, loadFailed = false }: { initia
                         <span className="text-[10px] text-[#64748B]">{p.metrics_supported ? "Stats tracked" : "Stats not available"}</span>
                       </div>
                     </div>
-                    <dl className="mt-3 grid grid-cols-4 gap-2 text-center">
+                    <dl className="mt-3 grid grid-cols-4 gap-1.5 sm:gap-2 text-center">
                       <MiniStat label="Posts" value={String(own.length)} />
                       <MiniStat label="Views" value={p.metrics_supported ? fmt(own.reduce((s, x) => s + x.view_count, 0)) : "—"} />
                       <MiniStat label="Likes" value={p.metrics_supported ? fmt(own.reduce((s, x) => s + x.like_count, 0)) : "—"} />
@@ -627,8 +627,8 @@ function Metric({ icon, accent, label, value, hint }: { icon: React.ReactNode; a
 
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg bg-[#0A111B] px-2 py-1.5">
-      <dd className="text-sm font-semibold tabular-nums text-[#F8FAFC]">{value}</dd>
+    <div className="min-w-0 rounded-lg bg-[#0A111B] px-1 py-1.5 sm:px-2">
+      <dd className="truncate text-sm font-semibold tabular-nums text-[#F8FAFC]">{value}</dd>
       <dt className="text-[10px] text-[#64748B]">{label}</dt>
     </div>
   );
