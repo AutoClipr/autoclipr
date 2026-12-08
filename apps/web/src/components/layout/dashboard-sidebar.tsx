@@ -292,7 +292,7 @@ export function DashboardSidebar({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium text-[#F8FAFC]">AutoClipr assistant</span>
-              <span className="block text-[11px] text-[#94A3B8]">Ask anything about your clips</span>
+              <span className="block text-[11px] text-[#94A3B8]">Ask anything</span>
             </span>
             <ChevronRight className="h-4 w-4 text-[#8fe383] transition-transform group-hover:translate-x-0.5" />
           </button>
