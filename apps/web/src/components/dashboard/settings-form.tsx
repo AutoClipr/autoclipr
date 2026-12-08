@@ -190,7 +190,7 @@ export function SettingsForm({
       {/* Avatar */}
       <div className="flex items-center gap-4 rounded-xl border border-[#253244] bg-[#0B1220] p-3 sm:p-4">
         <div className="relative w-fit shrink-0">
-          <Avatar className="h-20 w-20 ring-1 ring-[#253244] ring-offset-2 ring-offset-[#0B1220]">
+          <Avatar className="h-16 w-16 ring-1 ring-[#253244] ring-offset-2 ring-offset-[#0B1220]">
             {avatarImageUrl && <AvatarImage src={avatarImageUrl} alt="" referrerPolicy="no-referrer" />}
             <AvatarFallback className={cn("text-2xl", isEmojiAvatar(avatarFallback) ? "text-3xl" : "font-bold")}>
               {avatarFallback}
@@ -242,7 +242,10 @@ export function SettingsForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="name" className="text-[#cbd5e1]">Display name</Label>
+          {/* Same fixed-height label row as Email (which carries a badge) so the inputs line up. */}
+          <div className="flex h-5 items-center">
+            <Label htmlFor="name" className="text-[#cbd5e1]">Display name</Label>
+          </div>
           <Input
             id="name"
             value={fullName}
@@ -259,7 +262,7 @@ export function SettingsForm({
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex h-5 items-center justify-between gap-2">
             <Label htmlFor="email" className="text-[#cbd5e1]">Email</Label>
             {!emailEditable && initialEmail && (
               emailVerified ? (
