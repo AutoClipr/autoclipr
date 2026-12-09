@@ -274,6 +274,95 @@ function ReplyPanel({ stage }: { stage: Stage }) {
   );
 }
 
+/* ─── Mobile: one compact row, like the workflow section ────────────────── */
+
+function MiniArrow() {
+  return (
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15" aria-hidden>
+      <Zap className="h-3 w-3 text-white" />
+    </span>
+  );
+}
+
+function MiniStep({ visual, title }: { visual: ReactNode; title: string }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col items-center">
+      <div className="flex h-28 items-center justify-center">{visual}</div>
+      <p className="mt-3 text-center text-[11px] font-semibold leading-tight text-white">{title}</p>
+    </div>
+  );
+}
+
+function CompactRow({ stage }: { stage: Stage }) {
+  const idx = order(stage);
+  const matched = idx >= order("match");
+  const done = idx >= order("done");
+  return (
+    <div className="relative flex items-start gap-1 md:hidden">
+      <MiniStep
+        title="Auto detection"
+        visual={
+          <div className="relative h-28 w-16 overflow-hidden rounded-xl border border-white/10 shadow-xl shadow-black/50">
+            <CroppedLoop name="talking-head" region={{ x: 0.34, y: 0, w: 0.316, h: 1 }} className="h-full w-full" />
+            <span className="absolute inset-x-1 bottom-1.5 flex items-center gap-1 rounded-md bg-white px-1 py-0.5 text-[7px] font-semibold text-black shadow">
+              <Instagram className="h-2.5 w-2.5 shrink-0 text-pink-500" /> GUIDE 🙌
+            </span>
+          </div>
+        }
+      />
+      <div className="flex h-28 items-center">
+        <MiniArrow />
+      </div>
+      <MiniStep
+        title="Smart triggers"
+        visual={
+          <div className="flex h-28 w-20 flex-col items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04]">
+            <Sparkles className="h-4 w-4" style={{ color: GREEN }} />
+            {["GUIDE", "LINK"].map((k) => {
+              const hit = matched && k === "GUIDE";
+              return (
+                <span
+                  key={k}
+                  className="rounded-full border px-2 text-[8px] font-semibold transition-colors duration-300"
+                  style={{
+                    borderColor: hit ? GREEN : "rgba(255,255,255,0.15)",
+                    background: hit ? GREEN : "transparent",
+                    color: hit ? "#050B14" : "rgba(255,255,255,0.7)",
+                  }}
+                >
+                  {k}
+                </span>
+              );
+            })}
+          </div>
+        }
+      />
+      <div className="flex h-28 items-center">
+        <MiniArrow />
+      </div>
+      <MiniStep
+        title="Auto replies"
+        visual={
+          <div className="flex h-28 w-20 flex-col justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] p-1.5">
+            <span
+              className="rounded-lg rounded-br-sm p-1.5 text-[8px] font-medium leading-tight text-[#050B14] transition-opacity duration-500"
+              style={{ background: GREEN, opacity: done ? 1 : 0.25 }}
+            >
+              Here&apos;s your free roadmap 👋
+            </span>
+            <span
+              className="flex items-center justify-center gap-0.5 rounded-full text-[8px] font-semibold transition-opacity duration-500"
+              style={{ color: GREEN, opacity: done ? 1 : 0 }}
+            >
+              <Check className="h-2.5 w-2.5" /> Sent
+            </span>
+          </div>
+        }
+      />
+    </div>
+  );
+}
+
 /* ─── Section ───────────────────────────────────────────────────────────── */
 
 export function EngagementAutomation() {
@@ -330,7 +419,9 @@ export function EngagementAutomation() {
             </div>
 
             {/* Desktop: 3 columns · tablet: 2 columns · mobile: stacked */}
-            <div className="relative grid grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+            <CompactRow stage={stage} />
+
+            <div className="relative hidden gap-8 md:grid md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
               <div className="flex flex-col">
                 <CommentPanel stage={stage} />
                 <StepTitle n={1} title="Auto detection" sub="Every new comment on your posts and Reels, the moment it lands." />
