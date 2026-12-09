@@ -9,7 +9,7 @@
 # Requires these Secrets in namespace "autoclipr-build" (copies, see namespace.yaml):
 #   gitea-clone-token   keys: username, token (Gitea login; read access to Autoclipr/autoclipr)
 #   registry-pull      type: kubernetes.io/dockerconfigjson (empty auths: registry has no auth)
-#   autoclipr-web-env  key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+#   web-build-env      keys: NEXT_PUBLIC_SUPABASE_ANON_KEY, NEXT_PUBLIC_GOOGLE_CLIENT_ID (both required)
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -81,13 +81,14 @@ spec:
                 secretKeyRef:
                   name: web-build-env
                   key: NEXT_PUBLIC_SUPABASE_ANON_KEY
-            # Google One Tap web client ID. Optional: without it One Tap is off.
+            # Google One Tap web client ID. Required: if the key were missing, Kubernetes
+            # would leave the literal "$(NEXT_PUBLIC_GOOGLE_CLIENT_ID)" in the kaniko
+            # args and that string would be baked into the bundle. Failing the Job is safer.
             - name: NEXT_PUBLIC_GOOGLE_CLIENT_ID
               valueFrom:
                 secretKeyRef:
                   name: web-build-env
                   key: NEXT_PUBLIC_GOOGLE_CLIENT_ID
-                  optional: true
           args:
             - --context=dir:///workspace/apps/web
             - --dockerfile=/workspace/apps/web/Dockerfile
