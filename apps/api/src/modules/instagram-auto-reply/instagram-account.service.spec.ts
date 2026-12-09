@@ -39,7 +39,7 @@ describe('InstagramAccountService', () => {
   it('builds the OAuth URL with the auto-reply scopes', () => {
     const { svc } = setup();
     const { url } = svc.getOAuthUrl('u1');
-    expect(url).toContain('https://www.instagram.com/oauth/authorize?');
+    expect(url).toContain('https://api.instagram.com/oauth/authorize?');
     expect(url).toContain('instagram_business_manage_comments%2Cinstagram_business_manage_messages');
     expect(url).toContain(encodeURIComponent('https://api/api/v1/instagram-auto-reply/oauth/callback'));
     expect(setup({ instagramAutoReplyRedirectUri: 'https://x/cb' }).svc.redirectUri()).toBe('https://x/cb');

@@ -279,7 +279,7 @@ export function DashboardSidebar({
         </div>
 
         {/* Bottom */}
-        <div className="shrink-0 space-y-1.5 border-t border-[#253244]/70 p-3">
+        <div className="shrink-0 space-y-1.5 border-t border-[#253244]/70 px-3 py-1.5">
           {/* Mobile only: the assistant launcher moves here from the floating button. */}
           <button
             type="button"
@@ -300,7 +300,7 @@ export function DashboardSidebar({
           </button>
 
 
-          <div className={cn("flex items-center justify-between gap-2 px-1 pt-1", collapsed && "lg:flex-col")}>
+          <div className={cn("flex items-center justify-between gap-2 px-1", collapsed && "lg:flex-col")}>
             <p className={cn("text-[11px] text-[#64748B]", collapsed && "lg:hidden")}>
               Need help?{" "}
               <Link href="/contact" className="font-medium text-[#8fe383] hover:underline">
@@ -312,7 +312,7 @@ export function DashboardSidebar({
               onClick={toggleCollapsed}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               aria-expanded={!collapsed}
-              className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#64748B] transition-colors hover:bg-[#131D2B] hover:text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#54D045]/60 lg:flex"
+              className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#64748B] transition-colors hover:bg-[#131D2B] hover:text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#54D045]/60 lg:flex"
             >
               {collapsed ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
             </button>

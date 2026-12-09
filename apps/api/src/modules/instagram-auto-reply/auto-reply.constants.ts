@@ -7,7 +7,7 @@ export const AUTO_REPLY_COMMENT_JOB = 'comment';
 /** Instagram API with Instagram Login. */
 export const IG_GRAPH = 'https://graph.instagram.com/v21.0';
 export const IG_GRAPH_ROOT = 'https://graph.instagram.com';
-export const IG_OAUTH_AUTHORIZE = 'https://www.instagram.com/oauth/authorize';
+export const IG_OAUTH_AUTHORIZE = 'https://api.instagram.com/oauth/authorize';
 export const IG_OAUTH_TOKEN = 'https://api.instagram.com/oauth/access_token';
 
 export const AUTO_REPLY_SCOPES = [
