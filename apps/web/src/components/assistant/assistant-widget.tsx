@@ -273,14 +273,14 @@ export function AssistantWidget({ sidebarLauncher = false }: { sidebarLauncher?:
         onClick={() => setOpen((o) => !o)}
         aria-label={open ? "Close AutoClipr assistant" : "Open AutoClipr assistant"}
         aria-expanded={open}
-        className={`fixed bottom-4 right-4 z-[120] h-12 w-12 items-center sm:bottom-6 sm:right-6 sm:h-14 sm:w-14 justify-center rounded-full bg-[#54D045] text-[#070B12] shadow-lg shadow-[#54D045]/25 transition-all duration-200 hover:scale-105 hover:bg-[#62dc53] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#54D045] focus-visible:ring-offset-2 focus-visible:ring-offset-[#030014] ${
+        className={`fixed bottom-4 right-4 z-[120] h-11 w-11 items-center sm:bottom-6 sm:right-6 sm:h-12 sm:w-12 justify-center rounded-full bg-[#54D045] text-[#070B12] shadow-lg shadow-[#54D045]/25 transition-all duration-200 hover:scale-105 hover:bg-[#62dc53] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#54D045] focus-visible:ring-offset-2 focus-visible:ring-offset-[#030014] ${
           // On mobile the panel is near full-screen, so the launcher would sit
           // on top of the composer's send button. The header's own close
           // button covers dismissal there; on desktop the panel clears it.
           sidebarLauncher ? "hidden lg:flex" : open ? "hidden scale-95 sm:flex" : "flex"
         }`}
       >
-        {open ? <X className="h-5 w-5 sm:h-6 sm:w-6" /> : <MessageCircle className="h-5 w-5 sm:h-6 sm:w-6" />}
+        {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-5 w-5" />}
       </button>
 
       {/* Panel */}
