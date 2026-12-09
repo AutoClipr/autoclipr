@@ -19,6 +19,7 @@ export const metadata: Metadata = pageMetadata({
 });
 import { AiModels } from "@/components/landing/ai-models";
 import { WorkflowAutomation } from "@/components/landing/workflow-automation";
+import { EngagementAutomation } from "@/components/landing/engagement-automation";
 import { CTA } from "@/components/landing/cta";
 import { PlatformMarquee } from "@/components/landing/platform-marquee";
 import { CreatorsMarquee } from "@/components/landing/creators-marquee";
@@ -35,6 +36,7 @@ export default function HomePage() {
       <PlatformMarquee />
       <AiModels />
       <WorkflowAutomation />
+      <EngagementAutomation />
       <PublishDirectly />
       <CTA />
     </>
