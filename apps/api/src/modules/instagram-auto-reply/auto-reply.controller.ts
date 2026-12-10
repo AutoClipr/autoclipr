@@ -27,6 +27,11 @@ export class AutoReplyController {
     return ApiResponse.ok(this.accounts.getOAuthUrl(user.sub));
   }
 
+  @Get('fb-oauth-url')
+  fbOauthUrl(@CurrentUser() user: AuthUser) {
+    return ApiResponse.ok(this.accounts.getFbOAuthUrl(user.sub));
+  }
+
   @Post('account/sync')
   async sync(@CurrentUser() user: AuthUser) {
     return ApiResponse.ok(await this.accounts.sync(user.sub));

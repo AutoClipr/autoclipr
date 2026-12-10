@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EmailService } from '@autoclipr/emails';
 import { DatabaseService } from '../database/database.service';
-import { InstagramMessagingClient, type SendOutcome } from './instagram-messaging.client';
+import { InstagramMessagingClient, type SendOutcome, type TokenRoute } from './instagram-messaging.client';
 import {
   mediaMatches,
   monthlyLimit,
@@ -44,7 +44,13 @@ type Account = {
   username: string | null;
   status: string;
   access_token: string | null;
+  auth_provider: 'instagram' | 'facebook' | null;
+  page_id: string | null;
 };
+
+function routeOf(account: Account): TokenRoute {
+  return { provider: account.auth_provider === 'facebook' ? 'facebook' : 'instagram', pageId: account.page_id };
+}
 
 type Automation = MatchableAutomation & {
   user_id: string;
@@ -81,7 +87,7 @@ export class AutoReplyService {
 
   async process(job: CommentJob): Promise<ProcessResult> {
     const [account] = await this.q<Account>(
-      `SELECT a.id, a.user_id, a.ig_user_id, a.username, a.status, t.access_token
+      `SELECT a.id, a.user_id, a.ig_user_id, a.username, a.status, t.access_token, t.auth_provider, t.page_id
          FROM instagram_accounts a LEFT JOIN instagram_account_tokens t ON t.account_id = a.id
         WHERE a.ig_user_id = $1`,
       [job.igUserId],
@@ -117,6 +123,7 @@ export class AutoReplyService {
         text: renderDm(automation.dm_text, job.fromUsername),
         buttonLabel: automation.button_label,
         url: this.trackedUrl(automation.link_slug),
+        route: routeOf(account),
       }),
     );
     if (dm !== 'sent') {
@@ -128,7 +135,7 @@ export class AutoReplyService {
       const text = pickReply(automation.public_replies);
       if (text) {
         await this.sendOnce(account, automation, event, job, 'public_reply', () =>
-          this.ig.sendPublicReply({ token: account.access_token!, commentId: job.commentId, text }),
+          this.ig.sendPublicReply({ token: account.access_token!, commentId: job.commentId, text, route: routeOf(account) }),
         );
       }
     }
@@ -188,7 +195,7 @@ export class AutoReplyService {
       if (media === false) continue;
       if (media === 'resolve') {
         // "Next post": the first post published after the automation went live.
-        mediaPostedAt ??= await this.ig.mediaTimestamp(account.access_token!, job.mediaId!);
+        mediaPostedAt ??= await this.ig.mediaTimestamp(account.access_token!, job.mediaId!, routeOf(account));
         if (!mediaPostedAt || !a.activated_at || Date.parse(mediaPostedAt) < Date.parse(a.activated_at)) continue;
         const [pinned] = await this.q<{ ig_media_id: string }>(
           `UPDATE instagram_automations SET ig_media_id = COALESCE(ig_media_id, $2), updated_at = NOW()

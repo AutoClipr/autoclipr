@@ -35,6 +35,13 @@ describe('AutoReplyWebhookService', () => {
     expect(setup({ metaAppSecret: undefined }).svc.verifySignature(body, sig)).toBe(false);
   });
 
+  it('accepts webhooks signed with the Facebook app secret', () => {
+    const body = Buffer.from('{"a":1}');
+    const fbSig = `sha256=${crypto.createHmac('sha256', 'fbsecret').update(body).digest('hex')}`;
+    expect(setup({ facebookAppSecret: 'fbsecret' }).svc.verifySignature(body, fbSig)).toBe(true);
+    expect(setup().svc.verifySignature(body, fbSig)).toBe(false);
+  });
+
   it('queues comments and records read receipts', async () => {
     const { svc, queue, repo } = setup();
     const result = await svc.handle({

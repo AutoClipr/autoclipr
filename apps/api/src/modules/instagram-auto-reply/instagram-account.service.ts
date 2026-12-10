@@ -4,8 +4,15 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import * as crypto from 'crypto';
 import { EmailService } from '@autoclipr/emails';
 import { UsersRepository } from '../users/users.repository';
-import { AUTO_REPLY_SCOPES, IG_OAUTH_AUTHORIZE, TOKEN_REFRESH_WINDOW_MS } from './auto-reply.constants';
+import {
+  AUTO_REPLY_SCOPES,
+  FB_AUTO_REPLY_SCOPES,
+  FB_OAUTH_DIALOG,
+  IG_OAUTH_AUTHORIZE,
+  TOKEN_REFRESH_WINDOW_MS,
+} from './auto-reply.constants';
 import { AutoReplyRepository, type IgAccount, type IgToken } from './auto-reply.repository';
+import { FacebookGraphClient } from './facebook-graph.client';
 import { InstagramApiError, InstagramGraphClient } from './instagram-graph.client';
 
 const STATE_TTL_MS = 15 * 60 * 1000;
@@ -18,6 +25,7 @@ export class InstagramAccountService {
   constructor(
     private readonly repo: AutoReplyRepository,
     private readonly graph: InstagramGraphClient,
+    private readonly fb: FacebookGraphClient,
     private readonly config: ConfigService,
     private readonly usersRepo: UsersRepository,
     private readonly email: EmailService,
@@ -29,6 +37,15 @@ export class InstagramAccountService {
 
   private get appSecret() {
     return this.config.get<string>('metaAppSecret') ?? '';
+  }
+
+  /** Facebook Login uses the Facebook app (same Meta app as the platforms flow). */
+  private get fbAppId() {
+    return this.config.get<string>('facebookAppId') || this.config.get<string>('metaAppId') || '';
+  }
+
+  private get fbAppSecret() {
+    return this.config.get<string>('facebookAppSecret') || this.config.get<string>('metaAppSecret') || '';
   }
 
   private get webUrl() {
@@ -54,6 +71,32 @@ export class InstagramAccountService {
       state: this.signState(userId),
     });
     return { url: `${IG_OAUTH_AUTHORIZE}?${params.toString()}` };
+  }
+
+  fbRedirectUri(): string {
+    return (
+      this.config.get<string>('instagramAutoReplyFbRedirectUri') ||
+      `${this.config.get<string>('apiPublicUrl') ?? 'http://localhost:8080'}/api/v1/instagram-auto-reply/oauth/fb-callback`
+    );
+  }
+
+  /** Facebook Login for Business: the mobile path, which never opens the Instagram app. */
+  getFbOAuthUrl(userId: string): { url: string } {
+    if (!this.fbAppId || !this.fbAppSecret) {
+      throw new BadRequestException('Facebook login is not configured. Add FACEBOOK_APP_ID and FACEBOOK_APP_SECRET.');
+    }
+    const configId = this.config.get<string>('instagramAutoReplyFbConfigId');
+    const params = new URLSearchParams({
+      client_id: this.fbAppId,
+      redirect_uri: this.fbRedirectUri(),
+      response_type: 'code',
+      state: this.signState(userId),
+      // Facebook Login for Business takes its permissions from a configuration; plain scopes are the fallback.
+      ...(configId
+        ? { config_id: configId, override_default_response_type: 'true' }
+        : { scope: FB_AUTO_REPLY_SCOPES.join(',') }),
+    });
+    return { url: `${FB_OAUTH_DIALOG}?${params.toString()}` };
   }
 
   /** Signed, expiring state so the callback knows which user started the login. */
@@ -110,8 +153,16 @@ export class InstagramAccountService {
         expiresAt: long.expiresAt,
         scopes: short.permissions.length > 0 ? short.permissions : [...AUTO_REPLY_SCOPES],
       });
-      await this.subscribe(account, long.accessToken);
-      await this.syncMedia(account, long.accessToken).catch((err: Error) =>
+      const token: IgToken = {
+        account_id: account.id,
+        access_token: long.accessToken,
+        token_expires_at: long.expiresAt,
+        scopes: [],
+        auth_provider: 'instagram',
+        page_id: null,
+      };
+      await this.subscribe(account, token);
+      await this.syncMedia(account, token).catch((err: Error) =>
         this.logger.warn(`Media sync after connect failed: ${err.message}`),
       );
       return `${page}?connected=success`;
@@ -121,11 +172,69 @@ export class InstagramAccountService {
     }
   }
 
-  private async subscribe(account: IgAccount, token: string): Promise<void> {
+  /** Facebook Login callback. Finds the Page linked to an Instagram account and stores its token. */
+  async handleFbCallback(code: string, state: string): Promise<string> {
+    const page = `${this.webUrl}/instagram-auto-reply`;
+    let userId: string;
+    try {
+      userId = this.verifyState(state);
+    } catch {
+      return `${page}?connected=error&reason=state`;
+    }
+    try {
+      const short = await this.fb.exchangeCode({
+        appId: this.fbAppId,
+        appSecret: this.fbAppSecret,
+        redirectUri: this.fbRedirectUri(),
+        code,
+      });
+      const userToken = await this.fb.longLivedUserToken(this.fbAppId, this.fbAppSecret, short);
+      const granted = await this.fb.grantedPermissions(userToken);
+      const required = ['instagram_basic', 'instagram_manage_comments', 'instagram_manage_messages', 'pages_show_list'];
+      if (granted.length > 0 && required.some((p) => !granted.includes(p))) {
+        return `${page}?connected=error&reason=permissions`;
+      }
+
+      const linked = await this.fb.findLinkedAccount(userToken);
+      if (!linked) return `${page}?connected=error&reason=no_page`;
+
+      const owner = await this.repo.getAccountByIgUserId(linked.profile.igUserId);
+      if (owner && owner.user_id !== userId) return `${page}?connected=error&reason=in_use`;
+
+      // Page tokens derived from a long-lived user token don't expire, so no expiry is stored.
+      const account = await this.repo.saveAccount(
+        userId,
+        linked.profile,
+        { accessToken: linked.pageToken, expiresAt: null, scopes: granted.length > 0 ? granted : [...FB_AUTO_REPLY_SCOPES] },
+        { provider: 'facebook', pageId: linked.pageId },
+      );
+      const token: IgToken = {
+        account_id: account.id,
+        access_token: linked.pageToken,
+        token_expires_at: null,
+        scopes: [],
+        auth_provider: 'facebook',
+        page_id: linked.pageId,
+      };
+      await this.subscribe(account, token);
+      await this.syncMedia(account, token).catch((err: Error) =>
+        this.logger.warn(`Media sync after connect failed: ${err.message}`),
+      );
+      return `${page}?connected=success`;
+    } catch (err) {
+      this.logger.warn(`Instagram auto-reply Facebook connect failed: ${(err as Error).message}`);
+      return `${page}?connected=error`;
+    }
+  }
+
+  private async subscribe(account: IgAccount, token: IgToken): Promise<void> {
     let subscribed = false;
     let lastError: string | null = null;
     try {
-      subscribed = await this.graph.subscribeWebhooks(token);
+      subscribed =
+        token.auth_provider === 'facebook' && token.page_id
+          ? await this.fb.subscribePage(token.page_id, token.access_token)
+          : await this.graph.subscribeWebhooks(token.access_token);
     } catch (err) {
       lastError = `Webhook subscription failed: ${(err as Error).message}`;
     }
@@ -150,7 +259,11 @@ export class InstagramAccountService {
     const { account, token } = await this.requireConnected(userId);
     try {
       const accessToken = await this.freshToken(token);
-      const profile = await this.graph.profile(accessToken);
+      const current = { ...token, access_token: accessToken };
+      const profile =
+        token.auth_provider === 'facebook'
+          ? await this.fb.profile(account.ig_user_id, accessToken)
+          : await this.graph.profile(accessToken);
       await this.repo.updateAccount(account.id, {
         username: profile.username,
         name: profile.name,
@@ -159,8 +272,8 @@ export class InstagramAccountService {
         last_synced_at: new Date().toISOString(),
         last_error: null,
       });
-      await this.syncMedia(account, accessToken);
-      if (!account.webhook_subscribed) await this.subscribe(account, accessToken);
+      await this.syncMedia(account, current);
+      if (!account.webhook_subscribed) await this.subscribe(account, current);
     } catch (err) {
       await this.handleGraphError(account, err);
     }
@@ -171,7 +284,7 @@ export class InstagramAccountService {
     const { account, token } = await this.requireConnected(userId);
     if (refresh) {
       try {
-        await this.syncMedia(account, token.access_token);
+        await this.syncMedia(account, token);
       } catch (err) {
         await this.handleGraphError(account, err);
       }
@@ -179,12 +292,16 @@ export class InstagramAccountService {
     return this.repo.listMedia(account.id);
   }
 
-  private async syncMedia(account: IgAccount, token: string): Promise<void> {
-    const media = await this.graph.listMedia(token);
+  private async syncMedia(account: IgAccount, token: IgToken): Promise<void> {
+    const media =
+      token.auth_provider === 'facebook'
+        ? await this.fb.listMedia(account.ig_user_id, token.access_token)
+        : await this.graph.listMedia(token.access_token);
     await this.repo.upsertMedia(account.user_id, account.id, media);
   }
 
   private async freshToken(token: IgToken): Promise<string> {
+    if (token.auth_provider === 'facebook') return token.access_token; // Page tokens don't expire.
     const expires = token.token_expires_at ? Date.parse(token.token_expires_at) : NaN;
     if (!(expires - Date.now() < TOKEN_REFRESH_WINDOW_MS)) return token.access_token;
     const next = await this.graph.refreshToken(token.access_token);
@@ -215,7 +332,11 @@ export class InstagramAccountService {
     if (!account) return { disconnected: false };
     const token = await this.repo.getToken(account.id);
     if (token) {
-      await this.graph.unsubscribeWebhooks(token.access_token).catch((err: Error) =>
+      const unsubscribe =
+        token.auth_provider === 'facebook' && token.page_id
+          ? this.fb.unsubscribePage(token.page_id, token.access_token)
+          : this.graph.unsubscribeWebhooks(token.access_token);
+      await unsubscribe.catch((err: Error) =>
         this.logger.warn(`Webhook unsubscribe failed: ${err.message}`),
       );
     }

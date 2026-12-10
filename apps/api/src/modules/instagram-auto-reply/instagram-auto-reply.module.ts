@@ -8,11 +8,13 @@ import { AutoReplyRepository } from './auto-reply.repository';
 import { AutoReplyService } from './auto-reply.service';
 import { AutoReplyWebhookService } from './auto-reply-webhook.service';
 import { InstagramAccountService } from './instagram-account.service';
+import { FacebookGraphClient } from './facebook-graph.client';
 import { InstagramGraphClient } from './instagram-graph.client';
 
 @Module({
   imports: [UsersModule, BullModule.registerQueue({ name: AUTO_REPLY_QUEUE })],
-  providers: [AutoReplyRepository, InstagramGraphClient, InstagramAccountService, AutoReplyService, AutoReplyWebhookService],
+  providers: [AutoReplyRepository, InstagramGraphClient,
+    FacebookGraphClient, InstagramAccountService, AutoReplyService, AutoReplyWebhookService],
   controllers: [AutoReplyController, AutoReplyPublicController],
 })
 export class InstagramAutoReplyModule {}

@@ -91,6 +91,22 @@ test('messaging client falls back to text when the button template is refused', 
   assert.match(pub.calls[0].url, /c1\/replies$/);
 });
 
+test('messaging client sends from the Page on graph.facebook.com for Facebook-connected accounts', async () => {
+  const route = { provider: 'facebook', pageId: 'page1' };
+  const dm = client(res(200, { message_id: 'm3' }));
+  assert.deepEqual(await dm.sendPrivateReply({ ...dmInput, route }), { kind: 'sent', id: 'm3' });
+  assert.equal(dm.calls[0].url, 'https://graph.facebook.com/v21.0/page1/messages');
+  const pub = client(res(200, { id: 'r2' }));
+  await pub.sendPublicReply({ token: 't', commentId: 'c1', text: 'hi', route });
+  assert.equal(pub.calls[0].url, 'https://graph.facebook.com/v21.0/c1/replies');
+  const ts = client(res(200, { timestamp: 'x' }));
+  await ts.mediaTimestamp('t', 'm', route);
+  assert.match(ts.calls[0].url, /^https:\/\/graph\.facebook\.com\/v21\.0\/m\?/);
+  const ig = client(res(200, { id: 'm4' }));
+  await ig.sendPrivateReply(dmInput);
+  assert.match(ig.calls[0].url, /^https:\/\/graph\.instagram\.com\//);
+});
+
 test('messaging client mediaTimestamp', async () => {
   assert.equal(await client(res(200, { timestamp: '2026-01-01T00:00:00Z' })).mediaTimestamp('t', 'm'), '2026-01-01T00:00:00Z');
   assert.equal(await client(res(400, {})).mediaTimestamp('t', 'm'), null);

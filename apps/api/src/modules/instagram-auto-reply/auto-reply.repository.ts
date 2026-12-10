@@ -23,6 +23,14 @@ export interface IgToken {
   access_token: string;
   token_expires_at: string | null;
   scopes: string[];
+  /** 'instagram' = Instagram Login token; 'facebook' = Page token from Facebook Login for Business. */
+  auth_provider?: 'instagram' | 'facebook';
+  page_id?: string | null;
+}
+
+export interface TokenSource {
+  provider: 'instagram' | 'facebook';
+  pageId: string | null;
 }
 
 export interface AutomationRow {
@@ -109,6 +117,7 @@ export class AutoReplyRepository {
     userId: string,
     profile: IgProfile,
     token: { accessToken: string; expiresAt: string | null; scopes: string[] },
+    source: TokenSource = { provider: 'instagram', pageId: null },
   ): Promise<IgAccount> {
     const now = new Date().toISOString();
     const account = await this.run<IgAccount>(
@@ -132,11 +141,17 @@ export class AutoReplyRepository {
         .select(ACCOUNT_COLUMNS)
         .single(),
     );
-    await this.saveToken(account.id, token.accessToken, token.expiresAt, token.scopes);
+    await this.saveToken(account.id, token.accessToken, token.expiresAt, token.scopes, source);
     return account;
   }
 
-  async saveToken(accountId: string, accessToken: string, expiresAt: string | null, scopes?: string[]): Promise<void> {
+  async saveToken(
+    accountId: string,
+    accessToken: string,
+    expiresAt: string | null,
+    scopes?: string[],
+    source?: TokenSource,
+  ): Promise<void> {
     await this.run(
       this.db.from('instagram_account_tokens').upsert(
         {
@@ -144,6 +159,7 @@ export class AutoReplyRepository {
           access_token: accessToken,
           token_expires_at: expiresAt,
           ...(scopes ? { scopes } : {}),
+          ...(source ? { auth_provider: source.provider, page_id: source.pageId } : {}),
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'account_id' },

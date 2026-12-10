@@ -32,6 +32,22 @@ export class AutoReplyPublicController {
     return res.redirect(await this.accounts.handleCallback(code, state));
   }
 
+  /** Facebook Login for Business callback (mobile connect path). */
+  @SkipThrottle()
+  @Get('oauth/fb-callback')
+  async fbCallback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') error: string | undefined,
+    @Res() res: Response,
+  ) {
+    const web = this.config.get<string>('webAppUrl') ?? 'http://localhost:3000';
+    if (error || !code || !state) {
+      return res.redirect(`${web}/instagram-auto-reply?connected=error${error ? '&reason=denied' : ''}`);
+    }
+    return res.redirect(await this.accounts.handleFbCallback(code, state));
+  }
+
   @SkipThrottle()
   @Get('webhook')
   verify(

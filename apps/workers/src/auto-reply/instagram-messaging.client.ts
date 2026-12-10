@@ -1,6 +1,16 @@
 import { Injectable } from '@nestjs/common';
 
 export const IG_GRAPH = 'https://graph.instagram.com/v21.0';
+/** Accounts connected through Facebook Login for Business use a Page token on graph.facebook.com. */
+export const FB_GRAPH = 'https://graph.facebook.com/v21.0';
+
+/** Which API a token belongs to. Facebook-path DMs are sent from the linked Page. */
+export type TokenRoute = { provider: 'instagram' | 'facebook'; pageId: string | null };
+const INSTAGRAM_ROUTE: TokenRoute = { provider: 'instagram', pageId: null };
+
+function graphBase(route: TokenRoute): string {
+  return route.provider === 'facebook' ? FB_GRAPH : IG_GRAPH;
+}
 
 /**
  * Result of a write call to Instagram.
@@ -34,8 +44,12 @@ export class InstagramMessagingClient {
     text: string;
     buttonLabel: string;
     url: string;
+    route?: TokenRoute;
   }): Promise<SendOutcome> {
-    const withButton = await this.post(`${IG_GRAPH}/${encodeURIComponent(input.igUserId)}/messages`, input.token, {
+    const route = input.route ?? INSTAGRAM_ROUTE;
+    const sender = route.provider === 'facebook' && route.pageId ? route.pageId : input.igUserId;
+    const endpoint = `${graphBase(route)}/${encodeURIComponent(sender)}/messages`;
+    const withButton = await this.post(endpoint, input.token, {
       recipient: { comment_id: input.commentId },
       message: {
         attachment: {
@@ -50,22 +64,23 @@ export class InstagramMessagingClient {
     });
     // Code 100 means the template itself was refused (nothing was sent): fall back to plain text with the link.
     if (withButton.kind !== 'rejected' || withButton.code !== '100') return withButton;
-    return this.post(`${IG_GRAPH}/${encodeURIComponent(input.igUserId)}/messages`, input.token, {
+    return this.post(endpoint, input.token, {
       recipient: { comment_id: input.commentId },
       message: { text: `${input.text}\n\n${input.url}`.slice(0, 1000) },
     });
   }
 
   /** Public reply under the comment. */
-  sendPublicReply(input: { token: string; commentId: string; text: string }): Promise<SendOutcome> {
-    return this.post(`${IG_GRAPH}/${encodeURIComponent(input.commentId)}/replies`, input.token, { message: input.text });
+  sendPublicReply(input: { token: string; commentId: string; text: string; route?: TokenRoute }): Promise<SendOutcome> {
+    const base = graphBase(input.route ?? INSTAGRAM_ROUTE);
+    return this.post(`${base}/${encodeURIComponent(input.commentId)}/replies`, input.token, { message: input.text });
   }
 
   /** Publish time of a post, for "next post" automations. Null when unavailable. */
-  async mediaTimestamp(token: string, mediaId: string): Promise<string | null> {
+  async mediaTimestamp(token: string, mediaId: string, route: TokenRoute = INSTAGRAM_ROUTE): Promise<string | null> {
     try {
       const res = await this.fetchImpl(
-        `${IG_GRAPH}/${encodeURIComponent(mediaId)}?fields=timestamp&access_token=${encodeURIComponent(token)}`,
+        `${graphBase(route)}/${encodeURIComponent(mediaId)}?fields=timestamp&access_token=${encodeURIComponent(token)}`,
         { signal: AbortSignal.timeout(TIMEOUT_MS) },
       );
       if (!res.ok) return null;

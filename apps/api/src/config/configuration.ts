@@ -32,6 +32,9 @@ export default () => ({
   // in the Meta dashboard) and the OAuth redirect for its Instagram Login.
   instagramWebhookVerifyToken: process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN ?? '',
   instagramAutoReplyRedirectUri: process.env.INSTAGRAM_AUTO_REPLY_REDIRECT_URI ?? '',
+  instagramAutoReplyFbRedirectUri: process.env.INSTAGRAM_AUTO_REPLY_FB_REDIRECT_URI ?? '',
+  // Facebook Login for Business configuration holding the Instagram auto-reply permissions.
+  instagramAutoReplyFbConfigId: process.env.INSTAGRAM_AUTO_REPLY_FB_CONFIG_ID ?? '',
   // Facebook Login (Pages) is a separate Meta app id from Instagram Login.
   facebookAppId: process.env.FACEBOOK_APP_ID ?? '',
   facebookAppSecret: process.env.FACEBOOK_APP_SECRET ?? '',

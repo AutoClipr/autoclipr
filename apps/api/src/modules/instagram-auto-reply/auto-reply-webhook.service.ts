@@ -57,11 +57,17 @@ export class AutoReplyWebhookService {
 
   /** X-Hub-Signature-256 is an HMAC-SHA256 of the raw body with the app secret. */
   verifySignature(rawBody: Buffer | undefined, header: string | undefined): boolean {
-    const secret = this.config.get<string>('metaAppSecret');
-    if (!secret || !rawBody || !header?.startsWith('sha256=')) return false;
-    const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+    // Instagram Login webhooks are signed with the Instagram app secret; webhooks for accounts
+    // connected through Facebook Login are signed with the Facebook app secret.
+    const secrets = [this.config.get<string>('metaAppSecret'), this.config.get<string>('facebookAppSecret')].filter(
+      (s): s is string => !!s,
+    );
+    if (secrets.length === 0 || !rawBody || !header?.startsWith('sha256=')) return false;
     const given = header.slice('sha256='.length);
-    return given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+    return secrets.some((secret) => {
+      const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+      return given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+    });
   }
 
   /** Queues each new comment and records DM read receipts. Returns what was done. */

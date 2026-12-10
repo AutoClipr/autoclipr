@@ -10,6 +10,19 @@ export const IG_GRAPH_ROOT = 'https://graph.instagram.com';
 export const IG_OAUTH_AUTHORIZE = 'https://api.instagram.com/oauth/authorize';
 export const IG_OAUTH_TOKEN = 'https://api.instagram.com/oauth/access_token';
 
+/** Facebook Login for Business (mobile connect path; avoids the Instagram app's universal links). */
+export const FB_GRAPH = 'https://graph.facebook.com/v21.0';
+export const FB_OAUTH_DIALOG = 'https://www.facebook.com/v21.0/dialog/oauth';
+export const FB_AUTO_REPLY_SCOPES = [
+  'instagram_basic',
+  'instagram_manage_comments',
+  'instagram_manage_messages',
+  'pages_show_list',
+  'pages_read_engagement',
+  'pages_manage_metadata',
+  'business_management',
+] as const;
+
 export const AUTO_REPLY_SCOPES = [
   'instagram_business_basic',
   'instagram_business_manage_comments',

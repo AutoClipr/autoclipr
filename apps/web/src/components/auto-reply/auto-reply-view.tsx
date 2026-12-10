@@ -18,6 +18,12 @@ import {
 } from "@/lib/auto-reply";
 import { AutoReplyWizard } from "./auto-reply-wizard";
 
+function isMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
 type Tab = "active" | "paused" | "archived";
 const TABS: { id: Tab; label: string; statuses: AutomationStatus[] }[] = [
   { id: "active", label: "Active", statuses: ["active", "draft"] },
@@ -30,6 +36,8 @@ const CONNECT_ERRORS: Record<string, string> = {
   in_use: "That Instagram account is already connected to another AutoClipr user.",
   denied: "Instagram connection was cancelled.",
   state: "The Instagram login expired. Please try again.",
+  no_page:
+    "No Instagram professional account was found on your Facebook Pages. Link your Instagram account to a Facebook Page, then connect again.",
 };
 
 export function AutoReplyView() {
@@ -69,7 +77,10 @@ export function AutoReplyView() {
 
   const connect = async () => {
     setBusy("connect");
-    const res = await autoReplyApi<{ url: string }>("/oauth-url");
+    // Phones sign in through Facebook Login: iOS hands instagram.com links to the Instagram app,
+    // which breaks the Instagram Login page. Desktop keeps Instagram Login.
+    const path = isMobileDevice() ? "/fb-oauth-url" : "/oauth-url";
+    const res = await autoReplyApi<{ url: string }>(path);
     if (res.success && res.data?.url) {
       window.location.href = res.data.url;
       return;

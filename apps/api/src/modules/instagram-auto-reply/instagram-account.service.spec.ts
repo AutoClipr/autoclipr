@@ -29,10 +29,26 @@ function setup(cfg: Record<string, string> = {}) {
     subscribeWebhooks: jest.fn().mockResolvedValue(true),
     unsubscribeWebhooks: jest.fn().mockResolvedValue(undefined),
   };
+  const fb = {
+    exchangeCode: jest.fn().mockResolvedValue('fbshort'),
+    longLivedUserToken: jest.fn().mockResolvedValue('fblong'),
+    grantedPermissions: jest.fn().mockResolvedValue([
+      'instagram_basic', 'instagram_manage_comments', 'instagram_manage_messages', 'pages_show_list',
+    ]),
+    findLinkedAccount: jest.fn().mockResolvedValue({
+      pageId: 'page1',
+      pageToken: 'pagetok',
+      profile: { igUserId: 'ig1', username: 'me', name: null, accountType: 'BUSINESS', profilePictureUrl: null },
+    }),
+    profile: jest.fn().mockResolvedValue({ igUserId: 'ig1', username: 'me2', name: null, accountType: 'BUSINESS', profilePictureUrl: null }),
+    listMedia: jest.fn().mockResolvedValue([]),
+    subscribePage: jest.fn().mockResolvedValue(true),
+    unsubscribePage: jest.fn().mockResolvedValue(undefined),
+  };
   const users = { getById: jest.fn().mockResolvedValue({ email: 'u@example.com', full_name: '', email_notifications_enabled: true }) };
   const email = { sendAutoReplyPaused: jest.fn() };
-  const svc = new InstagramAccountService(repo as never, graph as never, config as never, users as never, email as never);
-  return { svc, repo, graph, users, email };
+  const svc = new InstagramAccountService(repo as never, graph as never, fb as never, config as never, users as never, email as never);
+  return { svc, repo, graph, fb, users, email };
 }
 
 describe('InstagramAccountService', () => {
@@ -168,5 +184,58 @@ describe('InstagramAccountService', () => {
     expect(await svc.refreshExpiringTokens()).toBe(1);
     repo.tokensExpiringBefore.mockRejectedValueOnce(new Error('db'));
     expect(await svc.refreshExpiringTokens()).toBe(0);
+  });
+
+  describe('Facebook Login path', () => {
+    it('builds the dialog URL with a config_id when set, scopes otherwise', () => {
+      const withConfig = setup({ facebookAppId: 'fbapp', facebookAppSecret: 'fbsec', instagramAutoReplyFbConfigId: 'cfg1' }).svc.getFbOAuthUrl('u1').url;
+      expect(withConfig).toContain('https://www.facebook.com/v21.0/dialog/oauth?');
+      expect(withConfig).toContain('client_id=fbapp');
+      expect(withConfig).toContain('config_id=cfg1');
+      expect(withConfig).not.toContain('scope=');
+      expect(withConfig).toContain(encodeURIComponent('https://api/api/v1/instagram-auto-reply/oauth/fb-callback'));
+
+      const withScopes = setup({ facebookAppId: 'fbapp', facebookAppSecret: 'fbsec' }).svc.getFbOAuthUrl('u1').url;
+      expect(withScopes).toContain('instagram_manage_comments');
+      expect(() => setup({ metaAppId: '', metaAppSecret: '' }).svc.getFbOAuthUrl('u1')).toThrow(BadRequestException);
+    });
+
+    it('stores the Page token and subscribes the Page', async () => {
+      const { svc, repo, fb } = setup({ facebookAppId: 'fbapp', facebookAppSecret: 'fbsec' });
+      const state = (svc.getFbOAuthUrl('u1').url.match(/state=([^&]+)/) ?? [])[1];
+      const to = await svc.handleFbCallback('code', decodeURIComponent(state));
+      expect(to).toBe('https://web/instagram-auto-reply?connected=success');
+      expect(repo.saveAccount).toHaveBeenCalledWith(
+        'u1',
+        expect.objectContaining({ igUserId: 'ig1' }),
+        expect.objectContaining({ accessToken: 'pagetok', expiresAt: null }),
+        { provider: 'facebook', pageId: 'page1' },
+      );
+      expect(fb.subscribePage).toHaveBeenCalledWith('page1', 'pagetok');
+      expect(fb.listMedia).toHaveBeenCalledWith('ig1', 'pagetok');
+    });
+
+    it('reports a missing linked Page and missing permissions', async () => {
+      const a = setup();
+      a.fb.findLinkedAccount.mockResolvedValue(null);
+      const s1 = decodeURIComponent((a.svc.getFbOAuthUrl('u1').url.match(/state=([^&]+)/) ?? [])[1]);
+      expect(await a.svc.handleFbCallback('code', s1)).toContain('reason=no_page');
+
+      const b = setup();
+      b.fb.grantedPermissions.mockResolvedValue(['pages_show_list']);
+      const s2 = decodeURIComponent((b.svc.getFbOAuthUrl('u1').url.match(/state=([^&]+)/) ?? [])[1]);
+      expect(await b.svc.handleFbCallback('code', s2)).toContain('reason=permissions');
+    });
+
+    it('syncs and disconnects through graph.facebook.com for Page tokens', async () => {
+      const { svc, repo, fb, graph } = setup();
+      repo.getToken.mockResolvedValue({ ...token, auth_provider: 'facebook', page_id: 'page1' });
+      await svc.sync('u1');
+      expect(fb.profile).toHaveBeenCalledWith('ig1', 'tok');
+      expect(graph.profile).not.toHaveBeenCalled();
+      expect(graph.refreshToken).not.toHaveBeenCalled();
+      await svc.disconnect('u1');
+      expect(fb.unsubscribePage).toHaveBeenCalledWith('page1', 'tok');
+    });
   });
 });
