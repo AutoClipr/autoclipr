@@ -96,7 +96,7 @@ describe('InstagramAccountService', () => {
     expect(await svc.handleCallback('code', state)).toContain('reason=in_use');
 
     graph.longLivedToken.mockRejectedValueOnce(new Error('down'));
-    expect(await svc.handleCallback('code', state)).toBe('https://web/instagram-auto-reply?connected=error');
+    expect(await svc.handleCallback('code', state)).toBe('https://web/instagram-auto-reply?connected=error&reason=step_token');
 
     graph.subscribeWebhooks.mockRejectedValueOnce(new Error('no perms'));
     graph.listMedia.mockRejectedValueOnce(new Error('media down'));

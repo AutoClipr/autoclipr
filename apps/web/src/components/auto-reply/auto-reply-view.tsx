@@ -36,6 +36,10 @@ const CONNECT_ERRORS: Record<string, string> = {
   in_use: "That Instagram account is already connected to another AutoClipr user.",
   denied: "Instagram connection was cancelled.",
   state: "The Instagram login expired. Please try again.",
+  step_exchange: "Instagram refused the sign-in code (step: exchange). Check the app secret and redirect URL, then try again.",
+  step_token: "Couldn't get a long-lived Instagram token (step: token). Please try again.",
+  step_profile: "Couldn't read your Instagram account (step: profile). Please try again.",
+  step_save: "Couldn't save the Instagram connection (step: save). Please try again.",
   no_page:
     "No Instagram professional account was found on your Facebook Pages. Link your Instagram account to a Facebook Page, then connect again.",
 };

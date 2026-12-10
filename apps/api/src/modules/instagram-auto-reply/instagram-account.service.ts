@@ -132,6 +132,8 @@ export class InstagramAccountService {
     } catch {
       return `${page}?connected=error&reason=state`;
     }
+    // Which step failed is put in the redirect so the page can say where it broke.
+    let step = 'exchange';
     try {
       const short = await this.graph.exchangeCode({
         appId: this.appId,
@@ -142,9 +144,12 @@ export class InstagramAccountService {
       const missing = AUTO_REPLY_SCOPES.filter((s) => short.permissions.length > 0 && !short.permissions.includes(s));
       if (missing.length > 0) return `${page}?connected=error&reason=permissions`;
 
+      step = 'token';
       const long = await this.graph.longLivedToken(this.appSecret, short.accessToken);
+      step = 'profile';
       const profile = await this.graph.profile(long.accessToken);
 
+      step = 'save';
       const owner = await this.repo.getAccountByIgUserId(profile.igUserId);
       if (owner && owner.user_id !== userId) return `${page}?connected=error&reason=in_use`;
 
@@ -167,8 +172,8 @@ export class InstagramAccountService {
       );
       return `${page}?connected=success`;
     } catch (err) {
-      this.logger.warn(`Instagram auto-reply connect failed: ${(err as Error).message}`);
-      return `${page}?connected=error`;
+      this.logger.warn(`Instagram auto-reply connect failed at ${step}: ${(err as Error).message}`);
+      return `${page}?connected=error&reason=step_${step}`;
     }
   }
 
@@ -181,6 +186,7 @@ export class InstagramAccountService {
     } catch {
       return `${page}?connected=error&reason=state`;
     }
+    let step = 'exchange';
     try {
       const short = await this.fb.exchangeCode({
         appId: this.fbAppId,
@@ -188,6 +194,7 @@ export class InstagramAccountService {
         redirectUri: this.fbRedirectUri(),
         code,
       });
+      step = 'token';
       const userToken = await this.fb.longLivedUserToken(this.fbAppId, this.fbAppSecret, short);
       const granted = await this.fb.grantedPermissions(userToken);
       const required = ['instagram_basic', 'instagram_manage_comments', 'instagram_manage_messages', 'pages_show_list'];
@@ -195,9 +202,11 @@ export class InstagramAccountService {
         return `${page}?connected=error&reason=permissions`;
       }
 
+      step = 'profile';
       const linked = await this.fb.findLinkedAccount(userToken);
       if (!linked) return `${page}?connected=error&reason=no_page`;
 
+      step = 'save';
       const owner = await this.repo.getAccountByIgUserId(linked.profile.igUserId);
       if (owner && owner.user_id !== userId) return `${page}?connected=error&reason=in_use`;
 
@@ -222,8 +231,8 @@ export class InstagramAccountService {
       );
       return `${page}?connected=success`;
     } catch (err) {
-      this.logger.warn(`Instagram auto-reply Facebook connect failed: ${(err as Error).message}`);
-      return `${page}?connected=error`;
+      this.logger.warn(`Instagram auto-reply Facebook connect failed at ${step}: ${(err as Error).message}`);
+      return `${page}?connected=error&reason=step_${step}`;
     }
   }
 
