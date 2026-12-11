@@ -75,7 +75,11 @@ export function AutoReplyView() {
     const connected = params.get("connected");
     if (!connected) return;
     if (connected === "success") toast.success("Instagram connected");
-    else toast.error(CONNECT_ERRORS[params.get("reason") ?? ""] ?? "Couldn't connect Instagram. Please try again.");
+    else {
+      const message = CONNECT_ERRORS[params.get("reason") ?? ""] ?? "Couldn't connect Instagram. Please try again.";
+      const detail = params.get("detail");
+      toast.error(message, detail ? { description: detail } : undefined);
+    }
     router.replace("/instagram-auto-reply", { scroll: false });
   }, [params, router]);
 

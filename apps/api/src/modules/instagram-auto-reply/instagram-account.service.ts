@@ -173,7 +173,7 @@ export class InstagramAccountService {
       return `${page}?connected=success`;
     } catch (err) {
       this.logger.warn(`Instagram auto-reply connect failed at ${step}: ${(err as Error).message}`);
-      return `${page}?connected=error&reason=step_${step}`;
+      return `${page}?connected=error&reason=step_${step}&detail=${encodeURIComponent(errorDetail(err))}`;
     }
   }
 
@@ -232,7 +232,7 @@ export class InstagramAccountService {
       return `${page}?connected=success`;
     } catch (err) {
       this.logger.warn(`Instagram auto-reply Facebook connect failed at ${step}: ${(err as Error).message}`);
-      return `${page}?connected=error&reason=step_${step}`;
+      return `${page}?connected=error&reason=step_${step}&detail=${encodeURIComponent(errorDetail(err))}`;
     }
   }
 
@@ -386,4 +386,9 @@ export class InstagramAccountService {
       this.logger.warn(`Auto-reply paused email failed: ${(err as Error).message}`);
     }
   }
+}
+
+/** Short, user-safe error text from Instagram/Facebook or the database, for the connect toast. */
+function errorDetail(err: unknown): string {
+  return ((err as Error)?.message ?? 'Unknown error').replace(/\s+/g, ' ').slice(0, 160);
 }
