@@ -84,7 +84,18 @@ export class InstagramPublisherService {
       throw new Error(`Could not create signed URL for clip: ${signedError?.message ?? 'unknown'}`);
     }
 
-    return signedData.signedUrl;
+    return this.toPublicUrl(signedData.signedUrl);
+  }
+
+  /**
+   * Meta downloads the video from this URL, so it must be reachable from the internet.
+   * SUPABASE_URL can be a cluster-internal address; swap its origin for the public one.
+   */
+  private toPublicUrl(signedUrl: string): string {
+    const publicBase = this.config.get<string>('supabasePublicUrl');
+    if (!publicBase) return signedUrl;
+    const signed = new URL(signedUrl);
+    return `${publicBase.replace(/\/+$/, '')}${signed.pathname}${signed.search}`;
   }
 
   /** Step 1 — POST /v21.0/{ig-user-id}/media → returns creation_id */

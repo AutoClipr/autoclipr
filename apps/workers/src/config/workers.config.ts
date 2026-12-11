@@ -2,6 +2,8 @@ export default () => ({
   databaseUrl: process.env.DATABASE_URL ?? '',
   redisUrl: process.env.REDIS_URL ?? 'redis://localhost:6379',
   supabaseUrl: process.env.SUPABASE_URL ?? '',
+  /** Internet-reachable Supabase URL. Used for links handed to third parties (e.g. Meta). */
+  supabasePublicUrl: process.env.SUPABASE_PUBLIC_URL ?? '',
   supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? '',
   openaiApiKey: process.env.OPENAI_API_KEY ?? '',
   /** Voice dubbing text-to-speech. */
