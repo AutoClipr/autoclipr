@@ -125,6 +125,27 @@ describe('AnalyticsService', () => {
       );
     });
 
+    it("adds the Instagram account's own posts and their views without double-counting AutoClipr posts", async () => {
+      platformsRepo.listByUser.mockResolvedValue([]);
+      platformsRepo.getByPlatform.mockImplementation(async (_u, p) =>
+        (p === 'instagram' ? { access_token: 'ig', auth_status: 'authorized' } : null) as never,
+      );
+      publicationsRepo.listPostedByUser.mockResolvedValue([
+        makePublication({ id: 'p1', platform: 'instagram', platform_post_id: 'm1', view_count: 10, like_count: 1, clip_storage_path: null }),
+      ]);
+      publicationsRepo.countByUser.mockResolvedValue({ posted: 1, failed: 0, pending: 0 });
+      (instagramStats as unknown as { fetchAccountMedia: jest.Mock }).fetchAccountMedia = jest.fn().mockResolvedValue([
+        { mediaId: 'm1', caption: 'dup', permalink: null, thumbnailUrl: null, timestamp: null, isReel: true, viewCount: 999, likeCount: 9, commentCount: 0 },
+        { mediaId: 'm2', caption: 'Spot the DSA pattern\nmore', permalink: 'https://instagram.com/reel/x', thumbnailUrl: 't.jpg', timestamp: '2026-12-01T00:00:00Z', isReel: true, viewCount: 500, likeCount: 40, commentCount: 3 },
+      ]);
+
+      const result = await service.getOverview('u1');
+
+      expect(result.by_platform.instagram).toEqual({ posted_count: 2, total_views: 510, total_likes: 41 });
+      const added = result.publications.find((p) => p.platform_post_id === 'm2');
+      expect(added).toEqual(expect.objectContaining({ source: 'instagram', clip_title: 'Spot the DSA pattern', view_count: 500, platform_post_url: 'https://instagram.com/reel/x' }));
+    });
+
     it('aggregates summary, connected platforms, by_platform, and enriched publications', async () => {
       platformsRepo.listByUser.mockResolvedValue([
         { platform: 'youtube', account_name: 'Chan', auth_status: 'authorized', has_tokens: true } as never,

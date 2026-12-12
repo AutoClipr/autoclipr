@@ -3,7 +3,7 @@ import { PublicationsRepository, type PostedPublicationRow } from '../clips/publ
 import { PlatformsRepository } from '../platforms/platforms.repository';
 import { StorageService } from '../storage/storage.service';
 import { YoutubeStatsService } from './youtube-stats.service';
-import { InstagramStatsService } from './instagram-stats.service';
+import { InstagramStatsService, type InstagramAccountMedia } from './instagram-stats.service';
 import { FacebookStatsService } from './facebook-stats.service';
 
 const PLATFORM_LABELS: Record<string, string> = {
@@ -35,9 +35,35 @@ export class AnalyticsService {
       this.countAll(userId),
     ]);
 
-    const enrichedPublications = await Promise.all(
+    const enrichedPublications: Array<Awaited<ReturnType<AnalyticsService['enrichPublication']>>> = await Promise.all(
       publications.map((pub) => this.enrichPublication(pub)),
     );
+
+    // Instagram's own recent posts, so its row isn't empty when nothing was
+    // published through AutoClipr. Posts AutoClipr published are not counted twice.
+    const known = new Set(enrichedPublications.filter((p) => p.platform === 'instagram').map((p) => p.platform_post_id));
+    for (const m of await this.instagramAccountMedia(userId, refresh)) {
+      if (known.has(m.mediaId)) continue;
+      enrichedPublications.push({
+        id: `ig_${m.mediaId}`,
+        clip_id: null,
+        source: 'instagram',
+        clip_title: m.caption.split('\n')[0].slice(0, 120) || 'Instagram post',
+        platform: 'instagram',
+        platform_label: PLATFORM_LABELS.instagram,
+        platform_post_id: m.mediaId,
+        platform_post_url: m.permalink,
+        posted_at: m.timestamp,
+        view_count: m.viewCount,
+        like_count: m.likeCount,
+        comment_count: m.commentCount,
+        metrics_updated_at: new Date().toISOString(),
+        metrics_supported: true,
+        thumbnail_url: m.thumbnailUrl,
+        preview_url: null,
+      });
+    }
+    enrichedPublications.sort((a, b) => (Date.parse(b.posted_at ?? '') || 0) - (Date.parse(a.posted_at ?? '') || 0));
 
     const byPlatform: Record<
       string,
@@ -79,6 +105,23 @@ export class AnalyticsService {
       by_platform: byPlatform,
       publications: enrichedPublications,
     };
+  }
+
+  /** Cached per user for 15 minutes (one insights call per post); refresh bypasses it. */
+  private readonly igMediaCache = new Map<string, { at: number; items: InstagramAccountMedia[] }>();
+
+  private async instagramAccountMedia(userId: string, refresh: boolean): Promise<InstagramAccountMedia[]> {
+    const cached = this.igMediaCache.get(userId);
+    if (!refresh && cached && Date.now() - cached.at < 15 * 60_000) return cached.items;
+    try {
+      const conn = await this.platformsRepo.getByPlatform(userId, 'instagram');
+      if (!conn?.access_token || conn.auth_status !== 'authorized') return [];
+      const items = await this.instagramStats.fetchAccountMedia(conn.access_token);
+      this.igMediaCache.set(userId, { at: Date.now(), items });
+      return items;
+    } catch {
+      return cached?.items ?? [];
+    }
   }
 
   /**
@@ -267,7 +310,7 @@ export class AnalyticsService {
     return {
       id: pub.id,
       clip_id: pub.clip_id || null,
-      source: pub.source ?? 'clip',
+      source: (pub.source ?? 'clip') as 'clip' | 'scheduler' | 'instagram',
       clip_title: pub.clip_title,
       platform: pub.platform,
       platform_label: PLATFORM_LABELS[pub.platform] ?? pub.platform,
