@@ -56,7 +56,8 @@ export class InstagramPublisherService {
     // 5. Optionally refresh the long-lived token so it doesn't expire
     await this.maybeRefreshToken(opts.accessToken, opts.onTokenRefresh);
 
-    const postUrl = `https://www.instagram.com/p/${mediaId}/`;
+    // The media id is numeric, not the shortcode instagram.com/p/ expects, so ask Meta for the real link.
+    const postUrl = await this.fetchPermalink(mediaId, opts.accessToken);
     this.logger.log(`Instagram Reel published: ${mediaId}`);
     return { postId: mediaId, postUrl };
   }
@@ -188,6 +189,22 @@ export class InstagramPublisherService {
     }
 
     return data.id;
+  }
+
+  /** GET /v21.0/{media-id}?fields=permalink → https://www.instagram.com/reel/<shortcode>/ (null if Meta doesn't say). */
+  private async fetchPermalink(mediaId: string, accessToken: string): Promise<string | null> {
+    try {
+      const url =
+        `https://graph.instagram.com/v21.0/${mediaId}` +
+        `?fields=permalink&access_token=${accessToken}`;
+      const res = await fetch(url);
+      const data = (await res.json()) as { permalink?: string; error?: { message?: string } };
+      if (res.ok && data.permalink) return data.permalink;
+      this.logger.warn(`No permalink for Instagram media ${mediaId}: ${data.error?.message ?? 'missing'}`);
+    } catch (err) {
+      this.logger.warn(`Permalink lookup failed for Instagram media ${mediaId}: ${String(err)}`);
+    }
+    return null;
   }
 
   /**
