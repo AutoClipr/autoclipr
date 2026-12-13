@@ -105,6 +105,45 @@ describe('SubscriptionsService', () => {
     jest.spyOn((service as any).logger, 'log').mockImplementation(() => undefined);
   });
 
+  describe('revokeForRefund', () => {
+    /** Queue of results per table, consumed in call order. */
+    function tables(results: Record<string, any[]>) {
+      const builders: Record<string, any[]> = {};
+      supabaseMock.__client.from.mockImplementation((t: string) => {
+        const b = createQueryBuilderMock(results[t]?.shift() ?? { data: null, error: null });
+        (builders[t] ??= []).push(b);
+        return b;
+      });
+      return builders;
+    }
+
+    it('drops the plan bought by the refunded payment and caps credits', async () => {
+      const b = tables({
+        user_subscriptions: [
+          { data: { plan_id: 'pro', provider_payment_id: 'pay_1', cancelled_at: null }, error: null },
+          { data: null, error: null },
+          { data: [{ user_id: 'user-1' }], error: null },
+        ],
+        profiles: [
+          { data: null, error: null },
+          { data: { email: 'a@b.com', full_name: 'A' }, error: null },
+          { data: { credits: 900 }, error: null },
+          { data: null, error: null },
+        ],
+      });
+      await expect(service.revokeForRefund('user-1', 'pay_1')).resolves.toBe(true);
+      expect(b.profiles[0].update).toHaveBeenCalledWith(expect.objectContaining({ subscription_tier: 'starter' }));
+      expect(b.profiles[3].update).toHaveBeenCalledWith({ credits: 30 });
+      expect(email.sendSubscriptionEnded).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a newer plan alone when an older payment is refunded', async () => {
+      tables({ user_subscriptions: [{ data: { plan_id: 'pro', provider_payment_id: 'pay_NEW', cancelled_at: null }, error: null }] });
+      await expect(service.revokeForRefund('user-1', 'pay_OLD')).resolves.toBe(false);
+      expect(email.sendSubscriptionEnded).not.toHaveBeenCalled();
+    });
+  });
+
   describe('one subscription per user', () => {
     const activeRow = (plan_id: string, extra: Record<string, unknown> = {}) =>
       createQueryBuilderMock({ data: { user_id: 'user-1', plan_id, status: 'active', stripe_subscription_id: 'sub_1', ...extra }, error: null });

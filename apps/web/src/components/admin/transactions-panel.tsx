@@ -322,7 +322,7 @@ function RefundDialog({ invoice, r, onClose, onDone }: { invoice: string; r: Ref
         className="w-full max-w-md rounded-t-2xl border border-[#263448] bg-[#111B2B] p-5 shadow-2xl sm:rounded-2xl">
         <h3 id="refund-title" className="text-base font-semibold text-[#F5F7FA]">Refund {invoice}</h3>
         <p className="mt-2 text-sm text-[#94A3B8]">
-          The money goes back through <span className="capitalize">{r.provider}</span> to the original payment method. This can&apos;t be undone. The customer keeps plan access; change it separately if needed.
+          The money goes back through <span className="capitalize">{r.provider}</span> to the original payment method. This can&apos;t be undone. A full refund also ends the plan this payment bought (back to Starter); a partial refund keeps it.
         </p>
         <label className="mt-4 block">
           <span className="text-xs font-medium text-[#CBD5E1]">Amount (₹, up to {max.toFixed(2)})</span>

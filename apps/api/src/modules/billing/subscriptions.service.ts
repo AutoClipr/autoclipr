@@ -920,6 +920,46 @@ export class SubscriptionsService {
   }
 
   /**
+   * Take a plan away after its payment was fully refunded. Only acts when the
+   * user's current plan is the one that payment bought, so refunding an old
+   * payment never touches a newer plan. Drops the user to Starter, caps credits
+   * at the Starter allowance and sends the "subscription ended" email, once.
+   */
+  async revokeForRefund(userId: string, providerPaymentId: string): Promise<boolean> {
+    const { data, error } = await this.supabase.getClient()
+      .from('user_subscriptions')
+      .select('plan_id, provider_payment_id, cancelled_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw new Error(`Subscription read failed: ${error.message}`);
+    const row = data as { plan_id: string; provider_payment_id: string | null; cancelled_at: string | null } | null;
+    if (!row || row.provider_payment_id !== providerPaymentId || row.cancelled_at) return false;
+
+    const now = new Date().toISOString();
+    const { error: subErr } = await this.supabase.getClient()
+      .from('user_subscriptions')
+      .update({ status: 'cancelled', cancellation_effective_at: now, current_period_end: now, updated_at: now })
+      .eq('user_id', userId)
+      .eq('provider_payment_id', providerPaymentId);
+    if (subErr) throw new Error(`Subscription update failed: ${subErr.message}`);
+
+    await this.endSubscriptionAccess(userId, row.plan_id);
+
+    const starterCredits = PLAN_CREDITS.starter ?? 30;
+    const { data: profile } = await this.supabase.getClient()
+      .from('profiles')
+      .select('credits')
+      .eq('id', userId)
+      .maybeSingle();
+    const credits = (profile as { credits?: number } | null)?.credits;
+    if (typeof credits === 'number' && credits > starterCredits) {
+      await this.supabase.getClient().from('profiles').update({ credits: starterCredits }).eq('id', userId);
+    }
+    this.logger.log(`Plan revoked after refund: userId=${userId} plan=${row.plan_id} payment=${providerPaymentId}`);
+    return true;
+  }
+
+  /**
    * Grant a plan bought as a one-time payment (Razorpay), after the caller has
    * verified the payment server-side and claimed the order (exactly once).
    *

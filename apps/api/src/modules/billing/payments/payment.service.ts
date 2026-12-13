@@ -403,6 +403,9 @@ export class PaymentService {
         .eq('id', order.id);
       if (status === 'refunded') {
         await this.db.from('billing_transactions').update({ status: 'refunded' }).eq('provider_payment_id', refund.payment_id);
+        // A full refund takes back what the payment bought. A partial refund
+        // (goodwill credit) leaves the plan in place.
+        await this.subscriptions.revokeForRefund(order.user_id, refund.payment_id);
       }
       return true;
     }

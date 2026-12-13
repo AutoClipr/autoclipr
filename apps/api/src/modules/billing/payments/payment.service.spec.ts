@@ -90,6 +90,7 @@ function setup() {
     activateOneTimePurchase: jest.fn().mockResolvedValue(undefined),
     createCheckoutUrl: jest.fn().mockResolvedValue('https://checkout.dodo/abc'),
     hasActivePaidSubscription: jest.fn().mockResolvedValue(null),
+    revokeForRefund: jest.fn().mockResolvedValue(true),
   };
   const dodo = { hasProduct: jest.fn().mockReturnValue(true) };
   const dodoProvider = { isConfigured: () => true, capabilities: { refunds: false } };
@@ -243,5 +244,29 @@ describe('PaymentService refundable transactions', () => {
     tables.billing_transactions = [{ id: 'tx_1', user_id: 'user-1', provider_payment_id: 'pay_XYZ' }];
     gatewaysState.gateways[1] = { ...gatewaysState.gateways[1], refundsEnabled: false };
     await expect(service.refundableForUser('user-1')).resolves.toEqual([]);
+  });
+});
+
+describe('PaymentService refund.processed', () => {
+  function refundEvent(amount: number, id: string) {
+    const body = JSON.stringify({ event: 'refund.processed', payload: { refund: { entity: { id, payment_id: 'pay_XYZ', amount } } } });
+    return { body, headers: { 'x-razorpay-signature': sign(body, WEBHOOK_SECRET), 'x-razorpay-event-id': `evt_${id}` } };
+  }
+
+  it('revokes the plan on a full refund, not on a partial one', async () => {
+    const { service, subscriptions, tables } = setup();
+    Object.assign(tables.payment_orders[0], { status: 'paid', provider_payment_id: 'pay_XYZ', activated_at: 'x' });
+    tables.billing_transactions = [{ id: 'tx_1', user_id: 'user-1', provider_payment_id: 'pay_XYZ', status: 'paid' }];
+
+    const partial = refundEvent(10000, 'rfnd_1');
+    await service.handleRazorpayWebhook(partial.body, partial.headers);
+    expect(tables.payment_orders[0].status).toBe('partially_refunded');
+    expect(subscriptions.revokeForRefund).not.toHaveBeenCalled();
+
+    const rest = refundEvent(49900, 'rfnd_2');
+    await service.handleRazorpayWebhook(rest.body, rest.headers);
+    expect(tables.payment_orders[0].status).toBe('refunded');
+    expect(tables.billing_transactions[0].status).toBe('refunded');
+    expect(subscriptions.revokeForRefund).toHaveBeenCalledWith('user-1', 'pay_XYZ');
   });
 });
