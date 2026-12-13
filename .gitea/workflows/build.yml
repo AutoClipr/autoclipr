@@ -27,10 +27,44 @@ jobs:
           set -eu
           rm -rf "$WORKDIR"
           git -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" \
-            clone --depth 1 --branch master \
+            clone --depth 50 --branch master \
             https://git.autoclipr.com/Autoclipr/autoclipr.git "$WORKDIR"
 
+      - name: Detect changes
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -eu
+          cd "$WORKDIR"
+          SVC="${{ matrix.service }}"
+          # Build everything on manual runs, or when the previous commit is unknown
+          # (first push, force push, or older than the clone depth).
+          if [ "$EVENT" != "push" ] || [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "Building $SVC: no usable diff base"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+          echo "Changed files since ${BEFORE}:"
+          echo "$CHANGED"
+          # Paths each image depends on. The build workflow itself rebuilds all.
+          case "$SVC" in
+            api)     PATTERN='^(apps/api/|apps/emails/|packages/|k8s/app/build/api\.yaml$)' ;;
+            workers) PATTERN='^(apps/workers/|apps/emails/|packages/|k8s/app/build/workers\.yaml$)' ;;
+            web)     PATTERN='^(apps/web/|k8s/app/build/web\.yaml$)' ;;
+          esac
+          if echo "$CHANGED" | grep -Eq "$PATTERN|^\.gitea/workflows/build\.yml$"; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No changes for $SVC; skipping its image build"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install kubectl
+        if: steps.changes.outputs.build == 'true'
         run: |
           set -eu
           mkdir -p /data/bin
@@ -42,6 +76,7 @@ jobs:
           "$KUBECTL" version --client
 
       - name: Build ${{ matrix.service }}
+        if: steps.changes.outputs.build == 'true'
         run: |
           set -eu
           cd "$WORKDIR"

@@ -97,7 +97,12 @@ spec:
             - --insecure
             - --skip-tls-verify
             - --verbosity=info
-            - --cache=false
+            # Layer cache in the in-cluster registry: unchanged steps (npm ci when the
+            # lockfile didn't change) are reused instead of rebuilt on every push.
+            - --cache=true
+            - --cache-repo=$(IMAGE_REGISTRY)/$(IMAGE_NAMESPACE)/cache-web
+            - --cache-ttl=336h
+            - --insecure-registry=$(IMAGE_REGISTRY)
             - --build-arg=NEXT_PUBLIC_APP_URL=$(NEXT_PUBLIC_APP_URL)
             - --build-arg=NEXT_PUBLIC_API_URL=$(NEXT_PUBLIC_API_URL)
             - --build-arg=NEXT_PUBLIC_SUPABASE_URL=$(NEXT_PUBLIC_SUPABASE_URL)
