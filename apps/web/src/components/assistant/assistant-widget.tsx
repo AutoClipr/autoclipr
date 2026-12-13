@@ -401,7 +401,7 @@ export function AssistantWidget({ sidebarLauncher = false }: { sidebarLauncher?:
                 <div key={m.id}>
                   {m.role === "user" ? (
                     <div className="flex justify-end">
-                      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-emerald-600 px-3.5 py-2 text-[13px] leading-relaxed text-white">
+                      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-[#54D045] px-3.5 py-2 text-[13px] font-medium leading-relaxed text-[#0a0a14]">
                         {m.content}
                       </div>
                     </div>

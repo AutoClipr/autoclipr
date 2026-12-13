@@ -1,4 +1,4 @@
-import { Body, Controller, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpException, Logger, Post, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
@@ -14,6 +14,8 @@ import { AssistantChatDto } from './dto/assistant.dto';
 @Controller('assistant')
 @UseGuards(JwtAuthGuard)
 export class AssistantController {
+  private readonly logger = new Logger(AssistantController.name);
+
   constructor(private readonly service: AssistantService) {}
 
   /**
@@ -64,9 +66,18 @@ export class AssistantController {
     } catch (err) {
       // The stream has already begun, so an HTTP error status is no longer
       // available — the failure has to travel as an event the client renders.
-      const message =
-        (err as { response?: { message?: string } })?.response?.message ??
-        (err instanceof Error ? err.message : 'Something went wrong.');
+      // Our own HttpExceptions carry user-facing messages. Anything else is a
+      // provider failure (out of credit, rate limited, down) whose raw text
+      // and request ids mean nothing to a user, so log it and say something
+      // useful instead.
+      let message = 'The assistant is temporarily unavailable. Please try again in a few minutes, or contact support.';
+      if (err instanceof HttpException) {
+        const body = err.getResponse() as string | { message?: string | string[] };
+        const m = typeof body === 'string' ? body : body?.message;
+        if (m) message = Array.isArray(m) ? m.join(', ') : m;
+      } else {
+        this.logger.error(`Assistant chat failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
       send({ error: message });
     } finally {
       res.write('data: [DONE]\n\n');
