@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowUpRight, Bell, Link2, ShieldCheck, TriangleAlert, User } from "lucide-react";
+import { ArrowUpRight, Bell, KeyRound, Link2, ShieldCheck, TriangleAlert, User } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { apiFetch, type PlatformConnection, type Profile } from "@/lib/api";
 import { resolveUserFullName } from "@/lib/user-avatar";
@@ -8,6 +8,7 @@ import { DeleteAccountSection } from "@/components/dashboard/delete-account-sect
 import { SettingsForm } from "@/components/dashboard/settings-form";
 import { EmailNotificationsSection } from "@/components/dashboard/email-notifications-section";
 import { SignOutEverywhere } from "@/components/dashboard/sign-out-everywhere";
+import { ChangePasswordSection } from "@/components/dashboard/change-password-section";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Settings" };
@@ -17,6 +18,7 @@ const SECTIONS = [
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "connections", label: "Connected accounts", icon: Link2 },
   { id: "security", label: "Security", icon: ShieldCheck },
+  { id: "password", label: "Change password", icon: KeyRound },
   { id: "danger", label: "Delete account", icon: TriangleAlert },
 ];
 
@@ -176,6 +178,15 @@ export default async function SettingsPage() {
           </Section>
 
           <Section id="security" title="Security" description="Keep your account safe.">
+            <div className="space-y-3">
+            {authEmail && (
+              <ChangePasswordSection
+                hasPassword={
+                  (authUser.identities ?? []).some((i) => i.provider === "email") ||
+                  ((authUser.app_metadata?.providers as string[] | undefined) ?? []).includes("email")
+                }
+              />
+            )}
             <div className="flex flex-col gap-4 rounded-xl border border-[#253244] bg-[#0B1220]/40 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-sm font-medium text-[#F8FAFC]">Sign out of all devices</p>
@@ -184,6 +195,7 @@ export default async function SettingsPage() {
                 </p>
               </div>
               <SignOutEverywhere />
+            </div>
             </div>
           </Section>
 

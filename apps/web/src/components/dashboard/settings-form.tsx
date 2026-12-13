@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, Camera, Loader2, Lock, Trash2 } from "lucide-react";
+import { BadgeCheck, Camera, Check, Copy, Loader2, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api";
@@ -40,6 +40,18 @@ export function SettingsForm({
 
   const [fullName, setFullName] = useState(initialName);
   const [email, setEmail] = useState(initialEmail);
+  const [emailCopied, setEmailCopied] = useState(false);
+
+  async function copyEmail() {
+    try {
+      await navigator.clipboard.writeText(initialEmail);
+      setEmailCopied(true);
+      toast.success("Email copied");
+      setTimeout(() => setEmailCopied(false), 1500);
+    } catch {
+      toast.error("Couldn't copy. Select the email and copy it manually.");
+    }
+  }
   const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl ?? "");
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -282,10 +294,24 @@ export function SettingsForm({
               onChange={(e) => setEmail(e.target.value)}
               disabled={!emailEditable && !!initialEmail}
               placeholder={emailEditable ? "Add your email" : undefined}
-              className="h-11 border-[#253244] bg-[#0B1220] pr-9 disabled:cursor-default disabled:opacity-100 disabled:text-[#94A3B8]"
+              className={cn(
+                "h-11 border-[#253244] bg-[#0B1220] pr-9 disabled:cursor-default disabled:opacity-100 disabled:text-[#94A3B8]",
+                !emailEditable && initialEmail && "pr-16",
+              )}
             />
             {!emailEditable && initialEmail && (
-              <Lock className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#475569]" />
+              <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={copyEmail}
+                  aria-label={emailCopied ? "Email copied" : "Copy email"}
+                  title={emailCopied ? "Copied" : "Copy email"}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-[#94A3B8] transition-colors hover:bg-white/[0.06] hover:text-[#F8FAFC]"
+                >
+                  {emailCopied ? <Check className="h-3.5 w-3.5 text-[#54D045]" /> : <Copy className="h-3.5 w-3.5" />}
+                </button>
+                <Lock className="pointer-events-none mr-1 h-3.5 w-3.5 text-[#475569]" aria-hidden />
+              </div>
             )}
           </div>
           <p className="text-xs text-[#94A3B8]">
