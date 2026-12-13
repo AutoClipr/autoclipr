@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+
 import { useCallback, useEffect, useState, useTransition, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -127,6 +129,16 @@ export function DashboardView({
     setPlatformCount(initialPlatforms.length);
     setConnectedPlatforms(initialPlatforms.map((p) => p.platform));
   }, [initialPlatforms]);
+
+  // Razorpay purchases are verified server-side before the redirect; just confirm and refresh.
+  useEffect(() => {
+    const payment = searchParams.get("payment");
+    if (payment !== "confirmed" && payment !== "pending") return;
+    if (payment === "confirmed") toast.success("Payment confirmed. Your plan is active.");
+    else toast.info("Payment received. Your plan will be active as soon as it is confirmed.");
+    router.replace("/dashboard");
+    router.refresh();
+  }, [searchParams, router]);
 
   // Activate subscription on payment success redirect (webhook fallback)
   useEffect(() => {

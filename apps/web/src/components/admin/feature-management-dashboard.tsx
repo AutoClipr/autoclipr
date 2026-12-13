@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog, adminApi } from "./coupon-ui";
 import { EmptyState, KpiCard, Skeleton } from "./ui";
+import { PaymentGatewaysPanel } from "./payment-gateways-panel";
 
 /* ── Types ─────────────────────────────────────────────────────────── */
 
@@ -261,6 +262,8 @@ export function FeatureManagementDashboard() {
           </>
         )}
       </div>
+
+      <PaymentGatewaysPanel />
 
       {/* Search + filters */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

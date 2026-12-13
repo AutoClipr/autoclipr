@@ -227,6 +227,16 @@ export class DodoService {
     return this.client.subscriptions.update(subscriptionId, { cancel_at_next_billing_date: false });
   }
 
+  /** Whether an API key is set. */
+  isConfigured(): boolean {
+    return !!this.config.get<string>('DODO_API_KEY');
+  }
+
+  /** Cheap authenticated call for the admin "Test connection" button. */
+  async ping(): Promise<void> {
+    await this.client.products.list({ page_size: 1 });
+  }
+
   verifyWebhook(payload: string, headers: Record<string, string>): any {
     const webhookSecret = this.config.get<string>('DODO_WEBHOOK_SECRET') ?? '';
     return this.client.webhooks.unwrap(payload, { headers, key: webhookSecret });
