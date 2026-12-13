@@ -102,7 +102,7 @@ export function PaymentGatewaysPanel() {
 
   const load = useCallback(async () => {
     try {
-      setData(await adminApi<Overview>("/admin/payment-gateways"));
+      setData(await adminApi<Overview>("/api/v1/admin/payment-gateways"));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -115,7 +115,7 @@ export function PaymentGatewaysPanel() {
   async function save(g: Gateway, patch: Patch) {
     setBusy(g.provider);
     try {
-      setData(await adminApi<Overview>(`/admin/payment-gateways/${g.provider}`, { method: "PATCH", body: JSON.stringify(patch) }));
+      setData(await adminApi<Overview>(`/api/v1/admin/payment-gateways/${g.provider}`, { method: "PATCH", body: JSON.stringify(patch) }));
       toast.success(`${g.displayName} updated`);
       return true;
     } catch (e) {
@@ -144,7 +144,7 @@ export function PaymentGatewaysPanel() {
   async function setRouting(routing: Routing) {
     setBusy("routing");
     try {
-      await adminApi(`/admin/payment-gateways/routing`, { method: "PATCH", body: JSON.stringify({ routing }) });
+      await adminApi(`/api/v1/admin/payment-gateways/routing`, { method: "PATCH", body: JSON.stringify({ routing }) });
       setData((d) => (d ? { ...d, routing } : d));
       toast.success("Default routing updated");
     } catch (e) {
@@ -157,7 +157,7 @@ export function PaymentGatewaysPanel() {
   async function test(g: Gateway) {
     setBusy(`test:${g.provider}`);
     try {
-      const r = await adminApi<{ ok: boolean; message: string }>(`/admin/payment-gateways/${g.provider}/test`, { method: "POST" });
+      const r = await adminApi<{ ok: boolean; message: string }>(`/api/v1/admin/payment-gateways/${g.provider}/test`, { method: "POST" });
       if (r.ok) toast.success(r.message);
       else toast.error(r.message);
       await load();

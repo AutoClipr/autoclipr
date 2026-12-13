@@ -173,7 +173,7 @@ function CustomerDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
 
   const loadRefundable = useCallback(() => {
     if (!tx.user_id || !canRefund) return;
-    adminApi<Refundable[]>(`/admin/payments/refundable?userId=${encodeURIComponent(tx.user_id)}`)
+    adminApi<Refundable[]>(`/api/v1/admin/payments/refundable?userId=${encodeURIComponent(tx.user_id)}`)
       .then((list) => setRefundable(new Map(list.map((r) => [r.transactionId, r]))))
       .catch(() => setRefundable(new Map()));
   }, [tx.user_id, canRefund]);
@@ -303,7 +303,7 @@ function RefundDialog({ invoice, r, onClose, onDone }: { invoice: string; r: Ref
   async function submit() {
     setBusy(true);
     try {
-      await adminApi(`/admin/payments/orders/${r.orderId}/refund`, {
+      await adminApi(`/api/v1/admin/payments/orders/${r.orderId}/refund`, {
         method: "POST",
         body: JSON.stringify(paise === r.remainingMinor ? {} : { amountMinor: paise }),
       });
