@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  Optional,
   Controller,
   Get,
   HttpCode,
@@ -27,6 +28,7 @@ import { UsersService } from '../users/users.service';
 import { DodoService } from './dodo.service';
 import { PLANS, PLAN_IDS } from '../../common/plans';
 import { CANCELLATION_REASONS, SubscriptionsService } from './subscriptions.service';
+import { PaymentService } from './payments/payment.service';
 
 class CreateCheckoutDto {
   @IsString()
@@ -45,6 +47,11 @@ class CreateCheckoutDto {
   @IsOptional()
   @Matches(/^[A-Za-z]{2}$/)
   country?: string;
+
+  /** Gateway the buyer chose; omitted = the configured default. */
+  @IsOptional()
+  @IsIn(['dodo', 'razorpay'])
+  provider?: 'dodo' | 'razorpay';
 }
 
 class ChangePlanDto {
@@ -88,6 +95,7 @@ export class BillingController {
     private readonly dodo: DodoService,
     private readonly subscriptions: SubscriptionsService,
     private readonly invoicePdf: InvoicePdfService,
+    @Optional() private readonly payments?: PaymentService,
   ) {}
 
   @Get('billing/subscription')
@@ -148,8 +156,19 @@ export class BillingController {
         throw new BadRequestException('Could not determine user email for checkout');
       }
     }
-    const url = await this.subscriptions.createCheckoutUrl(user.sub, email, dto.planId, dto.billingPeriod ?? 'monthly', dto.couponCode, dto.country);
-    return ApiResponse.ok({ url });
+    if (!this.payments) {
+      const url = await this.subscriptions.createCheckoutUrl(user.sub, email, dto.planId, dto.billingPeriod ?? 'monthly', dto.couponCode, dto.country);
+      return ApiResponse.ok({ url });
+    }
+    // Dodo responses keep their { url } shape; Razorpay returns an order to open.
+    const data = await this.payments.startCheckout(user.sub, email, {
+      planId: dto.planId,
+      billingPeriod: dto.billingPeriod ?? 'monthly',
+      couponCode: dto.couponCode,
+      country: dto.country,
+      provider: dto.provider,
+    });
+    return ApiResponse.ok(data);
   }
 
   /** Switch the caller's active subscription to another paid plan (prorated). */
@@ -288,6 +307,8 @@ export class BillingController {
       // A forged request here could grant a paid plan's credits for free.
       throw new UnauthorizedException('Invalid webhook signature');
     }
+    // Health stamp for the admin gateway card; never fails the webhook.
+    await this.payments?.noteDodoWebhook().catch(() => undefined);
 
     await this.subscriptions.handleWebhookEvent(event, headers['webhook-id']);
     return { received: true };

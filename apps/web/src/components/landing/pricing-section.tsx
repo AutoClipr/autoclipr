@@ -2,6 +2,7 @@
 
 import { openAuth } from "@/components/auth/auth-modal";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Aperture, Briefcase, Check, Clock, Loader2, Rocket, Sparkles, Zap, type LucideIcon } from "lucide-react";
@@ -20,6 +21,7 @@ import {
   planExtras,
 } from "@/lib/plans";
 import { cn } from "@/lib/utils";
+import { fetchPaymentOptions, startCheckout, type PaymentOptions, type PaymentProviderId } from "@/lib/payments";
 import { Reveal, Stagger, MotionCard } from "@/components/ui/motion";
 
 /* ─── Card copy (numbers come from the API) ─────────────────────────────── */
@@ -116,7 +118,7 @@ function featuresFor(p: PlanNumbers): Feature[] {
 
 /* ─── Checkout ──────────────────────────────────────────────────────────── */
 
-/** Buyer's country from IP, only to prefill Dodo's checkout. */
+/** Buyer's country from IP: prefills Dodo's checkout and picks eligible gateways. */
 async function detectCheckoutCountry(): Promise<string | undefined> {
   try {
     const data = await fetch("/api/geo").then((r) => r.json());
@@ -129,23 +131,89 @@ async function detectCheckoutCountry(): Promise<string | undefined> {
 
 type Period = "monthly" | "yearly";
 
-/** Starts a Dodo checkout. Throws with the API's message on failure. */
-async function startCheckout(accessToken: string, planId: string, period: Period, couponCode?: string) {
+/**
+ * Starts checkout. The API says which gateways this buyer may use; with one
+ * (or a forced default) it goes straight there, and with several it returns
+ * them so the card can ask. Throws with the API's message on failure.
+ */
+async function beginCheckout(
+  accessToken: string,
+  planId: string,
+  period: Period,
+  couponCode?: string,
+  opts: { autoRoute?: boolean } = {},
+): Promise<{ options: PaymentOptions; country?: string } | null> {
   const country = await detectCheckoutCountry();
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/billing/checkout`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({
-      planId,
-      billingPeriod: period,
-      ...(couponCode ? { couponCode } : {}),
-      ...(country ? { country } : {}),
-    }),
-  });
-  const body = await res.json().catch(() => null);
-  const url = body?.data?.url as string | undefined;
-  if (!url) throw new Error(body?.error?.message ?? body?.message ?? "Could not start checkout. Please try again.");
-  window.location.href = url;
+  const options = await fetchPaymentOptions(accessToken, planId, period, country);
+  if (!options.providers.length || !options.default) {
+    throw new Error(options.message ?? "Online payment isn't available right now. Please try again later.");
+  }
+  if (options.choose && !opts.autoRoute) return { options, country };
+  await startCheckout(accessToken, { planId, period, couponCode, country, provider: options.default });
+  return null;
+}
+
+/** Lets the buyer pick a gateway when more than one is available. */
+function PaymentMethodDialog({
+  options,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  options: PaymentOptions;
+  busy: boolean;
+  onConfirm: (p: PaymentProviderId) => void;
+  onCancel: () => void;
+}) {
+  const [picked, setPicked] = useState<PaymentProviderId>(options.default ?? options.providers[0].id);
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={busy ? undefined : onCancel}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pay-method-title"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-t-3xl border border-white/10 bg-[#0F1520] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"
+      >
+        <h3 id="pay-method-title" className="text-lg font-semibold text-white">Choose how to pay</h3>
+        <div role="radiogroup" aria-label="Payment method" className="mt-4 space-y-2">
+          {options.providers.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={picked === o.id}
+              onClick={() => setPicked(o.id)}
+              className={cn(
+                "flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition-colors",
+                picked === o.id ? "border-[#54D045] bg-[#54D045]/10" : "border-white/10 bg-white/[0.03] hover:bg-white/[0.06]",
+              )}
+            >
+              <span className={cn("mt-1 h-4 w-4 shrink-0 rounded-full border-2", picked === o.id ? "border-[#54D045] bg-[#54D045]" : "border-white/30")} aria-hidden />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-white">{o.label}</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-white/60">{o.description}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={onCancel} disabled={busy} className="h-11 rounded-xl border border-white/10 px-4 text-sm text-white/80 hover:bg-white/[0.05] disabled:opacity-50">
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => onConfirm(picked)}
+            disabled={busy}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#54D045] px-5 text-sm font-semibold text-[#070B12] hover:bg-[#62dc53] disabled:opacity-60"
+          >
+            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Continue
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
 }
 
 /** Moves an existing subscription to another plan (prorated by Dodo). */
@@ -192,6 +260,22 @@ function PricingCard({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [switched, setSwitched] = useState(false);
+  const [chooser, setChooser] = useState<{ options: PaymentOptions; country?: string; token: string } | null>(null);
+
+  async function payWith(provider: PaymentProviderId) {
+    if (!chooser) return;
+    setError(null);
+    setLoading(true);
+    try {
+      await startCheckout(chooser.token, { planId: plan.id, period, couponCode: planCoupon?.code, country: chooser.country, provider });
+      setChooser(null);
+    } catch (e) {
+      setChooser(null);
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleClick() {
     setError(null);
@@ -216,7 +300,8 @@ function PricingCard({
         setSwitched(true);
         return;
       }
-      await startCheckout(session.access_token, plan.id, period, planCoupon?.code);
+      const pending = await beginCheckout(session.access_token, plan.id, period, planCoupon?.code);
+      if (pending) setChooser({ ...pending, token: session.access_token });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -241,6 +326,7 @@ function PricingCard({
 
   return (
     <MotionCard className="group flex h-full flex-col">
+      {chooser && <PaymentMethodDialog options={chooser.options} busy={loading} onConfirm={payWith} onCancel={() => setChooser(null)} />}
       {/* ── Coloured header card ── */}
       <div
         className={cn(
@@ -392,7 +478,7 @@ export function PricingSection({ showHeader = true, plans: initialPlans, current
       const { data: { session } } = await createClient().auth.getSession();
       if (!session) return;
       const billing: Period = searchParams?.get("billing") === "yearly" ? "yearly" : "monthly";
-      await startCheckout(session.access_token, checkoutPlan, billing, searchParams?.get("coupon") ?? undefined).catch(() => {});
+      await beginCheckout(session.access_token, checkoutPlan, billing, searchParams?.get("coupon") ?? undefined, { autoRoute: true }).catch(() => {});
     })();
   }, [searchParams]);
 

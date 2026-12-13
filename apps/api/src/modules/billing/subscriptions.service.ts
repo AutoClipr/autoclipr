@@ -187,6 +187,11 @@ export class SubscriptionsService {
     });
   }
 
+  /** Whether the user already has an active paid plan (from any provider). */
+  async hasActivePaidSubscription(userId: string): Promise<{ plan_id: string } | null> {
+    return this.activePaidSubscription(userId);
+  }
+
   /** The user's active paid subscription row, if any. */
   private async activePaidSubscription(userId: string): Promise<SubscriptionRow | null> {
     const { data } = await this.supabase
@@ -212,6 +217,11 @@ export class SubscriptionsService {
     if (!PAID_PLAN_IDS.includes(planId as PlanId)) throw new BadRequestException('Unknown plan');
     const current = await this.activePaidSubscription(userId);
     if (!current?.stripe_subscription_id) {
+      if (current && (await this.providerOf(userId)) === 'razorpay') {
+        throw new BadRequestException(
+          'This plan was a one-time Razorpay purchase, so it cannot be switched. You can buy a new plan when it ends.',
+        );
+      }
       throw new BadRequestException('No active subscription to change. Choose a plan to subscribe.');
     }
     const sub = await this.dodo.getSubscription(current.stripe_subscription_id);
@@ -280,6 +290,7 @@ export class SubscriptionsService {
         cancelled_at: null,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'user_id' });
+    await this.tagDodoProvider(userId, transactionId);
 
     const { error: profileErr } = await this.supabase.getClient()
       .from('profiles')
@@ -840,6 +851,7 @@ export class SubscriptionsService {
       this.logger.error(`Failed to upsert subscription: ${subError.message}`);
       return;
     }
+    await this.tagDodoProvider(userId, subscriptionId);
 
     // Update profile subscription_tier and credits on activation
     const profileTier = status === 'active' ? tier : 'starter';
@@ -876,6 +888,167 @@ export class SubscriptionsService {
       }
       const webhookEmail: string = data.customer?.email ?? '';
       await this.sendSubscriptionEmails(userId, planId, subscriptionId, data, webhookEmail);
+    }
+  }
+
+  /** payment_provider of the user's subscription row; 'dodo' when unknown or not yet migrated. */
+  private async providerOf(userId: string): Promise<string> {
+    const { data, error } = await this.supabase.getClient()
+      .from('user_subscriptions')
+      .select('payment_provider')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) return 'dodo';
+    return (data as { payment_provider?: string } | null)?.payment_provider ?? 'dodo';
+  }
+
+  /**
+   * Record that the row now belongs to a Dodo subscription. A separate,
+   * best-effort write so Dodo's own upsert is unchanged and keeps working on
+   * a database where migration 054 has not been run yet.
+   */
+  private async tagDodoProvider(userId: string, subscriptionId: string): Promise<void> {
+    try {
+      const { error } = await this.supabase.getClient()
+        .from('user_subscriptions')
+        .update({ payment_provider: 'dodo', provider_subscription_id: subscriptionId || null, provider_payment_id: null, provider_order_id: null })
+        .eq('user_id', userId);
+      if (error) this.logger.debug?.(`Provider tag skipped for ${userId}: ${error.message}`);
+    } catch {
+      // Columns missing before migration 054: nothing to tag.
+    }
+  }
+
+  /**
+   * Take a plan away after its payment was fully refunded. Only acts when the
+   * user's current plan is the one that payment bought, so refunding an old
+   * payment never touches a newer plan. Drops the user to Starter, caps credits
+   * at the Starter allowance and sends the "subscription ended" email, once.
+   */
+  async revokeForRefund(userId: string, providerPaymentId: string): Promise<boolean> {
+    const { data, error } = await this.supabase.getClient()
+      .from('user_subscriptions')
+      .select('plan_id, provider_payment_id, cancelled_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw new Error(`Subscription read failed: ${error.message}`);
+    const row = data as { plan_id: string; provider_payment_id: string | null; cancelled_at: string | null } | null;
+    if (!row || row.provider_payment_id !== providerPaymentId || row.cancelled_at) return false;
+
+    const now = new Date().toISOString();
+    const { error: subErr } = await this.supabase.getClient()
+      .from('user_subscriptions')
+      .update({ status: 'cancelled', cancellation_effective_at: now, current_period_end: now, updated_at: now })
+      .eq('user_id', userId)
+      .eq('provider_payment_id', providerPaymentId);
+    if (subErr) throw new Error(`Subscription update failed: ${subErr.message}`);
+
+    await this.endSubscriptionAccess(userId, row.plan_id);
+
+    const starterCredits = PLAN_CREDITS.starter ?? 30;
+    const { data: profile } = await this.supabase.getClient()
+      .from('profiles')
+      .select('credits')
+      .eq('id', userId)
+      .maybeSingle();
+    const credits = (profile as { credits?: number } | null)?.credits;
+    if (typeof credits === 'number' && credits > starterCredits) {
+      await this.supabase.getClient().from('profiles').update({ credits: starterCredits }).eq('id', userId);
+    }
+    this.logger.log(`Plan revoked after refund: userId=${userId} plan=${row.plan_id} payment=${providerPaymentId}`);
+    return true;
+  }
+
+  /**
+   * Grant a plan bought as a one-time payment (Razorpay), after the caller has
+   * verified the payment server-side and claimed the order (exactly once).
+   *
+   * The plan runs for one billing period and does not renew: it is stored as a
+   * cancellation scheduled for the period end, so the existing hourly sweep
+   * ends it. Throws when the subscription or credits cannot be written, so the
+   * caller can release its claim and a retry can finish the job.
+   */
+  async activateOneTimePurchase(opts: {
+    userId: string;
+    planId: string;
+    billingPeriod: 'monthly' | 'yearly';
+    provider: 'razorpay';
+    providerPaymentId: string;
+    providerOrderId: string;
+    amountMinor: number;
+    couponCode: string | null;
+  }): Promise<void> {
+    const { userId, planId, billingPeriod } = opts;
+    const tier = PLAN_TIER[planId];
+    if (!tier || !PAID_PLAN_IDS.includes(planId as PlanId)) throw new Error(`Unknown plan: ${planId}`);
+
+    const now = new Date();
+    const periodEnd = new Date(now.getTime() + (billingPeriod === 'yearly' ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString();
+
+    const { error: subErr } = await this.supabase.getClient()
+      .from('user_subscriptions')
+      .upsert({
+        user_id: userId,
+        plan_id: planId,
+        status: 'active',
+        stripe_subscription_id: null,
+        payment_provider: opts.provider,
+        provider_subscription_id: null,
+        provider_payment_id: opts.providerPaymentId,
+        provider_order_id: opts.providerOrderId,
+        current_period_start: now.toISOString(),
+        current_period_end: periodEnd,
+        cancel_at_period_end: true,
+        cancellation_requested_at: null,
+        cancellation_effective_at: periodEnd,
+        cancelled_at: null,
+        updated_at: now.toISOString(),
+      }, { onConflict: 'user_id' });
+    if (subErr) throw new Error(`Subscription write failed: ${subErr.message}`);
+
+    const { error: profileErr } = await this.supabase.getClient()
+      .from('profiles')
+      .update({ subscription_tier: tier, credits: PLAN_CREDITS[planId] ?? 30, updated_at: now.toISOString() })
+      .eq('id', userId);
+    if (profileErr) throw new Error(`Profile update failed: ${profileErr.message}`);
+    this.logger.log(`One-time ${opts.provider} plan activated: userId=${userId} plan=${planId}/${billingPeriod} order=${opts.providerOrderId}`);
+
+    // Everything below is bookkeeping: logged, never fatal once access is granted.
+    await this.retention.clearWarningsForUser(userId).catch(() => undefined);
+    if (opts.couponCode) await this.applyCoupon(userId, opts.couponCode, planId, billingPeriod);
+
+    const amountPaid = formatInr(opts.amountMinor);
+    const invoiceNumber = `INV-${Date.now().toString().slice(-8)}`;
+    const { error: txErr } = await this.supabase.getClient().from('billing_transactions').insert({
+      user_id: userId,
+      invoice_number: invoiceNumber,
+      plan_id: planId,
+      amount: amountPaid,
+      status: 'paid',
+      transaction_id: opts.providerPaymentId,
+      payment_date: now.toISOString(),
+      period_end: periodEnd,
+      billing_period: billingPeriod,
+      payment_provider: opts.provider,
+      provider_payment_id: opts.providerPaymentId,
+      provider_order_id: opts.providerOrderId,
+    });
+    if (txErr) this.logger.warn(`Failed to record transaction: ${txErr.message}`);
+
+    try {
+      await this.affiliates.awardCommission(userId, planId, billingPeriod, opts.providerPaymentId);
+    } catch (e: any) {
+      this.logger.warn(`Failed to award affiliate commission: ${e.message}`);
+    }
+    try {
+      await this.sendSubscriptionEmails(userId, planId, opts.providerPaymentId, {
+        payment_id: opts.providerPaymentId,
+        billing_period: billingPeriod,
+        amount_override: amountPaid,
+        next_billing_date: null,
+      });
+    } catch (e: any) {
+      this.logger.warn(`Failed to send purchase emails: ${e.message}`);
     }
   }
 
