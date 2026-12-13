@@ -290,7 +290,7 @@ export function AssistantWidget({ sidebarLauncher = false }: { sidebarLauncher?:
         aria-label="AutoClipr assistant"
         className={`fixed z-[119] flex flex-col overflow-hidden border border-white/10 bg-[#0b0a14] shadow-2xl transition-all duration-200 ease-out
           inset-2 rounded-2xl
-          sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[640px] sm:max-h-[calc(100vh-8rem)] sm:w-[410px] sm:rounded-3xl
+          sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[540px] sm:max-h-[calc(100vh-8rem)] sm:w-[360px] sm:rounded-3xl
           ${open ? "pointer-events-auto translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-3 scale-[0.98] opacity-0"}`}
       >
         {/* Header */}
@@ -531,7 +531,7 @@ export function AssistantWidget({ sidebarLauncher = false }: { sidebarLauncher?:
               type="submit"
               disabled={!input.trim() || streaming}
               aria-label="Send message"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white transition-colors hover:bg-emerald-500 disabled:opacity-30"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#54D045] text-[#0a0a14] transition-colors hover:bg-[#62dc52] disabled:opacity-40"
             >
               <Send className="h-4 w-4" />
             </button>
