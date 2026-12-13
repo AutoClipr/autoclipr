@@ -185,7 +185,7 @@ export function CreateFromUrl({ providers }: { providers?: Record<UrlProvider, b
           />
           <div className="-mt-2 mb-4"><PlanLimitHint tier={tier} /></div>
           <div className="grid gap-5 sm:grid-cols-[240px_1fr]">
-            <VideoThumb src={thumbnail} className="aspect-video">
+            <VideoThumb src={thumbnail} loading={detectedLoading} className="aspect-video">
               {!thumbnail && (
                 <span className="absolute inset-x-0 bottom-3 text-center text-xs text-[#64748B]">
                   {source ? `${source} link` : "Preview appears here"}

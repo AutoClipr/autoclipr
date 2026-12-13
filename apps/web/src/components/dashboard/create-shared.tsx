@@ -323,21 +323,45 @@ export function VideoThumb({
   src,
   className,
   children,
+  loading = false,
 }: {
   src: string | null;
   className?: string;
   children?: React.ReactNode;
+  /** The source is still being looked up: show a spinner instead of the empty placeholder. */
+  loading?: boolean;
 }) {
+  // Which src finished loading (or failed); a new src shows the spinner again.
+  const [settled, setSettled] = useState<string | null>(null);
+  const imgReady = !!src && settled === src;
+  const spinning = loading || (!!src && !imgReady);
   return (
     <div className={cn("relative overflow-hidden rounded-xl border border-[#253244] bg-[#0A111B]", className)}>
-      {src ? (
+      {src && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-      ) : (
-        <FileVideo className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-[#253244]" />
+        <img
+          key={src}
+          src={src}
+          alt=""
+          decoding="async"
+          onLoad={() => setSettled(src)}
+          onError={() => setSettled(src)}
+          ref={(el) => {
+            // Cached images can finish before React attaches onLoad.
+            if (el?.complete && el.naturalWidth > 0 && settled !== src) setSettled(src);
+          }}
+          className={cn("absolute inset-0 h-full w-full object-cover transition-opacity duration-300", imgReady ? "opacity-100" : "opacity-0")}
+        />
       )}
-      {src && <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />}
-      {children}
+      {spinning ? (
+        <div role="status" aria-label="Loading video preview" className="absolute inset-0 flex items-center justify-center bg-[#0A111B]">
+          <Loader2 className="h-7 w-7 animate-spin text-[#54D045]" />
+        </div>
+      ) : (
+        !src && <FileVideo className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-[#253244]" />
+      )}
+      {imgReady && <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />}
+      {!spinning && children}
     </div>
   );
 }
