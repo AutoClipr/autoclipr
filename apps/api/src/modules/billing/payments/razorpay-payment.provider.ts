@@ -120,6 +120,16 @@ export class RazorpayPaymentProvider implements PaymentProvider {
     };
   }
 
+  async capturePayment(paymentId: string, amountMinor: number, currency: string): Promise<ProviderPaymentStatus> {
+    try {
+      await this.request('POST', `/payments/${encodeURIComponent(paymentId)}/capture`, { amount: amountMinor, currency });
+    } catch (err) {
+      // Already captured (auto-capture, or a parallel capture): fine, re-read below.
+      this.logger.warn(`Capture of ${paymentId}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    return this.getPaymentStatus(paymentId);
+  }
+
   async createRefund(paymentId: string, amountMinor?: number, notes?: Record<string, string>): Promise<RefundResult> {
     const r = await this.request<{ id: string; status: string; amount: number }>(
       'POST',

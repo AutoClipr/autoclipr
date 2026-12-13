@@ -267,11 +267,28 @@ export class PaymentService {
       throw new BadGatewayException('We could not confirm the payment yet. It will be applied automatically once confirmed.');
     });
     this.assertPaymentMatches(order, status);
-    if (status.status === 'authorized') return { status: 'pending' as const, planId: order.plan_id };
-    if (status.status !== 'captured') throw new ForbiddenException('This payment was not completed.');
+    let current: { status: string } = status;
+    if (current.status === 'authorized') current = await this.captureForOrder(order, input.paymentId);
+    if (current.status === 'authorized') return { status: 'pending' as const, planId: order.plan_id };
+    if (current.status !== 'captured') throw new ForbiddenException('This payment was not completed.');
 
     await this.activateOrder(order, input.paymentId);
     return { status: 'activated' as const, planId: order.plan_id };
+  }
+
+  /**
+   * Capture an authorized payment for the order's stored amount, so plans
+   * activate without relying on Razorpay's auto-capture setting. A failed
+   * capture leaves the payment authorized (pending) for a later retry.
+   */
+  private async captureForOrder(order: OrderRow, paymentId: string) {
+    const after = await this.razorpay.capturePayment(paymentId, order.amount_minor, order.currency).catch((err) => {
+      this.logger.error(`Capture failed for ${paymentId}: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    });
+    if (!after) return { status: 'authorized' as const };
+    this.assertPaymentMatches(order, after);
+    return after;
   }
 
   private assertPaymentMatches(order: OrderRow, p: { orderId: string | null; amountMinor: number; currency: string }) {
@@ -379,6 +396,30 @@ export class PaymentService {
       this.assertPaymentMatches(order, { orderId, amountMinor: payment.amount, currency: payment.currency });
       await this.activateOrder(order, payment.id);
       return true;
+    }
+    if (type === 'payment.authorized') {
+      if (!payment?.order_id || !payment?.id) return false;
+      const order = await this.findOrder({ provider_order_id: payment.order_id });
+      if (!order) return false;
+      if (order.activated_at) return true;
+      this.assertPaymentMatches(order, { orderId: payment.order_id, amountMinor: payment.amount, currency: payment.currency });
+      const after = await this.captureForOrder(order, payment.id);
+      // Not captured yet: throw so the event is released and Razorpay retries it.
+      if (after.status !== 'captured') throw new Error(`Payment ${payment.id} is still ${after.status}`);
+      await this.activateOrder(order, payment.id);
+      return true;
+    }
+    if (type === 'refund.created') {
+      const refund = payload?.payload?.refund?.entity;
+      this.logger.log(`Razorpay refund ${refund?.id ?? '?'} created for ${refund?.payment_id ?? '?'} (${refund?.amount ?? '?'} paise)`);
+      return !!refund?.id;
+    }
+    if (type === 'refund.failed') {
+      const refund = payload?.payload?.refund?.entity;
+      const msg = `Refund ${refund?.id ?? '?'} for payment ${refund?.payment_id ?? '?'} failed`;
+      this.logger.error(msg);
+      await this.gateways.recordHealth('razorpay', { last_error: msg, last_error_at: new Date().toISOString() });
+      return !!refund?.id;
     }
     if (type === 'payment.failed') {
       if (!payment?.order_id) return false;

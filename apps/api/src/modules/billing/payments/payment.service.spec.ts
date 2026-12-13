@@ -152,9 +152,20 @@ describe('PaymentService (Razorpay)', () => {
     expect(subscriptions.activateOneTimePurchase).not.toHaveBeenCalled();
   });
 
-  it('verify: an authorized (not yet captured) payment stays pending', async () => {
+  it('verify: an authorized payment is captured and activated', async () => {
     const { service, subscriptions, razorpay } = setup();
     (razorpay.getPaymentStatus as jest.Mock).mockResolvedValueOnce({ paymentId: 'pay_XYZ', orderId: 'order_ABC', status: 'authorized', amountMinor: 59900, currency: 'INR' });
+    const capture = jest.spyOn(razorpay, 'capturePayment').mockResolvedValue({ paymentId: 'pay_XYZ', orderId: 'order_ABC', status: 'captured', amountMinor: 59900, currency: 'INR' });
+    const input = { orderId: 'order_ABC', paymentId: 'pay_XYZ', signature: sign('order_ABC|pay_XYZ', KEY_SECRET) };
+    await expect(service.verifyRazorpayPayment('user-1', input)).resolves.toEqual({ status: 'activated', planId: 'creator' });
+    expect(capture).toHaveBeenCalledWith('pay_XYZ', 59900, 'INR');
+    expect(subscriptions.activateOneTimePurchase).toHaveBeenCalledTimes(1);
+  });
+
+  it('verify: a payment that cannot be captured yet stays pending', async () => {
+    const { service, subscriptions, razorpay } = setup();
+    (razorpay.getPaymentStatus as jest.Mock).mockResolvedValueOnce({ paymentId: 'pay_XYZ', orderId: 'order_ABC', status: 'authorized', amountMinor: 59900, currency: 'INR' });
+    jest.spyOn(razorpay, 'capturePayment').mockRejectedValue(new Error('network'));
     const input = { orderId: 'order_ABC', paymentId: 'pay_XYZ', signature: sign('order_ABC|pay_XYZ', KEY_SECRET) };
     await expect(service.verifyRazorpayPayment('user-1', input)).resolves.toEqual({ status: 'pending', planId: 'creator' });
     expect(subscriptions.activateOneTimePurchase).not.toHaveBeenCalled();
@@ -268,5 +279,41 @@ describe('PaymentService refund.processed', () => {
     expect(tables.payment_orders[0].status).toBe('refunded');
     expect(tables.billing_transactions[0].status).toBe('refunded');
     expect(subscriptions.revokeForRefund).toHaveBeenCalledWith('user-1', 'pay_XYZ');
+  });
+});
+
+describe('PaymentService extra Razorpay events', () => {
+  it('payment.authorized captures the payment and activates once', async () => {
+    const { service, subscriptions, razorpay } = setup();
+    const capture = jest.spyOn(razorpay, 'capturePayment').mockResolvedValue({ paymentId: 'pay_XYZ', orderId: 'order_ABC', status: 'captured', amountMinor: 59900, currency: 'INR' });
+    const ev = webhook('payment.authorized', { ...captured, status: 'authorized' }, 'evt_auth');
+    await service.handleRazorpayWebhook(ev.body, ev.headers);
+    const cap = webhook('payment.captured', captured, 'evt_cap');
+    await service.handleRazorpayWebhook(cap.body, cap.headers);
+    expect(capture).toHaveBeenCalledWith('pay_XYZ', 59900, 'INR');
+    expect(subscriptions.activateOneTimePurchase).toHaveBeenCalledTimes(1);
+  });
+
+  it('payment.authorized that cannot be captured is released for retry', async () => {
+    const { service, subscriptions, razorpay, tables } = setup();
+    jest.spyOn(razorpay, 'capturePayment').mockResolvedValue({ paymentId: 'pay_XYZ', orderId: 'order_ABC', status: 'authorized', amountMinor: 59900, currency: 'INR' });
+    const ev = webhook('payment.authorized', { ...captured, status: 'authorized' }, 'evt_auth');
+    await expect(service.handleRazorpayWebhook(ev.body, ev.headers)).rejects.toThrow('still authorized');
+    expect(tables.payment_webhook_events).toHaveLength(0);
+    expect(subscriptions.activateOneTimePurchase).not.toHaveBeenCalled();
+  });
+
+  it('refund.created changes nothing; refund.failed is recorded as a gateway error', async () => {
+    const { service, tables, gateways } = setup();
+    const ev = (event: string, id: string) => {
+      const body = JSON.stringify({ event, payload: { refund: { entity: { id, payment_id: 'pay_XYZ', amount: 59900 } } } });
+      return { body, headers: { 'x-razorpay-signature': sign(body, WEBHOOK_SECRET), 'x-razorpay-event-id': `evt_${event}` } };
+    };
+    const created = ev('refund.created', 'rfnd_1');
+    await service.handleRazorpayWebhook(created.body, created.headers);
+    expect(tables.payment_orders[0].status).toBe('created');
+    const failed = ev('refund.failed', 'rfnd_1');
+    await service.handleRazorpayWebhook(failed.body, failed.headers);
+    expect(gateways.recordHealth).toHaveBeenCalledWith('razorpay', expect.objectContaining({ last_error: expect.stringContaining('rfnd_1') }));
   });
 });

@@ -84,6 +84,8 @@ export interface PaymentProvider {
   /** Signature check of a client-reported payment. Pure; no network. */
   verifyPayment?(input: VerifyPaymentInput): boolean;
   getPaymentStatus?(paymentId: string): Promise<ProviderPaymentStatus>;
+  /** Capture an authorized payment for exactly this amount. */
+  capturePayment?(paymentId: string, amountMinor: number, currency: string): Promise<ProviderPaymentStatus>;
   createSubscription?(input: Record<string, unknown>): Promise<{ url: string }>;
   cancelSubscription?(subscriptionId: string): Promise<unknown>;
   createRefund?(paymentId: string, amountMinor?: number, notes?: Record<string, string>): Promise<RefundResult>;
