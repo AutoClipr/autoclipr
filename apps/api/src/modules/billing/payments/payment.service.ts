@@ -448,6 +448,38 @@ export class PaymentService {
     return result;
   }
 
+  /**
+   * A customer's payments that can be refunded from the admin panel, keyed by
+   * billing transaction id. Empty when nothing qualifies or migration 054 is
+   * missing; Dodo payments are refunded from Dodo's dashboard.
+   */
+  async refundableForUser(userId: string) {
+    const { data, error } = await this.db
+      .from('payment_orders')
+      .select(ORDER_COLUMNS)
+      .eq('user_id', userId)
+      .in('status', ['paid', 'partially_refunded']);
+    if (error || !data?.length) return [];
+    const orders = (data as OrderRow[]).filter((o) => o.provider_payment_id && isProviderId(o.provider));
+    const out: { transactionId: string; orderId: string; provider: PaymentProviderId; remainingMinor: number }[] = [];
+    for (const o of orders) {
+      const provider = this.providers[o.provider as PaymentProviderId];
+      const config = await this.gateways.get(o.provider as PaymentProviderId);
+      if (!provider.capabilities.refunds || !config.refundsEnabled) continue;
+      const remainingMinor = o.amount_minor - (o.refunded_amount_minor ?? 0);
+      if (remainingMinor < 100) continue;
+      const { data: tx } = await this.db
+        .from('billing_transactions')
+        .select('id')
+        .eq('provider_payment_id', o.provider_payment_id as string)
+        .eq('user_id', userId)
+        .maybeSingle();
+      const transactionId = (tx as { id: string } | null)?.id;
+      if (transactionId) out.push({ transactionId, orderId: o.id, provider: o.provider as PaymentProviderId, remainingMinor });
+    }
+    return out;
+  }
+
   /* ── Admin ───────────────────────────────────────────────────────── */
 
   async adminOverview() {

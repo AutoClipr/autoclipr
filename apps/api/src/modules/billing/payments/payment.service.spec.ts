@@ -32,6 +32,7 @@ function fakeDb(tables: Record<string, Rec[]>, unique: Record<string, string[]> 
     const q: any = {
       select: () => ((selected = true), q),
       eq: (k: string, v: unknown) => (filters.push((r) => r[k] === v), q),
+      in: (k: string, v: unknown[]) => (filters.push((r) => v.includes(r[k])), q),
       is: (k: string, v: unknown) => (filters.push((r) => (r[k] ?? null) === v), q),
       order: () => q,
       limit: () => q,
@@ -222,5 +223,25 @@ describe('PaymentService checkout routing', () => {
     const opts = await service.checkoutOptions('user-1', 'creator', 'monthly');
     expect(opts.providers).toEqual([]);
     expect(opts.message).toMatch(/isn't available/);
+  });
+});
+
+describe('PaymentService refundable transactions', () => {
+  it('lists a paid Razorpay payment by its billing transaction, with the amount left', async () => {
+    const { service, tables } = setup();
+    Object.assign(tables.payment_orders[0], { status: 'partially_refunded', provider_payment_id: 'pay_XYZ', refunded_amount_minor: 9900 });
+    tables.billing_transactions = [{ id: 'tx_1', user_id: 'user-1', provider_payment_id: 'pay_XYZ' }];
+    await expect(service.refundableForUser('user-1')).resolves.toEqual([
+      { transactionId: 'tx_1', orderId: 'po_1', provider: 'razorpay', remainingMinor: 50000 },
+    ]);
+    await expect(service.refundableForUser('user-2')).resolves.toEqual([]);
+  });
+
+  it('lists nothing while refunds are switched off for the gateway', async () => {
+    const { service, tables, gatewaysState } = setup();
+    Object.assign(tables.payment_orders[0], { status: 'paid', provider_payment_id: 'pay_XYZ' });
+    tables.billing_transactions = [{ id: 'tx_1', user_id: 'user-1', provider_payment_id: 'pay_XYZ' }];
+    gatewaysState.gateways[1] = { ...gatewaysState.gateways[1], refundsEnabled: false };
+    await expect(service.refundableForUser('user-1')).resolves.toEqual([]);
   });
 });

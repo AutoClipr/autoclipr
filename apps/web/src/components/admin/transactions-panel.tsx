@@ -5,12 +5,15 @@
  * row opens the payer's details with their full transaction history.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Download, Loader2, Receipt, Search, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth-token";
 import { cn } from "@/lib/utils";
 import { cleanName } from "./executive-dashboard";
+import { toast } from "sonner";
+import { adminApi } from "./coupon-ui";
+import { can, useAdminMe } from "./admin-context";
 import { CountryCell, Pager, SignupMethod } from "./users-dashboard";
 import { EmptyState, downloadCsv, fmtInr, fmtNum } from "./ui";
 
@@ -158,9 +161,23 @@ export function TransactionsPanel() {
   );
 }
 
+type Refundable = { transactionId: string; orderId: string; provider: string; remainingMinor: number };
+
 function CustomerDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
   const [data, setData] = useState<Billing | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const me = useAdminMe();
+  const canRefund = can(me, "refunds.manage");
+  const [refundable, setRefundable] = useState<Map<string, Refundable>>(new Map());
+  const [refunding, setRefunding] = useState<{ t: Billing["transactions"][number]; r: Refundable } | null>(null);
+
+  const loadRefundable = useCallback(() => {
+    if (!tx.user_id || !canRefund) return;
+    adminApi<Refundable[]>(`/admin/payments/refundable?userId=${encodeURIComponent(tx.user_id)}`)
+      .then((list) => setRefundable(new Map(list.map((r) => [r.transactionId, r]))))
+      .catch(() => setRefundable(new Map()));
+  }, [tx.user_id, canRefund]);
+  useEffect(loadRefundable, [loadRefundable]);
 
   useEffect(() => {
     if (!tx.user_id) {
@@ -234,7 +251,7 @@ function CustomerDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
                   <div className="overflow-x-auto rounded-xl border border-[#263449]">
                     <table className="w-full min-w-[520px] text-left text-xs">
                       <thead className="bg-[#0F192A] text-[#64748B]">
-                        <tr><th className="px-3 py-2 font-medium">Invoice</th><th className="py-2 font-medium">Plan</th><th className="py-2 font-medium">Amount</th><th className="py-2 font-medium">Status</th><th className="px-3 py-2 text-right font-medium">Date</th></tr>
+                        <tr><th className="px-3 py-2 font-medium">Invoice</th><th className="py-2 font-medium">Plan</th><th className="py-2 font-medium">Amount</th><th className="py-2 font-medium">Status</th><th className="px-3 py-2 text-right font-medium">Date</th>{canRefund && <th className="px-3 py-2 text-right font-medium"><span className="sr-only">Actions</span></th>}</tr>
                       </thead>
                       <tbody className="divide-y divide-[#1c2a3f]">
                         {data.transactions.map((t) => (
@@ -244,6 +261,16 @@ function CustomerDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
                             <td className="py-2 font-medium tabular-nums text-[#F8FAFC]">{t.amount}</td>
                             <td className="py-2"><Status s={t.status} /></td>
                             <td className="px-3 py-2 text-right tabular-nums text-[#94A3B8]">{fmtDate(t.payment_date)}</td>
+                            {canRefund && (
+                              <td className="px-3 py-2 text-right">
+                                {refundable.get(t.id) ? (
+                                  <button type="button" onClick={() => setRefunding({ t, r: refundable.get(t.id)! })}
+                                    className="h-7 rounded-md border border-[#F87171]/40 px-2.5 text-[11px] font-semibold text-[#F87171] hover:bg-[#F87171]/10">
+                                    Refund
+                                  </button>
+                                ) : null}
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -255,6 +282,60 @@ function CustomerDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
               </div>
             </div>
           )}
+        </div>
+      </div>
+      {refunding && (
+        <RefundDialog invoice={refunding.t.invoice_number} r={refunding.r} onClose={() => setRefunding(null)}
+          onDone={() => { setRefunding(null); loadRefundable(); }} />
+      )}
+    </div>
+  );
+}
+
+/** Full or partial refund, sent to the gateway that took the payment. */
+function RefundDialog({ invoice, r, onClose, onDone }: { invoice: string; r: Refundable; onClose: () => void; onDone: () => void }) {
+  const max = r.remainingMinor / 100;
+  const [amount, setAmount] = useState(max.toFixed(2));
+  const [busy, setBusy] = useState(false);
+  const paise = Math.round(Number(amount) * 100);
+  const valid = Number.isFinite(paise) && paise >= 100 && paise <= r.remainingMinor;
+
+  async function submit() {
+    setBusy(true);
+    try {
+      await adminApi(`/admin/payments/orders/${r.orderId}/refund`, {
+        method: "POST",
+        body: JSON.stringify(paise === r.remainingMinor ? {} : { amountMinor: paise }),
+      });
+      toast.success(`Refund of ${fmtInr(paise / 100)} requested. Status updates when ${r.provider} confirms it.`);
+      onDone();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={(e) => { e.stopPropagation(); if (!busy) onClose(); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="refund-title" onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-t-2xl border border-[#263448] bg-[#111B2B] p-5 shadow-2xl sm:rounded-2xl">
+        <h3 id="refund-title" className="text-base font-semibold text-[#F5F7FA]">Refund {invoice}</h3>
+        <p className="mt-2 text-sm text-[#94A3B8]">
+          The money goes back through <span className="capitalize">{r.provider}</span> to the original payment method. This can&apos;t be undone. The customer keeps plan access; change it separately if needed.
+        </p>
+        <label className="mt-4 block">
+          <span className="text-xs font-medium text-[#CBD5E1]">Amount (₹, up to {max.toFixed(2)})</span>
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
+            className="mt-1 h-10 w-full rounded-lg border border-[#263449] bg-[#0D1523] px-3 text-sm text-[#F1F5F9] focus:border-[#54D045]/60 focus:outline-none" />
+        </label>
+        {!valid && <p className="mt-1 text-xs text-[#F87171]">Enter between ₹1.00 and ₹{max.toFixed(2)}.</p>}
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={onClose} disabled={busy} autoFocus className="h-10 rounded-lg border border-[#263448] px-4 text-sm text-[#CBD5E1] hover:bg-white/[0.04] disabled:opacity-50">Cancel</button>
+          <button type="button" onClick={submit} disabled={busy || !valid}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#EF4444] px-4 text-sm font-semibold text-white hover:bg-[#dc2626] disabled:opacity-50">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />} Refund {valid ? fmtInr(paise / 100) : ""}
+          </button>
         </div>
       </div>
     </div>

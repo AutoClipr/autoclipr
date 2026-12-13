@@ -156,6 +156,12 @@ export class PaymentGatewaysAdminController {
 export class PaymentRefundsAdminController {
   constructor(private readonly payments: PaymentService) {}
 
+  /** Which of a customer's transactions can be refunded here, and how much is left. */
+  @Get('refundable')
+  async refundable(@Query('userId') userId: string) {
+    return ApiResponse.ok(await this.payments.refundableForUser(userId ?? ''));
+  }
+
   @Post('orders/:id/refund')
   @HttpCode(200)
   async refund(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: RefundDto) {
